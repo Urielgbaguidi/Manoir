@@ -3,24 +3,29 @@
 namespace App\Mail;
 
 use App\Models\Reservation;
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
-use Illuminate\Queue\SerializesModels;
 
-class RefundCompleted extends Mailable
+/**
+ * Confirmation au client que le remboursement de sa reservation annulee a
+ * ete effectue.
+ */
+class RefundCompleted extends ManoirNotificationMail
 {
-    use Queueable, SerializesModels;
-
-    public function __construct(public Reservation $reservation) {}
-
-    public function build(): self
+    public function __construct(public Reservation $reservation)
     {
-        $refund = number_format((int) $this->reservation->cancellation_refund_amount, 0, ',', ' ');
+        $reservation->loadMissing('user');
 
-        return $this->subject('Votre remboursement a ete effectue')
-            ->html("
-                <p>Votre remboursement de <strong>{$refund} FCFA</strong> a ete effectue avec succes.</p>
-                <p>Merci de votre confiance.</p>
-            ");
+        parent::__construct(
+            mailSubject: "Remboursement effectué pour la réservation {$reservation->reference()}",
+            title: 'Votre remboursement est effectué',
+            greeting: 'Bonjour '.$reservation->user->name.',',
+            paragraphs: [
+                'Le remboursement de votre réservation annulée '.$reservation->reference().' a été effectué.',
+                'Nous espérons avoir le plaisir de vous accueillir prochainement.',
+            ],
+            highlight: [
+                'label' => 'Montant remboursé',
+                'value' => number_format((int) $reservation->cancellation_refund_amount, 0, ',', ' ').' FCFA',
+            ],
+        );
     }
 }

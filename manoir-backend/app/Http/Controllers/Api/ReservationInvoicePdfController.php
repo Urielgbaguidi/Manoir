@@ -77,7 +77,7 @@ class ReservationInvoicePdfController extends Controller
             'une_chambre' => '1 Chambre',
         ];
         $roomLabel = $reservation->room?->apartment_number
-            ? "Appartement N°{$reservation->room->apartment_number} — ".($categoryLabels[$roomType] ?? $reservation->room->name)
+            ? "Appartement N°{$reservation->room->apartment_number}"
             : ($categoryLabels[$roomType] ?? $reservation->room?->name ?? 'Appartement');
 
         $pdf = Pdf::loadView('invoices.reservation', [
@@ -99,9 +99,12 @@ class ReservationInvoicePdfController extends Controller
                 'cancellation' => 'Bon d’annulation',
                 default => 'Bon de réservation',
             },
-            'description' => $isCancellation
-                ? 'Remboursement après annulation'
-                : ($isDepositDocument ? 'Acompte de réservation' : 'Frais de séjour'),
+            'object' => match ($documentType) {
+                'cancellation' => 'Annulation de réservation',
+                'booking', 'deposit' => 'Acompte de réservation',
+                default => 'Location appartement',
+            },
+            'designation' => $isCancellation ? 'Remboursement' : 'Location',
             'quantityLabel' => $isCancellation
                 ? 'Jours consommés'
                 : ($isDepositDocument ? 'Nombre de jours' : 'Nombre de nuits'),

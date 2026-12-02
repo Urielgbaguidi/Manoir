@@ -108,5 +108,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('payments', fn (Request $request) => Limit::perMinute(10)->by(
             $request->user()?->id ?: $request->ip()
         ));
+
+        // Suivi d'un paiement en cours (une verification toutes les ~4 s).
+        RateLimiter::for('payment-status', fn (Request $request) => Limit::perMinute(30)->by(
+            $request->user()?->id ?: $request->ip()
+        ));
     }
 }

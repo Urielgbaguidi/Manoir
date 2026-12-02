@@ -141,4 +141,17 @@ class GoogleAuthTest extends TestCase
         $this->assertNotNull($preouvert->email_verified_at);
         $this->assertSame('109876543210', $preouvert->google_id);
     }
+
+    public function test_un_compte_cree_par_formulaire_ne_peut_pas_se_connecter_avec_google(): void
+    {
+        $manuel = User::factory()->create(['email' => 'awa@gmail.com']);
+
+        $this->postJson('/api/auth/google', ['credential' => $this->credential()])
+            ->assertStatus(409)
+            ->assertJsonPath('reason', 'password_account')
+            ->assertCookieMissing((string) config('jwt.cookies.access'));
+
+        $this->assertNull($manuel->fresh()->google_id);
+        $this->assertDatabaseCount('auth_sessions', 0);
+    }
 }

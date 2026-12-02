@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\ManoirNotificationMail;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\StayExtension;
@@ -168,20 +169,27 @@ class StayExtensionTest extends TestCase
             $extension->requested_check_out->toDateString()
         ));
 
-        // Le checkout FeexPay est prepare (montant de la prolongation)...
+        // La fenetre FeexPay est preparee (montant de la prolongation)...
+        config(['feexpay.mode' => 'LIVE', 'feexpay.base_url' => 'https://api-v2.feexpay.me']);
         $prepared = $this->actingAsJwt($this->client)
             ->withIdempotencyKey()
             ->postJson("/api/extensions/{$extension->id}/payments")
             ->assertCreated()
-            ->assertJsonPath('checkout.amount', $extension->amount);
+            ->assertJsonPath('feexpay.amount', $extension->amount);
+        $paymentId = $prepared->json('payment.id');
 
-        // ... le client paie dans le checkout, puis le serveur verifie aupres de FeexPay.
+        // ... le client paie dans la fenetre FeexPay, puis le serveur verifie aupres de FeexPay.
         Http::fake([
-            'https://sandbox-api.feexpay.me/api/transactions/public/single/status/*' => Http::response(['reference' => 'ext-1', 'status' => 'SUCCESSFUL', 'amount' => $extension->amount]),
+            'https://api-v2.feexpay.me/api/transactions/public/single/status/*' => Http::response([
+                'reference' => 'ext-1',
+                'status' => 'SUCCESSFUL',
+                'amount' => $extension->amount,
+                'callback_info' => ['manoir_payment' => Payment::findOrFail($paymentId)->transaction_id],
+            ]),
         ]);
 
         $this->actingAsJwt($this->client)
-            ->postJson('/api/payments/'.$prepared->json('payment.id').'/verify')
+            ->postJson("/api/payments/{$paymentId}/verify", ['transaction_id' => 'ext-1'])
             ->assertOk()
             ->assertJsonPath('extension_status', StayExtension::STATUS_PAID);
 

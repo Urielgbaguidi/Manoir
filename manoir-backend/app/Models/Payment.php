@@ -39,7 +39,7 @@ class Payment extends Model
     ];
 
     /**
-     * La requete envoyee a FeexPay (conservee pour la rejouer a l'identique)
+     * La requete envoyee au prestataire (conservee pour la rejouer a l'identique)
      * et la cle d'idempotence restent internes.
      *
      * @var array<int, string>

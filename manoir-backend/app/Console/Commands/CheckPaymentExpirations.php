@@ -29,7 +29,7 @@ class CheckPaymentExpirations extends Command
                 $query->where('payment_deadline', '<=', $now)
                     ->orWhereDate('check_in', '<', $now->toDateString());
             })
-            // Paiement en cours de validation : on laisse FeexPay conclure.
+            // Paiement en cours de validation : on laisse le prestataire conclure.
             ->whereDoesntHave('payments', fn ($payments) => $payments
                 ->where('status', 'pending')
                 ->where('created_at', '>', now()->subMinutes(30)))
@@ -86,7 +86,7 @@ class CheckPaymentExpirations extends Command
                         'type' => 'payment_reminder',
                         'channel' => 'email',
                         'status' => 'sent',
-                        'content' => "Attention : il reste moins de 2 heures pour payer l'acompte de ".number_format((int) ($reservation->deposit_amount ?? $reservation->total_price), 0, ',', ' ')." FCFA de votre réservation #{$reservation->id}. Payez-la depuis votre espace client pour éviter l’expiration.",
+                        'content' => 'Il reste moins de 2 heures pour régler votre séjour de '.number_format($reservation->amountDue(), 0, ',', ' ')." FCFA (réservation {$reservation->reference()}). Sans paiement, l’appartement sera remis à la location.",
                         'metadata' => ['action_url' => '/reservations'],
                         'sent_at' => now(),
                     ]);

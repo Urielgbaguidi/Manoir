@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AccountSecurityController;
+use App\Http\Controllers\Api\Admin\AdministratorController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
 use App\Http\Controllers\Api\Admin\AdminReservationReportController;
 use App\Http\Controllers\Api\Admin\AdminRoomCategoryController;
@@ -8,8 +9,10 @@ use App\Http\Controllers\Api\Admin\AdminRoomController;
 use App\Http\Controllers\Api\Admin\AdminStatsController;
 use App\Http\Controllers\Api\Admin\AdminStayExtensionController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\AdminInvitationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarSyncController;
+use App\Http\Controllers\Api\FeexPayWebhookController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
@@ -53,10 +56,17 @@ $idempotent = Idempotent::using(
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
     Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware('throttle:email-verify');
+    Route::get('/email/verify-link', [AuthController::class, 'verifyEmailLink'])
+        ->middleware('throttle:email-verify')
+        ->name('auth.email.verify-link');
     Route::post('/email/resend', [AuthController::class, 'resendVerification'])->middleware('throttle:email-resend');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/two-factor/challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:two-factor');
     Route::post('/google', [AuthController::class, 'google'])->middleware('throttle:google-auth');
+
+    // Invitation d'administrateur (lien recu par mail).
+    Route::get('/invitations', [AdminInvitationController::class, 'show'])->middleware('throttle:email-verify');
+    Route::post('/invitations/accept', [AdminInvitationController::class, 'accept'])->middleware('throttle:email-verify');
 
     // S'appuient sur le seul cookie de refresh : l'origine est controlee.
     Route::post('/refresh', [AuthController::class, 'refresh'])->middleware(['throttle:auth-refresh', 'trusted.origin']);
@@ -82,10 +92,22 @@ Route::middleware('calendar.fresh')->group(function () {
     Route::post('/room-categories/{category}/check-availability', [RoomCategoryController::class, 'checkAvailability']);
 });
 
+// Bon de Sejour depuis le bouton du mail de confirmation de paiement : lien
+// signe et limite dans le temps (aucune session requise, URL infalsifiable).
+Route::get('/vouchers/{voucherId}/download', [StayVoucherController::class, 'signedDownload'])
+    ->middleware(['signed', 'throttle:60,1'])
+    ->name('vouchers.signed-download');
+
 // Declencheur pour un cron externe. Protege par un jeton secret ; sans jeton
 // configure, la route repond 404.
 Route::post('/calendar/sync', [CalendarSyncController::class, 'trigger'])
     ->middleware('throttle:calendar-sync');
+
+// Webhook FeexPay : POST serveur-a-serveur, authentifie par signature HMAC
+// (`x-feexpay-signature`). Aucune session, aucun CSRF : le secret partage fait
+// foi. L'URL est configuree dans le tableau de bord FeexPay.
+Route::post('/webhooks/feexpay', FeexPayWebhookController::class)
+    ->name('webhooks.feexpay');
 
 /*
 |--------------------------------------------------------------------------
@@ -153,13 +175,15 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     Route::get('/reservations/{id}/extensions', [StayExtensionController::class, 'index']);
     Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware($idempotent);
 
-    // Paiements FeexPay : ouverts uniquement apres validation par l'admin.
+    // Paiements en ligne : ouverts uniquement apres validation par l'admin.
     Route::middleware('throttle:payments')->group(function () use ($idempotent) {
         Route::post('/reservations/{id}/payments', [PaymentController::class, 'initiateForReservation'])->middleware($idempotent);
         Route::post('/extensions/{id}/payments', [PaymentController::class, 'initiateForExtension'])->middleware($idempotent);
+    });
+    // Verification du resultat annonce par la fenetre FeexPay, puis suivi tant
+    // que le client valide sur son telephone : limite dediee.
+    Route::middleware('throttle:payment-status')->group(function () {
         Route::post('/payments/{paymentId}/verify', [PaymentController::class, 'verify']);
-        Route::post('/payments/{paymentId}/sandbox-confirm', [PaymentController::class, 'confirmSandbox']);
-        Route::post('/payments/verify-reference', [PaymentController::class, 'verifyByReference']);
     });
     Route::get('/payments/channels', [PaymentController::class, 'channels']);
     Route::get('/payments/{paymentId}/status', [PaymentController::class, 'status']);
@@ -214,4 +238,20 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::get('/users', [AdminUserController::class, 'index']);
     Route::put('/users/{id}', [AdminUserController::class, 'update']);
     Route::put('/users/{id}/toggle-admin', [AdminUserController::class, 'toggleAdmin']);
+
+    // Equipe d'administration : super administrateur uniquement (404 sinon).
+    // Les actions qui donnent ou retirent des droits exigent une identite
+    // confirmee recemment.
+    Route::middleware('super.admin')->prefix('administrators')->group(function () {
+        Route::get('/', [AdministratorController::class, 'index']);
+        Route::get('/candidates', [AdministratorController::class, 'candidates']);
+        Route::post('/test-mail', [AdministratorController::class, 'testMail'])->middleware('throttle:5,10');
+        Route::delete('/invitations/{id}', [AdministratorController::class, 'cancelInvitation']);
+
+        Route::middleware('reauth')->group(function () {
+            Route::post('/invitations', [AdministratorController::class, 'invite'])->middleware('throttle:20,60');
+            Route::post('/{id}/promote', [AdministratorController::class, 'promote']);
+            Route::post('/{id}/revoke', [AdministratorController::class, 'revoke']);
+        });
+    });
 });

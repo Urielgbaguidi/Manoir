@@ -11,13 +11,15 @@ use Illuminate\Mail\Mailables\Envelope;
  * reponse HTTP).
  *
  * Tout le contenu passe par Blade et est echappe : un nom ou un motif saisi
- * par un utilisateur ne peut pas injecter de HTML dans le mail.
+ * par un utilisateur ne peut pas injecter de HTML dans le mail. Aucun
+ * document n'est joint : les PDF se telechargent par un lien signe.
  */
 class ManoirNotificationMail extends Mailable
 {
     /**
      * @param  array<int, string>  $paragraphs
      * @param  array<string, string>  $details
+     * @param  array{label: string, value: string, note?: string}|null  $highlight  Montant mis en avant.
      */
     public function __construct(
         public string $mailSubject,
@@ -27,6 +29,8 @@ class ManoirNotificationMail extends Mailable
         public ?string $greeting = null,
         public ?string $actionUrl = null,
         public ?string $actionLabel = null,
+        public ?array $highlight = null,
+        public ?string $preheader = null,
     ) {}
 
     public function envelope(): Envelope
@@ -45,6 +49,8 @@ class ManoirNotificationMail extends Mailable
                 'details' => $this->details,
                 'actionUrl' => $this->actionUrl,
                 'actionLabel' => $this->actionLabel,
+                'highlight' => $this->highlight,
+                'preheader' => $this->preheader,
             ],
         );
     }

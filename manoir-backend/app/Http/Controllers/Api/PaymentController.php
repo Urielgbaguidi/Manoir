@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Reservations\InitiatePaymentRequest;
+use App\Http\Requests\Reservations\VerifyPaymentRequest;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\StayExtension;
@@ -14,32 +14,38 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Paiements FeexPay cote client.
+ * Paiements en ligne cote client (fenetre FeexPay).
  *
- * Le paiement se deroule dans le checkout officiel FeexPay (navigateur). Le
- * serveur prepare la tentative, puis, quand le checkout se referme, le
- * frontend appelle `verify` : le serveur interroge FeexPay et ne marque le
- * paiement reussi que si FeexPay le confirme. MODE SANDBOX : pas de webhook.
+ * 1. `initiate*` prepare la tentative et renvoie la configuration du SDK
+ *    FeexPay (cle issue du `.env`) et le compte du client pour pre-remplir ;
+ * 2. le client paie dans la fenetre FeexPay ;
+ * 3. `verify` interroge FeexPay (LIVE) : seule source fiable du statut.
+ * Le webhook FeexPay (FeexPayWebhookController) met aussi le statut a jour
+ * cote serveur, notamment si le client ne revient pas sur le site.
  */
 class PaymentController extends Controller
 {
+    /** Message d'echec montre au client, sans detail technique du prestataire. */
+    private const PUBLIC_FAILURE_MESSAGE = 'Le paiement n\'a pas abouti. Aucun montant n\'a ete valide : vous pouvez reessayer.';
+
     public function __construct(private readonly PaymentService $payments) {}
 
     /**
-     * Disponibilite du paiement en ligne (cle FeexPay renseignee ou non).
+     * Disponibilite du paiement en ligne (cles FeexPay renseignees ou non).
      */
     public function channels(): JsonResponse
     {
         return response()->json([
-            'mode' => config('feexpay.mode'),
-            'available' => filled(config('feexpay.api_key')) && filled(config('feexpay.shop_id')),
+            'provider' => 'feexpay',
+            'mode' => $this->payments->isSandbox() ? 'SANDBOX' : 'LIVE',
+            'available' => $this->payments->isAvailable(),
             'channels' => [],
         ]);
     }
 
     /**
-     * Prepare (ou repropose) la tentative et renvoie la configuration du
-     * checkout FeexPay.
+     * Prepare (ou repropose) la tentative et renvoie les informations de la
+     * fenetre de paiement.
      */
     public function initiateForReservation(Request $request, string $id): JsonResponse
     {
@@ -56,57 +62,22 @@ class PaymentController extends Controller
     }
 
     /**
-     * Verification cote serveur aupres de FeexPay. `reference` (renvoyee par
-     * le checkout) n'est qu'un indice, controle aupres de FeexPay.
+     * Verification aupres de FeexPay. `transaction_id` est la reference
+     * annoncee par la fenetre FeexPay : en LIVE, elle n'est retenue que si
+     * FeexPay confirme la transaction (statut, montant, reference du
+     * paiement). Sans reference, la transaction deja connue est reverifiee.
      */
-    public function verify(InitiatePaymentRequest $request, string $paymentId): JsonResponse
+    public function verify(VerifyPaymentRequest $request, string $paymentId): JsonResponse
     {
         $payment = $this->ownedPayment($request, fn ($query) => $query->whereKey($paymentId));
+        $transactionId = $request->validated('transaction_id');
 
         return $this->respond(
-            fn () => $this->payments->refresh(
-                $payment,
-                $request->validated('reference'),
-                $request->validated('network'),
-            ),
+            fn () => $transactionId
+                ? $this->payments->confirm($payment, $transactionId, $request->validated('outcome'))
+                : $this->payments->refresh($payment),
             200
         );
-    }
-
-    /**
-     * Confirmation d'un paiement simule par le SDK FeexPay en SANDBOX.
-     *
-     * Route de developpement : le service refuse si
-     * `feexpay.sandbox_trust_sdk` n'est pas explicitement active.
-     */
-    public function confirmSandbox(Request $request, string $paymentId): JsonResponse
-    {
-        $payment = $this->ownedPayment($request, fn ($query) => $query->whereKey($paymentId));
-
-        $data = $request->validate([
-            'description' => ['required', 'string', 'max:100'],
-            'callback_info' => ['required', 'array'],
-            'callback_info.payment_id' => ['required', 'integer'],
-            'reseau' => ['nullable', 'string', 'max:40'],
-        ]);
-
-        return $this->respond(
-            fn () => $this->payments->confirmSandboxCheckout($payment, $data),
-            200
-        );
-    }
-
-    /**
-     * Retour de la page de paiement par carte : FeexPay ajoute `ref` a l'URL.
-     * La reference doit appartenir a un paiement du client connecte.
-     */
-    public function verifyByReference(Request $request): JsonResponse
-    {
-        $data = $request->validate(['reference' => ['required', 'string', 'max:100']]);
-
-        $payment = $this->ownedPayment($request, fn ($query) => $query->where('provider_reference', $data['reference']));
-
-        return $this->respond(fn () => $this->payments->refresh($payment), 200);
     }
 
     public function status(Request $request, string $paymentId): JsonResponse
@@ -135,15 +106,22 @@ class PaymentController extends Controller
         try {
             $payment = $action();
         } catch (PaymentException $exception) {
-            // Meme forme que les reponses normales : le paiement deja en cours
-            // (409) est directement dans `payment`.
-            $body = $exception->payment ? $this->present($exception->payment) : [];
-            $body['message'] = $exception->getMessage();
-
-            return response()->json($body, $exception->status);
+            return $this->failure($exception);
         }
 
         return response()->json($this->present($payment, $withCheckout), $successStatus);
+    }
+
+    /**
+     * Meme forme que les reponses normales : le paiement concerne, s'il est
+     * connu, est directement dans `payment`.
+     */
+    private function failure(PaymentException $exception): JsonResponse
+    {
+        $body = $exception->payment ? $this->present($exception->payment) : [];
+        $body['message'] = $exception->getMessage();
+
+        return response()->json($body, $exception->status);
     }
 
     /**
@@ -155,14 +133,14 @@ class PaymentController extends Controller
 
         $message = match ($payment->status) {
             Payment::STATUS_SUCCESS => 'Paiement confirme. Votre Bon de Sejour est disponible.',
-            Payment::STATUS_FAILED => $payment->failure_reason ?: 'Le paiement a echoue.',
-            default => 'Finalisez le paiement dans la fenetre securisee FeexPay.',
+            Payment::STATUS_FAILED => self::PUBLIC_FAILURE_MESSAGE,
+            default => 'Finalisez le paiement dans la fenetre de paiement.',
         };
 
         return [
-            // Configuration du checkout FeexPay, remise uniquement a la
-            // preparation d'un paiement encore ouvert.
-            'checkout' => $withCheckout && $payment->status === Payment::STATUS_PENDING && $payment->payment_method === 'checkout'
+            // Configuration du SDK FeexPay et compte du client, remis
+            // uniquement a la preparation d'un paiement encore ouvert.
+            'feexpay' => $withCheckout && $payment->status === Payment::STATUS_PENDING && $payment->provider === 'feexpay'
                 ? $this->payments->checkoutConfig($payment)
                 : null,
             'message' => $message,
@@ -177,7 +155,8 @@ class PaymentController extends Controller
                 'payment_type' => $payment->payment_type,
                 'amount' => $payment->amount,
                 'reference' => $payment->provider_reference,
-                'failure_reason' => $payment->failure_reason,
+                // Le motif technique du prestataire reste interne (journal, administration).
+                'failure_reason' => $payment->status === Payment::STATUS_FAILED ? self::PUBLIC_FAILURE_MESSAGE : null,
                 'paid_at' => $payment->paid_at?->toIso8601String(),
             ],
             'reservation_status' => $payment->reservation?->status,

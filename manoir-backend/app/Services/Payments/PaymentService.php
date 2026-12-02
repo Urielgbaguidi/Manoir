@@ -17,23 +17,26 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
+use function Illuminate\Support\defer;
+
 /**
- * Point UNIQUE de gestion des paiements FeexPay.
+ * Point UNIQUE de gestion des paiements en ligne (FeexPay).
  *
- * Le paiement lui-meme se fait dans le checkout officiel FeexPay (choix du
- * moyen de paiement, saisie, validation : tout est gere par FeexPay).
+ * Le client paie dans la fenetre du SDK JavaScript officiel FeexPay,
+ * pre-remplie avec les informations de son compte. Le navigateur ne
+ * transmet ensuite que la reference de la transaction.
  *
  * - initiate*()            : prepare une tentative (montant, reference unique,
- *                            cle d'idempotence) et la configuration du checkout ;
- * - refresh()              : interroge FeexPay (route de statut) pour savoir
- *                            si la transaction a abouti ;
+ *                            cle d'idempotence) et la configuration du SDK ;
+ * - confirm() / refresh()  : verifient la transaction aupres de FeexPay ;
  * - applyProviderStatus()  : seule methode qui fait passer un paiement a
  *                            l'etat final. Idempotente : un meme statut
  *                            applique deux fois ne produit qu'un seul Bon de
- *                            Sejour. Le futur webhook FeexPay devra passer
- *                            par handleProviderNotification(), qui y mene.
+ *                            Sejour. Le webhook FeexPay passe par
+ *                            handleProviderNotification(), qui y mene.
  *
- * Le statut n'est JAMAIS deduit de ce que renvoie le navigateur.
+ * Le statut n'est JAMAIS deduit du navigateur en LIVE. En SANDBOX, le SDK
+ * officiel simule le paiement : son resultat est retenu (test uniquement).
  */
 class PaymentService
 {
@@ -46,6 +49,19 @@ class PaymentService
         private readonly RequestMailer $mailer,
     ) {}
 
+    public function isSandbox(): bool
+    {
+        return $this->feexpay->isSandbox();
+    }
+
+    /**
+     * Le paiement en ligne peut etre propose (cles FeexPay renseignees).
+     */
+    public function isAvailable(): bool
+    {
+        return $this->feexpay->isConfigured();
+    }
+
     /**
      * @throws PaymentException
      */
@@ -53,7 +69,11 @@ class PaymentService
     {
         $this->ensureProviderReady();
 
-        $payment = DB::transaction(function () use ($reservation) {
+        if ($paid = $this->settleStartedAttempts($reservation->payments()->whereNull('stay_extension_id'))) {
+            return $paid;
+        }
+
+        return DB::transaction(function () use ($reservation) {
             /** @var Reservation $locked */
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             $locked->expireIfPaymentDeadlinePassed();
@@ -89,8 +109,6 @@ class PaymentService
             return $this->reusablePendingAttempt($locked->payments()->whereNull('stay_extension_id'), $amount)
                 ?? $this->createAttempt($locked, null, Payment::TYPE_STAY, $amount);
         });
-
-        return $this->refreshIfAlreadyStarted($payment);
     }
 
     /**
@@ -100,7 +118,11 @@ class PaymentService
     {
         $this->ensureProviderReady();
 
-        $payment = DB::transaction(function () use ($extension) {
+        if ($paid = $this->settleStartedAttempts($extension->payments())) {
+            return $paid;
+        }
+
+        return DB::transaction(function () use ($extension) {
             /** @var StayExtension $locked */
             $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
 
@@ -120,199 +142,316 @@ class PaymentService
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
                 ?? $this->createAttempt($locked->reservation, $locked, Payment::TYPE_EXTENSION, (int) $locked->amount);
         });
-
-        return $this->refreshIfAlreadyStarted($payment);
     }
 
     /**
-     * Configuration du checkout FeexPay pour une tentative en attente.
-     *
-     * Contient la cle API : le SDK FeexPay l'exige cote navigateur. Elle n'est
-     * remise qu'au client connecte, proprietaire du paiement, au moment de payer.
+     * Configuration du SDK FeexPay et informations du compte du client.
      *
      * @return array<string, mixed>
      */
     public function checkoutConfig(Payment $payment): array
     {
-        $payment->loadMissing('reservation.user');
-        $user = $payment->reservation->user;
-
-        return [
-            'sdk_url' => (string) config('feexpay.sdk_url'),
-            'id' => (string) config('feexpay.shop_id'),
-            'token' => (string) config('feexpay.api_key'),
-            'mode' => (string) config('feexpay.mode'),
-            'amount' => (int) $payment->amount,
-            'currency' => (string) config('feexpay.currency', 'XOF'),
-            // Reference d'idempotence : une par tentative de paiement.
-            'custom_id' => (string) $payment->idempotency_key,
-            // Reference unique et sans espace : permet au serveur de retrouver
-            // la transaction aupres de FeexPay (`?by=description`).
-            'description' => (string) $payment->transaction_id,
-            'callback_info' => [
-                'payment_id' => $payment->id,
-                'reservation_id' => $payment->reservation_id,
-                'stay_extension_id' => $payment->stay_extension_id,
-            ],
-            'first_name' => (string) ($user?->name ?? ''),
-            'email' => (string) ($user?->email ?? ''),
-            // Retour apres la page de paiement par carte hebergee par FeexPay
-            // (FeexPay y ajoute `ref`). La page de retour fait verifier le
-            // paiement par le serveur : rien n'est deduit de l'URL.
-            'callback_url' => $this->returnUrl($payment),
-            'error_callback_url' => $this->returnUrl($payment),
-        ];
-    }
-
-    private function returnUrl(Payment $payment): string
-    {
-        return rtrim((string) config('app.frontend_url'), '/').'/espace-client/paiement/retour?payment='.$payment->id;
+        return $this->feexpay->checkoutConfig($payment);
     }
 
     /**
-     * Interroge FeexPay pour un paiement non finalise.
+     * Le SDK annonce une transaction : le serveur la verifie aupres de
+     * FeexPay avant toute chose (statut, montant, reference du paiement).
      *
-     * Sans reference connue, la transaction est retrouvee par sa description
-     * unique (fixee par le serveur). La reference eventuellement renvoyee par
-     * le checkout n'est qu'un indice : elle n'est retenue que si FeexPay
-     * confirme qu'elle correspond bien a CE paiement.
-     */
-    public function refresh(Payment $payment, ?string $referenceHint = null, ?string $channelHint = null): Payment
-    {
-        // Paiements finalises, ou anciens paiements anterieurs a FeexPay.
-        if ($payment->isFinal() || $payment->provider !== 'feexpay') {
-            return $payment;
-        }
-
-        $this->rememberChannel($payment, $channelHint);
-
-        $this->ensureProviderReady();
-
-        if ($payment->provider_reference) {
-            $response = $this->feexpay->transactionStatus($payment->provider_reference);
-        } else {
-            $response = $this->locateTransaction($payment, $referenceHint);
-
-            if ($response === null) {
-                $payment->forceFill(['last_checked_at' => now()])->save();
-
-                return $payment->fresh();
-            }
-
-            try {
-                $payment->forceFill(['provider_reference' => $response->reference()])->save();
-            } catch (UniqueConstraintViolationException) {
-                // Une meme transaction FeexPay ne peut regler qu'un seul paiement.
-                $this->securityLogger->warning('payment.reference_already_used', [
-                    'payment_id' => $payment->id,
-                ]);
-
-                return $payment->fresh();
-            }
-        }
-
-        $payment->forceFill(array_filter([
-            'last_checked_at' => now(),
-            // L'operateur annonce par FeexPay prime sur celui du checkout.
-            'channel' => $response->channel(),
-        ]))->save();
-
-        if (! $response->successful() || ! $response->transactionStatus()) {
-            return $payment->fresh();
-        }
-
-        return $this->applyProviderStatus($payment, $response->transactionStatus(), $response->message(), $response->body);
-    }
-
-    /**
-     * Confirmation d'un paiement simule par le SDK FeexPay en SANDBOX.
-     *
-     * Le SDK sandbox ne cree aucune transaction reelle : il renvoie toujours
-     * un statut SUCCESSFUL et une reference factice. Cette methode n'accepte
-     * cette confirmation que si le mode SANDBOX, le drapeau explicite
-     * `feexpay.sandbox_trust_sdk` et un environnement local/testing sont
-     * actifs, et si la description et le `payment_id` renvoyes correspondent
-     * a CE paiement.
-     *
-     * @param  array<string, mixed>  $callback
+     * `$widgetOutcome` (success / failed) n'est utilise qu'en SANDBOX, ou le
+     * SDK officiel simule le paiement sans appeler FeexPay.
      *
      * @throws PaymentException
      */
-    public function confirmSandboxCheckout(Payment $payment, array $callback): Payment
+    public function confirm(Payment $payment, string $transactionId, ?string $widgetOutcome = null): Payment
     {
-        if (
-            config('feexpay.mode') !== 'SANDBOX'
-            || ! config('feexpay.sandbox_trust_sdk')
-            || ! app()->environment('local', 'testing')
-        ) {
-            throw new PaymentException('La confirmation sandbox est desactivee.', 403);
+        if ($payment->isFinal()) {
+            return $payment;
+        }
+
+        if ($payment->provider !== $this->feexpay->name()) {
+            throw new PaymentException('Ce paiement ne peut pas etre confirme.');
+        }
+
+        $this->ensureProviderReady();
+
+        if ($this->feexpay->trustsWidgetResult()) {
+            return $this->confirmFromWidget($payment, $transactionId, $widgetOutcome);
+        }
+
+        $transaction = $this->feexpay->verifyTransaction($transactionId);
+
+        if (! $transaction->found()) {
+            // Transaction inconnue de FeexPay (ou FeexPay injoignable) : le
+            // paiement reste en attente, rien n'est valide.
+            if ($transaction->reachedProvider()) {
+                $this->securityLogger->warning('payment.unknown_transaction', ['payment_id' => $payment->id]);
+            }
+            $payment->forceFill(['last_checked_at' => now()])->save();
+
+            return $payment->fresh();
+        }
+
+        $state = $transaction->paymentReference();
+        if ($state !== null && $state !== $payment->transaction_id) {
+            $this->securityLogger->warning('payment.foreign_transaction_rejected', ['payment_id' => $payment->id]);
+
+            throw new PaymentException('Cette transaction ne correspond pas a ce paiement.', 422);
+        }
+
+        try {
+            $payment->forceFill([
+                'provider_reference' => $transactionId,
+                'channel' => $transaction->channel() ?? $payment->channel,
+                'last_checked_at' => now(),
+            ])->save();
+        } catch (UniqueConstraintViolationException) {
+            // Une meme transaction ne peut regler qu'un seul paiement.
+            $this->securityLogger->warning('payment.reference_already_used', ['payment_id' => $payment->id]);
+
+            throw new PaymentException('Cette transaction a deja ete utilisee.', 409);
+        }
+
+        return $this->applyTransaction($payment->fresh(), $transaction);
+    }
+
+    /**
+     * Nouvelle verification d'un paiement dont la transaction est connue.
+     */
+    public function refresh(Payment $payment): Payment
+    {
+        // Paiements finalises, anciens prestataires, ou transaction pas encore annoncee.
+        if ($payment->isFinal() || $payment->provider !== $this->feexpay->name() || ! $payment->provider_reference) {
+            return $payment;
+        }
+
+        $this->ensureProviderReady();
+
+        if ($this->feexpay->trustsWidgetResult()) {
+            // SANDBOX : FeexPay ne connait pas les transactions simulees par le SDK.
+            return $payment;
+        }
+
+        $transaction = $this->feexpay->verifyTransaction($payment->provider_reference);
+        $payment->forceFill(array_filter([
+            'last_checked_at' => now(),
+            'channel' => $transaction->channel(),
+        ]))->save();
+
+        if (! $transaction->found()) {
+            return $payment->fresh();
+        }
+
+        // La transaction doit porter la reference de CE paiement.
+        $state = $transaction->paymentReference();
+        if ($state !== null && $state !== $payment->transaction_id) {
+            $this->securityLogger->warning('payment.foreign_transaction_rejected', ['payment_id' => $payment->id]);
+            $payment->forceFill(['provider_status' => 'REFERENCE_MISMATCH'])->save();
+
+            return $payment->fresh();
+        }
+
+        return $this->applyTransaction($payment->fresh(), $transaction);
+    }
+
+    /**
+     * Point d'entree du webhook FeexPay (`transaction.successful` /
+     * `transaction.failed`).
+     *
+     * Le webhook peut arriver avant le retour du navigateur : la reference
+     * FeexPay n'est alors pas encore enregistree. On retrouve donc le paiement
+     * par `callback_info` (notre `transaction_id`), puis on rattache la
+     * reference avant d'appliquer le statut.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function handleProviderNotification(string $reference, string $status, array $payload = []): ?Payment
+    {
+        $payment = $this->findPaymentForNotification($reference, $payload);
+
+        if (! $payment) {
+            Log::warning('Notification de paiement pour une transaction inconnue', [
+                'reference' => $reference,
+                'callback_info' => $payload['callback_info'] ?? null,
+            ]);
+
+            return null;
         }
 
         if ($payment->isFinal()) {
             return $payment;
         }
 
-        if ($payment->provider !== 'feexpay' || $payment->payment_method !== 'checkout') {
-            throw new PaymentException('Ce paiement ne peut pas etre confirme en sandbox.');
-        }
-
-        $description = $callback['description'] ?? null;
-        $callbackInfo = $callback['callback_info'] ?? null;
-        $callbackPaymentId = is_array($callbackInfo) ? ($callbackInfo['payment_id'] ?? null) : null;
-
-        if ($description !== $payment->transaction_id || (int) $callbackPaymentId !== (int) $payment->id) {
-            $this->securityLogger->warning('payment.sandbox_confirmation_mismatch', [
+        if ($payment->provider_reference !== null && $payment->provider_reference !== $reference) {
+            $this->securityLogger->warning('payment.foreign_transaction_rejected', [
                 'payment_id' => $payment->id,
+                'expected' => $payment->provider_reference,
+                'received' => $reference,
             ]);
-
-            throw new PaymentException('La confirmation ne correspond pas a ce paiement.');
-        }
-
-        $this->rememberChannel($payment, $callback['reseau'] ?? null);
-
-        // Reference locale unique : le SDK sandbox renvoie la meme reference
-        // factice pour toutes les transactions.
-        $payment->forceFill([
-            'provider_reference' => 'SANDBOX-'.$payment->id.'-'.Str::upper(Str::random(10)),
-        ])->save();
-
-        $this->securityLogger->info('payment.sandbox_confirmed', [
-            'payment_id' => $payment->id,
-        ]);
-
-        return $this->applyProviderStatus($payment, 'SUCCESSFUL', null, ['amount' => $payment->amount]);
-    }
-
-    /**
-     * Point d'entree pour le futur webhook FeexPay (non implemente en
-     * SANDBOX). Le webhook devra verifier son authentification et le champ
-     * `env`, puis appeler cette methode avec la reference recue.
-     *
-     * @param  array<string, mixed>  $payload
-     */
-    public function handleProviderNotification(string $reference, string $status, array $payload = []): ?Payment
-    {
-        $payment = Payment::where('provider_reference', $reference)->first();
-
-        if (! $payment) {
-            Log::warning('Notification FeexPay pour une reference inconnue', ['reference' => $reference]);
 
             return null;
         }
 
-        return $this->applyProviderStatus($payment, $status, $payload['reason'] ?? null, $payload);
+        if ($payment->provider_reference === null) {
+            try {
+                $payment->forceFill([
+                    'provider_reference' => $reference,
+                    'channel' => $this->channelFromNotification($payload) ?? $payment->channel,
+                    'last_checked_at' => now(),
+                ])->save();
+            } catch (UniqueConstraintViolationException) {
+                // Une meme transaction ne peut regler qu'un seul paiement.
+                $this->securityLogger->warning('payment.reference_already_used', ['payment_id' => $payment->id]);
+
+                return null;
+            }
+        }
+
+        $status = $this->normalizeProviderStatus($status);
+
+        // Un succes sans montant n'est pas une preuve de paiement.
+        if ($status === 'SUCCESSFUL' && ! $this->notificationAmountIsPresent($payload)) {
+            $this->securityLogger->warning('payment.amount_missing', ['payment_id' => $payment->id]);
+
+            return $payment->fresh();
+        }
+
+        $reason = isset($payload['reason']) && is_string($payload['reason']) ? $payload['reason'] : null;
+
+        // Le webhook doit repondre vite (15 s chez FeexPay) : les effets de
+        // bord (agenda, mails) partent apres la reponse.
+        return $this->applyProviderStatus($payment->fresh(), $status, $reason, $payload, deferSideEffects: true);
     }
 
     /**
-     * Applique un statut FeexPay. Idempotent : sans effet sur un paiement
-     * deja finalise ; un seul Bon de Sejour par paiement (contraintes
-     * d'unicite en base sur le paiement et la reference de transaction).
+     * Retrouve le paiement vise par un webhook.
+     *
+     * 1. par la reference FeexPay (paiement deja annonce par le navigateur) ;
+     * 2. par `callback_info` / `custom_id` (notre `transaction_id`), car le
+     *    webhook peut preceder le retour du client.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function findPaymentForNotification(string $reference, array $payload): ?Payment
+    {
+        $payment = Payment::where('provider_reference', $reference)->first();
+
+        if ($payment) {
+            return $payment;
+        }
+
+        $candidates = $this->paymentReferenceCandidates($payload);
+
+        return $candidates === []
+            ? null
+            : Payment::whereIn('transaction_id', $candidates)->first();
+    }
+
+    /**
+     * References internes portees par le payload FeexPay.
+     *
+     * `callback_info` peut etre un objet, un JSON serialise en chaine, ou une
+     * chaine simple selon le canal et la version de l'API.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<int, string>
+     */
+    private function paymentReferenceCandidates(array $payload): array
+    {
+        $candidates = [];
+        $callbackInfo = $payload['callback_info'] ?? null;
+
+        if (is_string($callbackInfo)) {
+            $decoded = json_decode($callbackInfo, true);
+
+            if (is_array($decoded)) {
+                $callbackInfo = $decoded;
+            } elseif (is_string($decoded) && trim($decoded) !== '') {
+                $candidates[] = trim($decoded);
+            } elseif (trim($callbackInfo) !== '') {
+                $candidates[] = trim($callbackInfo);
+            }
+        }
+
+        if (is_array($callbackInfo)) {
+            foreach ([FeexPayClient::PAYMENT_REFERENCE_KEY, 'custom_id', 'order_id', 'transaction_id'] as $key) {
+                $value = $callbackInfo[$key] ?? null;
+
+                if (is_string($value) && trim($value) !== '') {
+                    $candidates[] = trim($value);
+                }
+            }
+        }
+
+        foreach (['custom_id', 'order_id'] as $key) {
+            $value = $payload[$key] ?? null;
+
+            if (is_string($value) && trim($value) !== '') {
+                $candidates[] = trim($value);
+            }
+        }
+
+        // Dernier recours : la description du paiement contient notre reference.
+        $description = $payload['description'] ?? null;
+        if (is_string($description) && preg_match('/\b(MANOIR[A-Z0-9]+)\b/', $description, $matches) === 1) {
+            $candidates[] = $matches[1];
+        }
+
+        return array_values(array_unique($candidates));
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function notificationAmountIsPresent(array $payload): bool
+    {
+        return isset($payload['amount']) && is_numeric($payload['amount']);
+    }
+
+    private function normalizeProviderStatus(string $status): string
+    {
+        $status = strtoupper(trim($status));
+
+        return $status === 'SUCCESS' ? 'SUCCESSFUL' : $status;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function channelFromNotification(array $payload): ?string
+    {
+        foreach (['reseau', 'network', 'operator', 'payment_method'] as $key) {
+            $channel = PaymentChannel::normalize($payload[$key] ?? null);
+
+            if ($channel !== null) {
+                return $channel;
+            }
+        }
+
+        $description = $payload['description'] ?? null;
+        if (is_string($description) && str_starts_with(strtolower($description), 'paiement par carte')) {
+            return 'card';
+        }
+
+        return null;
+    }
+
+    /**
+     * Applique un statut FeexPay (normalise : SUCCESSFUL, FAILED, PENDING).
+     * Idempotent : sans effet sur un paiement deja finalise ; un seul Bon de
+     * Sejour par paiement (contraintes d'unicite en base sur le paiement et
+     * la reference de transaction).
      *
      * @param  array<string, mixed>  $providerPayload
      */
-    public function applyProviderStatus(Payment $payment, string $providerStatus, ?string $reason = null, array $providerPayload = []): Payment
-    {
-        $providerStatus = strtoupper($providerStatus);
+    public function applyProviderStatus(
+        Payment $payment,
+        string $providerStatus,
+        ?string $reason = null,
+        array $providerPayload = [],
+        bool $deferSideEffects = false,
+    ): Payment {
+        $providerStatus = $this->normalizeProviderStatus($providerStatus);
 
         if ($providerStatus === 'PENDING') {
             $payment->forceFill(['provider_status' => 'PENDING'])->save();
@@ -364,79 +503,80 @@ class PaymentService
         $payment = $payment->fresh(['reservation.user', 'reservation.room', 'stayExtension', 'voucher']);
 
         if ($justConfirmed) {
-            $this->afterSuccess($payment);
+            if ($deferSideEffects) {
+                defer(fn () => $this->afterSuccess($payment));
+            } else {
+                $this->afterSuccess($payment);
+            }
         }
 
         return $payment;
     }
 
     /**
-     * Retrouve chez FeexPay la transaction de ce paiement.
-     */
-    private function locateTransaction(Payment $payment, ?string $referenceHint): ?FeexPayResponse
-    {
-        $byDescription = $this->feexpay->transactionStatus((string) $payment->transaction_id, 'description');
-
-        if ($byDescription->successful() && $byDescription->reference()) {
-            return $byDescription;
-        }
-
-        if (! $referenceHint) {
-            return null;
-        }
-
-        $hinted = $this->feexpay->transactionStatus($referenceHint);
-
-        if (! $hinted->successful() || ! $this->belongsTo($payment, $hinted)) {
-            if ($hinted->successful()) {
-                $this->securityLogger->warning('payment.foreign_reference_rejected', ['payment_id' => $payment->id]);
-            }
-
-            return null;
-        }
-
-        return $hinted->reference()
-            ? $hinted
-            : new FeexPayResponse($hinted->httpStatus, array_merge($hinted->body, ['reference' => $referenceHint]));
-    }
-
-    /**
-     * La transaction annoncee par le navigateur doit porter les marques de
-     * CE paiement (description ou callback_info), ou au minimum son montant.
+     * SANDBOX : le SDK officiel simule le paiement sans appeler FeexPay ; le
+     * resultat qu'il annonce est retenu tel quel. Le paiement est marque
+     * comme non verifie.
      *
-     * Exception : le paiement par carte du checkout FeexPay impose sa propre
-     * description (« Paiement par carte bancaire VISA ») et n'envoie pas de
-     * callback_info. Une telle transaction est retenue si son montant
-     * correspond ; une meme reference ne peut de toute facon regler qu'un
-     * seul paiement (contrainte d'unicite).
+     * @throws PaymentException
      */
-    private function belongsTo(Payment $payment, FeexPayResponse $response): bool
+    private function confirmFromWidget(Payment $payment, string $transactionId, ?string $widgetOutcome): Payment
     {
-        $body = $response->body;
-
-        if (isset($body['description']) && is_string($body['description']) && $body['description'] !== '') {
-            if ($body['description'] === $payment->transaction_id) {
-                return true;
-            }
-
-            return $response->isCardCheckout()
-                && isset($body['amount'])
-                && is_numeric($body['amount'])
-                && $this->amountMatches($payment, $body);
+        // Le SDK de test renvoie toujours la meme reference factice : deja
+        // prise, elle est rendue unique pour ce paiement.
+        $reference = $transactionId;
+        if (Payment::where('provider_reference', $reference)->whereKeyNot($payment->id)->exists()) {
+            $reference = mb_substr($transactionId.'-'.$payment->transaction_id, 0, 190);
         }
 
-        $callbackInfo = $body['callback_info'] ?? null;
-        if (is_array($callbackInfo) && isset($callbackInfo['payment_id'])) {
-            return (int) $callbackInfo['payment_id'] === (int) $payment->id;
+        try {
+            $payment->forceFill([
+                'provider_reference' => $reference,
+                'last_checked_at' => now(),
+                'metadata' => array_merge((array) $payment->metadata, ['unverified_widget_result' => 'SANDBOX']),
+            ])->save();
+        } catch (UniqueConstraintViolationException) {
+            throw new PaymentException('Cette transaction a deja ete utilisee.', 409);
         }
 
-        return isset($body['amount']) && is_numeric($body['amount']) && $this->amountMatches($payment, $body);
+        Log::warning('FeexPay SANDBOX : resultat du SDK retenu sans verification serveur', [
+            'payment_id' => $payment->id,
+            'outcome' => $widgetOutcome,
+        ]);
+
+        return match ($widgetOutcome) {
+            'success' => $this->applyProviderStatus($payment->fresh(), 'SUCCESSFUL', null, ['amount' => $payment->amount]),
+            'failed' => $this->applyProviderStatus($payment->fresh(), 'FAILED', 'Paiement refuse (SDK FeexPay, sandbox).'),
+            default => $payment->fresh(),
+        };
     }
 
     /**
-     * Tentative encore ouverte pour le meme montant : on la repropose plutot
+     * Applique le resultat d'une verification FeexPay. Un succes exige un
+     * montant connu et au moins egal au montant du.
+     */
+    private function applyTransaction(Payment $payment, FeexPayTransaction $transaction): Payment
+    {
+        $status = $transaction->status();
+
+        if ($status === 'SUCCESSFUL' && $transaction->amount() === null) {
+            $this->securityLogger->warning('payment.amount_missing', ['payment_id' => $payment->id]);
+
+            return $payment;
+        }
+
+        return match ($status) {
+            'SUCCESSFUL' => $this->applyProviderStatus($payment, 'SUCCESSFUL', null, ['amount' => $transaction->amount()]),
+            'FAILED' => $this->applyProviderStatus($payment, 'FAILED', $transaction->failureMessage()),
+            default => $this->applyProviderStatus($payment, 'PENDING'),
+        };
+    }
+
+    /**
+     * Tentative encore vierge pour le meme montant : on la repropose plutot
      * que d'en creer une nouvelle (un double clic ou un rechargement ne doit
-     * jamais produire deux paiements).
+     * jamais produire deux paiements). Une tentative deja lancee chez FeexPay
+     * (reference connue) n'est jamais reproposee.
      *
      * @param  HasMany<Payment, *>  $payments
      */
@@ -444,7 +584,9 @@ class PaymentService
     {
         return (clone $payments)
             ->where('status', Payment::STATUS_PENDING)
-            ->where('payment_method', 'checkout')
+            ->where('payment_method', 'widget')
+            ->where('provider', $this->feexpay->name())
+            ->whereNull('provider_reference')
             ->where('amount', $amount)
             ->where('created_at', '>', now()->subMinutes(self::REUSE_PENDING_MINUTES))
             ->latest()
@@ -452,16 +594,30 @@ class PaymentService
     }
 
     /**
-     * Une tentative reproposee a peut-etre deja ete payee : on le verifie
-     * avant de rouvrir le checkout.
+     * Tentatives deja annoncees par le SDK mais encore en attente (validation
+     * sur le telephone du client) : leur statut est verifie avant d'en ouvrir
+     * une autre. Renvoie le paiement s'il a abouti entre-temps.
+     *
+     * @param  HasMany<Payment, *>  $payments
      */
-    private function refreshIfAlreadyStarted(Payment $payment): Payment
+    private function settleStartedAttempts(HasMany $payments): ?Payment
     {
-        if (! $payment->wasRecentlyCreated) {
-            return $this->refresh($payment);
+        $started = (clone $payments)
+            ->where('status', Payment::STATUS_PENDING)
+            ->where('provider', $this->feexpay->name())
+            ->whereNotNull('provider_reference')
+            ->where('created_at', '>', now()->subMinutes(self::REUSE_PENDING_MINUTES))
+            ->get();
+
+        foreach ($started as $attempt) {
+            $refreshed = $this->refresh($attempt);
+
+            if ($refreshed->status === Payment::STATUS_SUCCESS) {
+                return $refreshed;
+            }
         }
 
-        return $payment;
+        return null;
     }
 
     private function createAttempt(Reservation $reservation, ?StayExtension $extension, string $type, int $amount): Payment
@@ -469,10 +625,10 @@ class PaymentService
         return Payment::create([
             'reservation_id' => $reservation->id,
             'stay_extension_id' => $extension?->id,
-            'payment_method' => 'checkout',
-            'provider' => 'feexpay',
-            // Reference lisible, unique et sans espace : c'est la description
-            // transmise au checkout, qui sert a retrouver la transaction.
+            'payment_method' => 'widget',
+            'provider' => $this->feexpay->name(),
+            // Reference lisible, unique et sans espace, transmise a FeexPay
+            // (`callback_info`) : elle relie la transaction a ce paiement.
             'transaction_id' => 'MANOIR'.$reservation->id.strtoupper(Str::random(10)),
             // Une cle = une tentative de paiement, conservee jusqu'a l'etat final.
             'idempotency_key' => (string) Str::uuid(),
@@ -585,23 +741,9 @@ class PaymentService
             return true;
         }
 
-        // Carte : FeexPay peut annoncer le montant frais inclus paye par le
-        // client ; il ne peut en aucun cas etre inferieur au montant du.
+        // Le montant peut inclure des frais payes par le client ; il ne peut
+        // en aucun cas etre inferieur au montant du.
         return (int) round((float) $payload['amount']) >= (int) $payment->amount;
-    }
-
-    /**
-     * Operateur choisi dans le checkout, conserve pour l'affichage tant que
-     * FeexPay n'en a pas annonce un. Information d'affichage uniquement :
-     * elle n'influe jamais sur le statut du paiement.
-     */
-    private function rememberChannel(Payment $payment, mixed $channelHint): void
-    {
-        $channel = PaymentChannel::normalize($channelHint);
-
-        if ($channel !== null && $payment->channel === null) {
-            $payment->forceFill(['channel' => $channel])->save();
-        }
     }
 
     private function ensureProviderReady(): void
