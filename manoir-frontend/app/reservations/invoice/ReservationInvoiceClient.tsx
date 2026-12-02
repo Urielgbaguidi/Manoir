@@ -76,9 +76,7 @@ const formatPaymentMethod = (payment?: Payment) => {
   if (!payment) return "Non renseigné";
 
   const method = payment.payment_method === "card" ? "Carte bancaire" : "Mobile Money";
-  const provider = payment.provider === "kkiapay" ? "KKiaPay" : "FedaPay";
-
-  return `${method} (${provider})`;
+  return payment.provider === "feexpay" ? `${method} (FeexPay)` : method;
 };
 
 const documentNumber = (reservation: Reservation, type: DocumentType, payment?: Payment) => {

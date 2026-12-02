@@ -34,7 +34,12 @@ function LoginContent() {
           tone: "success" as const,
           text: "Votre demande est bien envoyée. Connectez-vous pour la suivre depuis votre espace."
         }
-      : null;
+      : searchParams.get("verified") === "1"
+        ? {
+            tone: "success" as const,
+            text: "Votre adresse e-mail est déjà confirmée. Connectez-vous pour accéder à votre espace."
+          }
+        : null;
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

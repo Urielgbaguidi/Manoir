@@ -104,7 +104,7 @@ PAIEMENT REUSSI
 La transaction a ete validee avec succes.
 ```
 
-Les routes API de paiement existent et acceptent les fournisseurs `fedapay` et `kkiapay`, mais le depot actuel ne contient pas encore une integration externe active avec KKiaPay.
+Le paiement en ligne passe par FeexPay (Mobile Money ou carte), appele uniquement depuis le serveur : la cle reste dans le `.env` du backend.
 
 ### Documents
 

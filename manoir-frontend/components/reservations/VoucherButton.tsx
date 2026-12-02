@@ -45,7 +45,7 @@ export default function VoucherButton({
         aria-label={label}
         title={label}
         className={cn(
-          "action-success inline-flex size-9 items-center justify-center rounded-lg border transition disabled:cursor-wait disabled:opacity-60",
+          "dt-icon action-success inline-flex size-8 items-center justify-center rounded-lg transition disabled:cursor-wait disabled:opacity-60",
           className
         )}
       >

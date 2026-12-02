@@ -31,11 +31,20 @@ type ExtensionsState = {
  */
 export default function ExtensionSection({
   reservation,
-  onReservationChanged
+  onReservationChanged,
+  verifyingPayment = false,
+  onRetryVerification,
+  refreshKey
 }: {
   reservation: Reservation;
   /** À appeler quand la réservation change côté serveur (nouvelle date de départ, bon émis). */
   onReservationChanged: () => void;
+  /** Un retour FeexPay est en cours de vérification : le paiement attend. */
+  verifyingPayment?: boolean;
+  /** Revérifie le paiement revenu de FeexPay (toujours en attente). */
+  onRetryVerification?: () => void;
+  /** Change après un retour FeexPay : recharge les prolongations. */
+  refreshKey?: number;
 }) {
   const { showToast } = useToast();
   const [state, setState] = useState<ExtensionsState | null>(null);
@@ -57,7 +66,7 @@ export default function ExtensionSection({
 
   useEffect(() => {
     load();
-  }, [load, reservation.check_out]);
+  }, [load, reservation.check_out, refreshKey]);
 
   const minDate = addDaysIso(reservation.check_out, 1);
   const pricePerNight = Number(
@@ -201,6 +210,8 @@ export default function ExtensionSection({
               key={extension.id}
               reservation={reservation}
               extension={extension}
+              verifyingPayment={verifyingPayment}
+              onRetryVerification={onRetryVerification}
               onPaid={() => {
                 load();
                 onReservationChanged();
@@ -217,11 +228,15 @@ export default function ExtensionSection({
 function ExtensionItem({
   reservation,
   extension,
+  verifyingPayment,
+  onRetryVerification,
   onPaid,
   onExpired
 }: {
   reservation: Reservation;
   extension: StayExtension;
+  verifyingPayment: boolean;
+  onRetryVerification?: () => void;
   onPaid: () => void;
   onExpired: () => void;
 }) {
@@ -283,6 +298,8 @@ function ExtensionItem({
           <PaymentPanel
             target={{ kind: "extension", id: extension.id }}
             amount={extension.amount}
+            suspended={verifyingPayment}
+            onRetryVerification={onRetryVerification}
             onSuccess={onPaid}
           />
         </div>

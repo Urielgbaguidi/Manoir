@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  KeyRound,
   ShieldCheck,
   UserRound,
   Users,
@@ -33,6 +34,8 @@ type NavItem = {
   href: string;
   icon: ComponentType<{ size?: number; className?: string }>;
   exact?: boolean;
+  /** Réservé au super administrateur. */
+  superAdminOnly?: boolean;
 };
 
 const menu: { title: string; items: NavItem[] }[] = [
@@ -44,7 +47,12 @@ const menu: { title: string; items: NavItem[] }[] = [
       { label: "Historique des séjours", href: "/admin/sejours", icon: History },
       { label: "Appartements", href: "/admin/rooms", icon: BedDouble },
       { label: "Utilisateurs", href: "/admin/users", icon: Users },
-      { label: "Sécurité", href: "/admin/securite", icon: ShieldCheck }
+      {
+        label: "Administrateurs",
+        href: "/admin/administrateurs",
+        icon: ShieldCheck,
+        superAdminOnly: true
+      }
     ]
   },
   {
@@ -61,7 +69,7 @@ const menu: { title: string; items: NavItem[] }[] = [
  * tableaux (utilisateurs, demandes), plus dans l'en-tête.
  */
 export default function AdminShell({ children }: { children: ReactNode }) {
-  const { user, loading, loggingOut } = useAuth();
+  const { user, loading, loggingOut, markPageReady } = useAuth();
   const pathname = usePathname() || "/admin";
   const [expanded, setExpanded] = useState(true);
   const [hovered, setHovered] = useState(false);
@@ -70,13 +78,19 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const showLabels = expanded || hovered || mobileOpen;
   const isAdmin = isAdminUser(user);
 
-
   useEffect(() => setMobileOpen(false), [pathname]);
 
   const toggleSidebar = () => {
     if (window.matchMedia("(min-width: 1024px)").matches) setExpanded((value) => !value);
     else setMobileOpen((value) => !value);
   };
+
+  const pageVisible = !loading && !loggingOut && isAdmin;
+
+  // Administration affichée : le message de bienvenue peut apparaître.
+  useEffect(() => {
+    if (pageVisible) markPageReady(pathname);
+  }, [pageVisible, pathname, markPageReady]);
 
   if (loading || loggingOut) {
     return (
@@ -157,36 +171,38 @@ export default function AdminShell({ children }: { children: ReactNode }) {
                 {showLabels ? group.title : "···"}
               </h2>
               <ul className="space-y-1">
-                {group.items.map((item) => {
-                  const active = item.exact
-                    ? pathname === item.href
-                    : pathname.startsWith(item.href);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        title={!showLabels ? item.label : undefined}
-                        aria-current={active ? "page" : undefined}
-                        className={cn(
-                          "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
-                          !showLabels && "justify-center",
-                          active
-                            ? "bg-gold/15 text-gold-light"
-                            : "text-cream/70 hover:bg-white/5 hover:text-cream"
-                        )}
-                      >
-                        <item.icon
-                          size={22}
+                {group.items
+                  .filter((item) => !item.superAdminOnly || user?.is_super_admin)
+                  .map((item) => {
+                    const active = item.exact
+                      ? pathname === item.href
+                      : pathname.startsWith(item.href);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          title={!showLabels ? item.label : undefined}
+                          aria-current={active ? "page" : undefined}
                           className={cn(
-                            "shrink-0",
-                            active ? "text-gold-light" : "text-cream/50 group-hover:text-cream"
+                            "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                            !showLabels && "justify-center",
+                            active
+                              ? "bg-gold/15 text-gold-light"
+                              : "text-cream/70 hover:bg-white/5 hover:text-cream"
                           )}
-                        />
-                        {showLabels && <span>{item.label}</span>}
-                      </Link>
-                    </li>
-                  );
-                })}
+                        >
+                          <item.icon
+                            size={22}
+                            className={cn(
+                              "shrink-0",
+                              active ? "text-gold-light" : "text-cream/50 group-hover:text-cream"
+                            )}
+                          />
+                          {showLabels && <span>{item.label}</span>}
+                        </Link>
+                      </li>
+                    );
+                  })}
               </ul>
             </div>
           ))}
@@ -309,6 +325,13 @@ function UserMenu() {
                 className="flex items-center gap-3 rounded-lg px-2 py-2 text-cream/75 hover:bg-white/5 hover:text-cream"
               >
                 <UserRound size={18} /> Utilisateurs
+              </Link>
+              <Link
+                href="/admin/securite"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 rounded-lg px-2 py-2 text-cream/75 hover:bg-white/5 hover:text-cream"
+              >
+                <KeyRound size={18} /> Sécurité du compte
               </Link>
               <Link
                 href="/"

@@ -5,7 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  ChevronsUpDown,
   Inbox,
   RotateCcw,
   Search
@@ -161,21 +160,37 @@ export default function DataTable<T>({
 
   return (
     <div className="admin-card dt-line w-full min-w-0 overflow-hidden rounded-2xl border">
-      {/* En-tête : titre, recherche, actions */}
-      <div className="flex flex-col gap-4 px-5 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-        {(title || description) && (
+      {/* Titre facultatif et boutons de la carte (export…) */}
+      {(title || description) && (
+        <div className="dt-line flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="min-w-0">
             {title && <h3 className="text-lg font-semibold text-cream">{title}</h3>}
             {description && <p className="mt-0.5 text-sm text-cream/50">{description}</p>}
           </div>
-        )}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
+      )}
 
-        <div
-          className={cn(
-            "flex w-full flex-col gap-3 sm:flex-row sm:items-center lg:w-auto",
-            !title && !description && "lg:w-full lg:justify-between"
-          )}
-        >
+      {/* Barre du template : « Afficher [10] lignes » à gauche, recherche à droite */}
+      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <label className="flex items-center gap-2.5 text-sm text-cream/60">
+          Afficher
+          <select
+            value={perPage}
+            onChange={(event) => onPerPageChange(Number(event.target.value))}
+            className="glass-input h-10 rounded-lg px-3 text-sm"
+            aria-label="Nombre de lignes par page"
+          >
+            {perPageOptions.map((option) => (
+              <option key={option} value={option} className="text-night">
+                {option}
+              </option>
+            ))}
+          </select>
+          lignes
+        </label>
+
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
           <label className="relative block w-full sm:w-[300px]">
             <span className="sr-only">Recherche</span>
             <Search
@@ -194,7 +209,7 @@ export default function DataTable<T>({
             />
           </label>
 
-          {(onReset || actions) && (
+          {(onReset || (actions && !title && !description)) && (
             <div className="flex flex-wrap items-center gap-2">
               {onReset && (
                 <button
@@ -207,7 +222,7 @@ export default function DataTable<T>({
                   {resetLabel}
                 </button>
               )}
-              {actions}
+              {!title && !description && actions}
             </div>
           )}
         </div>
@@ -219,19 +234,14 @@ export default function DataTable<T>({
         </div>
       )}
 
-      {/* Tableau */}
-      <div className="relative px-5 pb-1 sm:px-6">
+      {/* Tableau (bord à bord, comme le template) */}
+      <div className="relative">
         <div className="max-w-full overflow-x-auto">
           <table className="dt-grid w-full border-collapse" style={{ minWidth }}>
             <thead>
               <tr>
                 {columns.map((column) => {
                   const active = column.sortKey && sort === column.sortKey;
-                  const SortIcon = active
-                    ? direction === "asc"
-                      ? ChevronUp
-                      : ChevronDown
-                    : ChevronsUpDown;
                   return (
                     <th
                       key={column.key}
@@ -240,25 +250,37 @@ export default function DataTable<T>({
                         active ? (direction === "asc" ? "ascending" : "descending") : undefined
                       }
                       className={cn(
-                        "h-12 whitespace-nowrap px-5 py-3 text-sm font-medium text-cream/70",
+                        "h-[60px] whitespace-nowrap px-5 py-3 align-middle text-sm font-medium text-cream/60 sm:px-6",
                         alignClass[column.align ?? "left"],
                         column.headerClassName
                       )}
                     >
                       {column.sortKey ? (
+                        // Comme le template : libellé à gauche, flèches empilées au bout de la cellule.
                         <button
                           type="button"
                           onClick={() => toggleSort(column)}
                           className={cn(
-                            "flex w-full items-center justify-between gap-3 transition hover:text-gold-light",
+                            "flex w-full items-center justify-between gap-4 rounded transition-colors hover:text-gold-light focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold/70",
                             active && "text-gold-light"
                           )}
                         >
                           {column.header}
-                          <SortIcon
-                            size={14}
-                            className={cn("shrink-0", active ? "" : "opacity-40")}
-                          />
+                          <span aria-hidden className="flex shrink-0 flex-col">
+                            <ChevronUp
+                              size={12}
+                              strokeWidth={3}
+                              className={cn(
+                                "-mb-1",
+                                active && direction === "asc" ? "opacity-100" : "opacity-30"
+                              )}
+                            />
+                            <ChevronDown
+                              size={12}
+                              strokeWidth={3}
+                              className={active && direction === "desc" ? "opacity-100" : "opacity-30"}
+                            />
+                          </span>
                         </button>
                       ) : (
                         column.header
@@ -271,8 +293,8 @@ export default function DataTable<T>({
             <tbody className={cn("transition-opacity", loading && !showSkeleton && "opacity-50")}>
               {showSkeleton &&
                 Array.from({ length: Math.min(perPage, 5) }, (_, index) => (
-                  <tr key={`skeleton-${index}`} className="h-16">
-                    <td colSpan={columns.length} className="px-5 py-3">
+                  <tr key={`skeleton-${index}`} className="h-[66px]">
+                    <td colSpan={columns.length} className="px-5 py-3 sm:px-6">
                       <div className="h-8 animate-pulse rounded-lg bg-white/5" />
                     </td>
                   </tr>
@@ -282,13 +304,13 @@ export default function DataTable<T>({
                 rows.map((row) => (
                   <tr
                     key={rowKey(row)}
-                    className={cn("h-16 transition hover:bg-white/[0.03]", rowClassName?.(row))}
+                    className={cn("dt-row h-[66px] transition-colors", rowClassName?.(row))}
                   >
                     {columns.map((column) => (
                       <td
                         key={column.key}
                         className={cn(
-                          "whitespace-nowrap px-5 py-3 align-middle text-sm text-cream/70",
+                          "whitespace-nowrap px-5 py-4 align-middle text-sm leading-5 tabular-nums text-cream/80 sm:px-6",
                           alignClass[column.align ?? "left"],
                           column.className
                         )}
@@ -329,30 +351,13 @@ export default function DataTable<T>({
         )}
       </div>
 
-      {/* Pied : taille de page, compteur, pagination */}
-      <div className="flex flex-col gap-3 px-5 py-4 text-sm text-cream/60 sm:px-6 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label className="flex items-center gap-2">
-            Afficher
-            <select
-              value={perPage}
-              onChange={(event) => onPerPageChange(Number(event.target.value))}
-              className="glass-input h-9 rounded-lg px-2.5 text-sm"
-              aria-label="Nombre de lignes par page"
-            >
-              {perPageOptions.map((option) => (
-                <option key={option} value={option} className="text-night">
-                  {option}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span aria-live="polite">
-            {total > 0
-              ? `${from ?? 0}–${to ?? 0} sur ${total.toLocaleString("fr-FR")}`
-              : "0 résultat"}
-          </span>
-        </div>
+      {/* Pied : compteur et pagination */}
+      <div className="dt-line flex flex-col gap-3 border-t px-5 py-4 text-sm text-cream/60 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <span aria-live="polite">
+          {total > 0
+            ? `Lignes ${from ?? 0} à ${to ?? 0} sur ${total.toLocaleString("fr-FR")}`
+            : "Aucune ligne"}
+        </span>
 
         {/* Mobile : page courante + précédent / suivant */}
         <div className="flex items-center justify-between sm:hidden">
@@ -583,13 +588,13 @@ export function IconAction({
   ...rest
 }: IconActionProps) {
   const className = cn(
-    "inline-flex size-9 items-center justify-center rounded-lg border transition disabled:pointer-events-none disabled:opacity-40",
+    "dt-icon inline-flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold/70 disabled:pointer-events-none disabled:opacity-40",
     iconTones[tone]
   );
   if ("href" in rest && rest.href) {
     return (
       <Link href={rest.href} aria-label={label} title={label} className={className}>
-        <Icon size={17} />
+        <Icon size={18} />
       </Link>
     );
   }
@@ -602,7 +607,7 @@ export function IconAction({
       onClick={rest.onClick}
       className={className}
     >
-      <Icon size={17} />
+      <Icon size={18} />
     </button>
   );
 }

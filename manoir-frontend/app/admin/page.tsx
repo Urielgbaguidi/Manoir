@@ -188,7 +188,7 @@ export default function AdminDashboardPage() {
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (r) => (
         <IconAction
           label="Voir la demande"

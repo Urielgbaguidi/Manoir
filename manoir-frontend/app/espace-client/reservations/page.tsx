@@ -13,10 +13,17 @@ import DataTable, {
 import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
 import CancelReservationModal from "@/components/reservations/CancelReservationModal";
 import ReservationDetail from "@/components/reservations/ReservationDetail";
-import { errorMessage } from "@/components/reservations/useIdempotentIntent";
+import { errorMessage, isRetryableError } from "@/components/reservations/useIdempotentIntent";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { ApiError, api, type Reservation, type ReservationStatus } from "@/lib/api";
+import {
+  ApiError,
+  api,
+  type PaymentResult,
+  type Reservation,
+  type ReservationStatus
+} from "@/lib/api";
+import { clearPendingFeexPay, readPendingFeexPay, safeReference } from "@/lib/feexpaySdk";
 import {
   effectiveStatus,
   formatShortDay,
@@ -33,6 +40,38 @@ import {
 const CANCELLABLE: ReservationStatus[] = ["EN_ATTENTE", "VALIDEE_PAIEMENT_REQUIS"];
 
 const statusBadge = reservationStatusColor;
+
+/** Retour FeexPay : vérification répétée le temps que le prestataire conclue. */
+const RETURN_POLL_INTERVAL_MS = 4000;
+const RETURN_POLL_DURATION_MS = 60 * 1000;
+
+const PAYMENT_SUCCESS_MESSAGE = "Paiement confirmé. Votre Bon de Séjour est disponible.";
+const PAYMENT_FAILED_MESSAGE =
+  "Le paiement n'a pas abouti. Aucun montant n'a été validé : vous pouvez réessayer.";
+const PAYMENT_PENDING_MESSAGE = "Votre paiement est encore en cours de vérification chez FeexPay.";
+
+/** Paiement relu dans l'URL après un retour FeexPay. */
+type ReturnedPayment = {
+  paymentId: number;
+  reference: string | null;
+  outcome?: "success" | "failed";
+  /** Réservation à rafraîchir (le paiement d'une prolongation la concerne aussi). */
+  reservationId: string | null;
+};
+
+/**
+ * Un retour FeexPay est-il présent dans l'URL ? Lu dès le premier rendu pour
+ * que le panneau de paiement n'ouvre pas une nouvelle tentative avant que la
+ * page ait vérifié le paiement revenu.
+ */
+function hasReturnedPayment(): boolean {
+  if (typeof window === "undefined") return false;
+  const paymentId = Number.parseInt(
+    new URLSearchParams(window.location.search).get("payment") ?? "",
+    10
+  );
+  return Number.isInteger(paymentId) && paymentId > 0;
+}
 
 export default function ReservationsPage() {
   // useSearchParams impose une frontière Suspense avec l'export statique.
@@ -66,6 +105,15 @@ function ReservationsContent() {
   const [cancelling, setCancelling] = useState(false);
   const missingFetched = useRef<string | null>(null);
   const [missingFailed, setMissingFailed] = useState(false);
+  /** Retour FeexPay en cours : le panneau de paiement attend la vérification. */
+  const [verifyingReturn, setVerifyingReturn] = useState(hasReturnedPayment);
+  /** Dernier retour FeexPay, conservé pour « Vérifier à nouveau ». */
+  const [returnedPayment, setReturnedPayment] = useState<ReturnedPayment | null>(null);
+  /** Le paiement n'est toujours pas conclu : le panneau propose de revérifier. */
+  const [returnPending, setReturnPending] = useState(false);
+  /** Incrémenté après un retour : recharge les prolongations de la réservation. */
+  const [extensionsRefreshKey, setExtensionsRefreshKey] = useState(0);
+  const handledReturn = useRef<string | null>(null);
 
   const upsert = useCallback((reservation: Reservation) => {
     setReservations((list) =>
@@ -106,6 +154,109 @@ function ReservationsContent() {
   useEffect(() => {
     if (user) loadReservations();
   }, [user, loadReservations]);
+
+  /**
+   * Vérifie un paiement revenu de FeexPay (carte bancaire ou Mobile Money).
+   *
+   * Le serveur est la seule source fiable. Tant que le prestataire n'a pas
+   * conclu, on réinterroge ; au-delà du délai, le panneau de paiement reste
+   * bloqué et propose « Vérifier à nouveau » (pas de second paiement).
+   */
+  const verifyReturn = useCallback(
+    async (info: ReturnedPayment) => {
+      setVerifyingReturn(true);
+      setReturnPending(false);
+
+      const deadline = Date.now() + RETURN_POLL_DURATION_MS;
+      let result: PaymentResult | null = null;
+      let lastError: unknown = null;
+
+      for (;;) {
+        try {
+          result = await api.verifyPayment(info.paymentId, info.reference, info.outcome);
+          lastError = null;
+          if (result.payment.status !== "pending") break;
+        } catch (error) {
+          lastError = error;
+          // Erreur définitive : inutile de réessayer.
+          if (!isRetryableError(error)) break;
+        }
+        const remaining = deadline - Date.now();
+        if (remaining <= 0) break;
+        await new Promise((resolve) =>
+          window.setTimeout(resolve, Math.min(RETURN_POLL_INTERVAL_MS, remaining))
+        );
+      }
+
+      if (!result) {
+        showToast(errorMessage(lastError, "Le paiement n'a pas pu être vérifié."), "error");
+      } else if (result.payment.status === "success") {
+        clearPendingFeexPay();
+        showToast(PAYMENT_SUCCESS_MESSAGE, "success");
+      } else if (result.payment.status === "failed") {
+        clearPendingFeexPay();
+        showToast(PAYMENT_FAILED_MESSAGE, "error");
+      } else {
+        setReturnPending(true);
+        showToast(PAYMENT_PENDING_MESSAGE, "info");
+      }
+
+      const targetReservation = info.reservationId ?? result?.payment.reservation_id;
+      if (targetReservation) {
+        await refreshOne(targetReservation);
+      } else {
+        await loadReservations();
+      }
+      // Le paiement d'une prolongation change la liste des prolongations.
+      setExtensionsRefreshKey((key) => key + 1);
+
+      if (result?.payment.status !== "pending") {
+        setReturnedPayment(null);
+        setVerifyingReturn(false);
+      }
+    },
+    [showToast, refreshOne, loadReservations]
+  );
+
+  /**
+   * Retour depuis FeexPay : la page relit `payment`, `payment_result` et `ref`,
+   * vérifie le paiement côté serveur, puis affiche un toast. L'URL est nettoyée
+   * pour qu'un rechargement ne relance pas la vérification.
+   */
+  useEffect(() => {
+    // Attend la liste initiale : la vérification ne doit pas être écrasée par
+    // un chargement plus ancien.
+    if (loading) return;
+    const rawPaymentId = searchParams.get("payment");
+    if (!rawPaymentId) return;
+    const paymentId = Number.parseInt(rawPaymentId, 10);
+    if (!Number.isInteger(paymentId) || paymentId <= 0) return;
+    if (handledReturn.current === rawPaymentId) return;
+    handledReturn.current = rawPaymentId;
+
+    const pending = readPendingFeexPay();
+    const samePending = pending?.paymentId === paymentId ? pending : null;
+    const urlReference = safeReference(searchParams.get("ref"));
+    const reference = urlReference ?? samePending?.reference ?? null;
+    const resultParam = searchParams.get("payment_result");
+    const outcome =
+      resultParam === "success" || resultParam === "failed" ? resultParam : samePending?.outcome;
+
+    const cleaned = new URL(window.location.href);
+    cleaned.searchParams.delete("payment");
+    cleaned.searchParams.delete("ref");
+    cleaned.searchParams.delete("payment_result");
+    window.history.replaceState(window.history.state, "", cleaned.toString());
+
+    const info: ReturnedPayment = {
+      paymentId,
+      reference,
+      outcome,
+      reservationId: searchParams.get("reservation") ?? searchParams.get("payer")
+    };
+    setReturnedPayment(info);
+    void verifyReturn(info);
+  }, [loading, searchParams, verifyReturn]);
 
   // Rafraîchit le classement « en cours / historique » (délais qui expirent).
   useEffect(() => {
@@ -205,7 +356,7 @@ function ReservationsContent() {
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (reservation) => (
         <div className="flex items-center justify-end gap-2">
           <IconAction
@@ -275,6 +426,11 @@ function ReservationsContent() {
           reservation={selected}
           status={effectiveStatus(selected, nowMs)}
           canCancel={canCancel(selected)}
+          verifyingPayment={verifyingReturn}
+          onRetryPaymentVerification={
+            returnPending && returnedPayment ? () => void verifyReturn(returnedPayment) : undefined
+          }
+          extensionsRefreshKey={extensionsRefreshKey}
           onRefresh={() => refreshOne(selected.id)}
           onCancel={() => setCancellingReservation(selected)}
           // La confirmation est annoncée par le panneau de paiement lui-même.
