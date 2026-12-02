@@ -7,6 +7,18 @@ import { ApiError, LoginResult, api, User } from "@/lib/api";
 import { isAdminUser, roleSafeRedirect } from "@/lib/roles";
 
 interface AuthContextType {
+  /**
+   * Appelé par l'espace client / l'administration une fois la page affichée :
+   * le message de bienvenue n'apparaît qu'à ce moment-là.
+   */
+  markPageReady: (pathname: string) => void;
+  /** Invitation d'administrateur : choix du mot de passe, puis session. */
+  acceptInvitation: (
+    email: string,
+    token: string,
+    password: string,
+    passwordConfirmation: string
+  ) => Promise<void>;
   user: User | null;
   /** Vrai uniquement pendant la lecture initiale de la session (au chargement). */
   loading: boolean;
@@ -87,8 +99,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [pendingLogout, setPendingLogout] = useState<string | null>(null);
+  /**
+   * Message à afficher À L'ARRIVÉE sur la page de destination (et non sur la
+   * page que l'on quitte) : le toast apparaît avec le tableau de bord.
+   */
+  const [arrivalToast, setArrivalToast] = useState<{
+    path: string;
+    kind: "success" | "info";
+    message: string;
+  } | null>(null);
+  /** Dernière page de tableau de bord réellement affichée. */
+  const [readyPath, setReadyPath] = useState<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
+
+  const markPageReady = useCallback((path: string) => setReadyPath(path), []);
+
+  useEffect(() => {
+    if (!arrivalToast) return;
+    const show = () => {
+      const notify = arrivalToast.kind === "success" ? toast.success : toast.info;
+      notify(arrivalToast.message, { toastId: `arrival:${arrivalToast.message}` });
+      setArrivalToast(null);
+    };
+    // Tableaux de bord : on attend qu'ils soient affichés (session lue,
+    // menu et contenu rendus). Autres pages : dès l'arrivée.
+    const isDashboard = /^\/(espace-client|admin)(\/|$)/.test(arrivalToast.path);
+    const arrived =
+      pathname === arrivalToast.path && (!isDashboard || readyPath === arrivalToast.path);
+    if (arrived) {
+      // Une image plus tard : le tableau de bord est peint avant le message.
+      const frame = window.requestAnimationFrame(show);
+      return () => window.cancelAnimationFrame(frame);
+    }
+    // Filet de sécurité : la page d'arrivée a pu rediriger ailleurs.
+    const timer = window.setTimeout(show, 4000);
+    return () => window.clearTimeout(timer);
+  }, [arrivalToast, pathname, readyPath]);
 
   // La session vit dans des cookies HttpOnly : on demande simplement à l'API
   // qui est connecté (et on récupère le jeton CSRF au passage).
@@ -98,11 +145,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       setUser(restored);
       setLoading(false);
+
+      // Arrivée depuis le lien de confirmation du mail : l'API a confirmé
+      // l'adresse, ouvert la session et redirigé ici (`?verified=1`).
+      const params = new URLSearchParams(window.location.search);
+      if (restored && params.get("verified") === "1") {
+        const next = takeAfterVerification();
+        params.delete("verified");
+        const query = params.toString();
+        const destination =
+          next && roleSafeRedirect(restored, next) === next
+            ? next
+            : `${window.location.pathname}${query ? `?${query}` : ""}`;
+        setArrivalToast({
+          path: destination.split("?")[0],
+          kind: "success",
+          message: `Adresse e-mail confirmée. Bienvenue, ${restored.name.split(" ")[0]} !`
+        });
+        router.replace(destination);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     router.prefetch("/espace-client");
@@ -150,17 +216,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Les administrateurs n'ont jamais à renseigner de téléphone.
       if (!isAdmin && loggedUser.profile_completed === false) {
-        toast.info("Dernière étape : renseignez votre numéro de téléphone.", {
-          toastId: "phone-required"
+        const phonePath = phoneCompletionPath(destination);
+        setArrivalToast({
+          path: phonePath.split("?")[0],
+          kind: "info",
+          message: "Dernière étape : renseignez votre numéro de téléphone."
         });
-        go(phoneCompletionPath(destination));
+        go(phonePath);
         return;
       }
 
-      toast.success(
-        options.welcome ?? `Connexion réussie. Bienvenue, ${loggedUser.name.split(" ")[0]} !`,
-        { toastId: "login-success" }
-      );
+      setArrivalToast({
+        path: destination.split("?")[0],
+        kind: "success",
+        message:
+          options.welcome ?? `Connexion réussie. Bienvenue, ${loggedUser.name.split(" ")[0]} !`
+      });
 
       go(destination);
     },
@@ -212,6 +283,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       toast.info(response.message, { toastId: "register-pending" });
     }
     router.push(emailConfirmationPath(response.email || email));
+  };
+
+  const acceptInvitation = async (
+    email: string,
+    token: string,
+    password: string,
+    passwordConfirmation: string
+  ) => {
+    const invited = await api.acceptAdminInvitation({
+      email,
+      token,
+      password,
+      password_confirmation: passwordConfirmation
+    });
+    onLoggedIn(invited, "/admin", {
+      replace: true,
+      welcome: `Bienvenue dans l'équipe d'administration, ${invited.name.split(" ")[0]} !`
+    });
   };
 
   const verifyEmail = async (email: string, token: string) => {
@@ -267,6 +356,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
+        markPageReady,
+        acceptInvitation,
         user,
         loading,
         loggingOut: pendingLogout !== null,

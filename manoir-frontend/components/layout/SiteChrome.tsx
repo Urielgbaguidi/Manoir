@@ -13,7 +13,8 @@ const STANDALONE_PREFIXES = [
   "/admin",
   "/auth/login",
   "/auth/register",
-  "/auth/confirmer-email"
+  "/auth/confirmer-email",
+  "/auth/invitation"
 ];
 
 export function isStandalonePath(pathname: string | null): boolean {

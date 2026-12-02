@@ -25,6 +25,8 @@ class AdminUserController extends Controller
         Gate::authorize('viewAny', User::class);
 
         $query = User::query()
+            // L'administrateur connecte ne figure pas dans la liste.
+            ->whereKeyNot($request->user()->id)
             ->withCount('reservations')
             ->when($request->has('is_admin'), function ($query) use ($request) {
                 return $request->boolean('is_admin')

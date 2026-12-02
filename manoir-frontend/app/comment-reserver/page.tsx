@@ -29,7 +29,7 @@ const reservationSteps = [
   },
   {
     title: "Paiement du sejour",
-    text: "Une fois la demande validee, le paiement s'ouvre dans l'espace client, avec une heure limite. Le client regle le sejour complet en ligne, par Mobile Money (MTN, Moov, Celtiis) ou par carte bancaire, via FeexPay.",
+    text: "Une fois la demande validee, le paiement s'ouvre dans l'espace client, avec une heure limite. Le client regle le sejour complet en ligne, par Mobile Money ou par carte bancaire, via FeexPay.",
     icon: CreditCard
   },
   {
@@ -207,8 +207,8 @@ export default function HowToReservePage() {
             <div className="mt-7 space-y-5 text-sm leading-7 text-cream/70">
               <p>
                 Le sejour se paie en une fois, apres validation de la demande : nombre de nuits
-                multiplie par le prix par nuit. Mobile Money (MTN, Moov, Celtiis) ou carte bancaire,
-                via la plateforme securisee FeexPay.
+                multiplie par le prix par nuit. Mobile Money ou carte bancaire, via la plateforme
+                securisee FeexPay.
               </p>
               <p>
                 Le paiement est toujours verifie aupres de FeexPay avant d'etre confirme. Le Bon de

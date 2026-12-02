@@ -226,7 +226,7 @@ export interface Payment {
   updated_at: string;
 }
 
-/** Reponse des routes de paiement FeexPay. */
+/** Reponse des routes de paiement (FeexPay). */
 export interface PaymentResult {
   message: string;
   payment: {
@@ -243,29 +243,39 @@ export interface PaymentResult {
     failure_reason: string | null;
     paid_at: string | null;
   };
-  /** Configuration du checkout FeexPay, presente a la preparation d'un paiement ouvert. */
-  checkout?: FeexPayCheckoutConfig | null;
+  /** Fenetre de paiement FeexPay, presente a la preparation d'un paiement ouvert. */
+  feexpay?: FeexpayCheckoutConfig | null;
   reservation_status?: ReservationStatus;
   extension_status?: StayExtensionStatus | null;
   voucher: { id: number; number: string } | null;
 }
 
-/** Parametres de `FeexPayButton.init` fournis par l'API. */
-export interface FeexPayCheckoutConfig {
+/**
+ * Options du SDK JavaScript officiel FeexPay (`FeexPayButton.init`) et
+ * compte du client qui pre-remplit sa fenetre. La cle (`token`) n'est jamais
+ * ecrite dans le code : elle vient du `.env` du backend.
+ */
+export interface FeexpayCheckoutConfig {
+  /** Script du SDK : officiel en LIVE, copie sandbox en SANDBOX. */
   sdk_url: string;
-  id: string;
   token: string;
+  shop_id: string;
   mode: "SANDBOX" | "LIVE";
   amount: number;
   currency: string;
+  /** Reference de CE paiement. */
   custom_id: string;
   description: string;
-  callback_info: Record<string, unknown>;
-  first_name: string;
-  email: string;
-  /** Page de retour après le paiement par carte (FeexPay y ajoute `ref`). */
-  callback_url: string;
-  error_callback_url: string;
+  /** Renvoye par FeexPay a la verification : relie la transaction au paiement. */
+  callback_info: Record<string, string>;
+  /** Compte du client (base de donnees) : seul le numero reste modifiable. */
+  customer: {
+    first_name: string;
+    last_name: string;
+    email: string;
+    /** Numero national (01XXXXXXXX). */
+    phone: string;
+  };
 }
 
 export interface PaymentChannel {
@@ -329,6 +339,31 @@ export interface Notification {
   sent_at?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdministratorItem {
+  id: number;
+  name: string;
+  email: string;
+  is_super_admin: boolean;
+  email_verified: boolean;
+  created_at: string | null;
+  is_self: boolean;
+}
+
+export interface AdminInvitationItem {
+  id: number;
+  email: string;
+  name: string;
+  expires_at: string;
+  created_at: string | null;
+}
+
+export interface AdminCandidate {
+  id: number;
+  name: string;
+  email: string;
+  created_at: string;
 }
 
 export interface RegisterResponse {
@@ -702,7 +737,7 @@ class ApiClient {
 
   /**
    * Prepare le paiement du sejour (ouvert seulement apres validation par
-   * l'administration) et renvoie la configuration du checkout FeexPay.
+   * l'administration) et renvoie les informations de la fenetre de paiement.
    */
   async payReservation(
     reservationId: number | string,
@@ -714,7 +749,7 @@ class ApiClient {
     });
   }
 
-  /** Prepare le paiement d'une prolongation validee (checkout FeexPay). */
+  /** Prepare le paiement d'une prolongation validee. */
   async payExtension(extensionId: number | string, idempotencyKey: string): Promise<PaymentResult> {
     return this.request<PaymentResult>(`/extensions/${extensionId}/payments`, {
       method: "POST",
@@ -723,47 +758,21 @@ class ApiClient {
   }
 
   /**
-   * Le serveur interroge FeexPay : seule source fiable du statut. La
-   * reference renvoyee par le checkout n'est qu'un indice, controle par l'API.
+   * Le serveur interroge FeexPay : seule source fiable du statut (LIVE).
+   * `transactionId` : reference annoncee par la fenetre FeexPay ; sans elle,
+   * la transaction deja connue est reverifiee. `outcome` n'est utilise qu'en
+   * SANDBOX, ou le SDK simule le paiement.
    */
   async verifyPayment(
     paymentId: number | string,
-    reference?: string | null,
-    network?: string | null
+    transactionId?: string | null,
+    outcome?: "success" | "failed"
   ): Promise<PaymentResult> {
-    const body: Record<string, string> = {};
-    if (reference) body.reference = reference;
-    if (network) body.network = network;
     return this.request<PaymentResult>(`/payments/${paymentId}/verify`, {
       method: "POST",
-      body: JSON.stringify(body)
-    });
-  }
-
-  /**
-   * En SANDBOX, le SDK FeexPay simule le paiement sans creer de transaction.
-   * Le serveur accepte cette confirmation uniquement si le drapeau
-   * FEEXPAY_SANDBOX_TRUST_SDK est active cote backend.
-   */
-  async confirmSandboxPayment(
-    paymentId: number | string,
-    callback: {
-      description: string;
-      callback_info: { payment_id: number };
-      reseau?: string | null;
-    }
-  ): Promise<PaymentResult> {
-    return this.request<PaymentResult>(`/payments/${paymentId}/sandbox-confirm`, {
-      method: "POST",
-      body: JSON.stringify(callback)
-    });
-  }
-
-  /** Retour de la page carte FeexPay (`?ref=`). Le `status` de l'URL est ignore. */
-  async verifyPaymentReference(reference: string): Promise<PaymentResult> {
-    return this.request<PaymentResult>("/payments/verify-reference", {
-      method: "POST",
-      body: JSON.stringify({ reference })
+      body: JSON.stringify(
+        transactionId ? { transaction_id: transactionId, ...(outcome ? { outcome } : {}) } : {}
+      )
     });
   }
 
@@ -1327,6 +1336,69 @@ class ApiClient {
   /** Utilisateurs : liste paginee, triable et filtrable cote serveur (consultation seule). */
   async getAdminUsers(params?: AdminTableQuery): Promise<Paginated<User>> {
     return this.request<Paginated<User>>(`/admin/users${this.tableQuery(params)}`);
+  }
+
+  /* ------------------- Equipe d'administration (super admin) ------------------- */
+
+  async getAdministrators(): Promise<{
+    administrators: AdministratorItem[];
+    invitations: AdminInvitationItem[];
+  }> {
+    return this.request("/admin/administrators");
+  }
+
+  async inviteAdministrator(data: {
+    first_name: string;
+    last_name: string;
+    email: string;
+  }): Promise<{ message: string; invitation: AdminInvitationItem }> {
+    return this.request("/admin/administrators/invitations", {
+      method: "POST",
+      body: JSON.stringify(data)
+    });
+  }
+
+  async cancelAdminInvitation(id: number): Promise<{ message: string }> {
+    return this.request(`/admin/administrators/invitations/${id}`, { method: "DELETE" });
+  }
+
+  async searchAdminCandidates(search: string): Promise<{ users: AdminCandidate[] }> {
+    return this.request(`/admin/administrators/candidates?search=${encodeURIComponent(search)}`);
+  }
+
+  async promoteAdministrator(id: number): Promise<{ message: string }> {
+    return this.request(`/admin/administrators/${id}/promote`, { method: "POST" });
+  }
+
+  async revokeAdministrator(id: number): Promise<{ message: string }> {
+    return this.request(`/admin/administrators/${id}/revoke`, { method: "POST" });
+  }
+
+  async sendAdminTestMail(): Promise<{ message: string }> {
+    return this.request("/admin/administrators/test-mail", { method: "POST" });
+  }
+
+  /** Invitation recue par mail : informations affichees avant acceptation. */
+  async getAdminInvitation(
+    email: string,
+    token: string
+  ): Promise<{ email: string; first_name: string; last_name: string; expires_at: string }> {
+    const query = new URLSearchParams({ email, token }).toString();
+    return this.request(`/auth/invitations?${query}`, { skipRefresh: true });
+  }
+
+  /** Acceptation : cree le compte administrateur et ouvre la session. */
+  async acceptAdminInvitation(data: {
+    email: string;
+    token: string;
+    password: string;
+    password_confirmation: string;
+  }): Promise<User> {
+    const response = await this.request<{ user: User; csrf_token: string }>(
+      "/auth/invitations/accept",
+      { method: "POST", body: JSON.stringify(data), skipRefresh: true }
+    );
+    return this.applySession(response).user;
   }
 }
 

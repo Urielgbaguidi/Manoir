@@ -5,7 +5,6 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BedDouble,
   CalendarPlus,
-  CheckCircle2,
   Check,
   Download,
   Eye,
@@ -190,9 +189,10 @@ type TableState =
   | { type: "reservation"; data: Paginated<Reservation> }
   | { type: "extension"; data: Paginated<StayExtension> };
 
-type PendingAction =
-  | { kind: "reservation"; action: "approve" | "reject"; item: Reservation }
-  | { kind: "extension"; action: "approve" | "reject"; item: StayExtension };
+/** Demande à refuser (seul le refus ouvre une fenêtre : le motif est obligatoire). */
+type RejectTarget =
+  | { kind: "reservation"; item: Reservation }
+  | { kind: "extension"; item: StayExtension };
 
 type DetailsTarget =
   { kind: "reservation"; item: Reservation } | { kind: "extension"; item: StayExtension };
@@ -203,6 +203,7 @@ type RowCommand = {
   icon: LucideIcon;
   tone: "success" | "danger";
   run: () => void;
+  disabled?: boolean;
 };
 
 /* ---------------------------------------------------------------------------
@@ -264,7 +265,9 @@ function AdminRequests() {
   const autoOpened = useRef<string | null>(null);
 
   /* ---- Actions ---- */
-  const [pending, setPending] = useState<PendingAction | null>(null);
+  const [pending, setPending] = useState<RejectTarget | null>(null);
+  /** Demande en cours de validation (`reservation-12`) : bloque le double clic. */
+  const [approving, setApproving] = useState<string | null>(null);
   const [details, setDetails] = useState<DetailsTarget | null>(null);
   const [refundTarget, setRefundTarget] = useState<Reservation | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
@@ -397,15 +400,36 @@ function AdminRequests() {
 
   /* ---- Actions administrateur ---- */
 
-  const openAction = (next: PendingAction) => {
+  /** Validation directe au clic, sans fenêtre de confirmation. */
+  const approveNow = async (target: RejectTarget) => {
+    const key = `${target.kind}-${target.item.id}`;
+    if (approving) return;
+    setApproving(key);
+    try {
+      const { message } =
+        target.kind === "reservation"
+          ? await api.approveReservation(target.item.id, {})
+          : await api.approveExtension(target.item.id, {});
+      showToast(message, "success");
+      setDetails(null);
+      loadRequests();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "La validation a échoué.", "error");
+    } finally {
+      setApproving(null);
+    }
+  };
+
+  const openReject = (next: RejectTarget) => {
     setPending(next);
     setAdminNotes("");
     setActionError("");
   };
 
-  const submitAction = async () => {
+  const submitReject = async () => {
     if (!pending) return;
-    if (pending.action === "reject" && !adminNotes.trim()) {
+    const notes = adminNotes.trim();
+    if (!notes) {
       setActionError("Un motif est obligatoire pour refuser une demande.");
       return;
     }
@@ -413,21 +437,10 @@ function AdminRequests() {
     setSubmitting(true);
     setActionError("");
     try {
-      const notes = adminNotes.trim();
-      let message: string;
-      if (pending.kind === "reservation") {
-        message =
-          pending.action === "approve"
-            ? (await api.approveReservation(pending.item.id, { admin_notes: notes || undefined }))
-                .message
-            : (await api.rejectReservation(pending.item.id, { admin_notes: notes })).message;
-      } else {
-        message =
-          pending.action === "approve"
-            ? (await api.approveExtension(pending.item.id, { admin_notes: notes || undefined }))
-                .message
-            : (await api.rejectExtension(pending.item.id, { admin_notes: notes })).message;
-      }
+      const { message } =
+        pending.kind === "reservation"
+          ? await api.rejectReservation(pending.item.id, { admin_notes: notes })
+          : await api.rejectExtension(pending.item.id, { admin_notes: notes });
       showToast(message, "success");
       setPending(null);
       setDetails(null);
@@ -506,7 +519,8 @@ function AdminRequests() {
             label: "Valider",
             icon: Check,
             tone: "success" as const,
-            run: () => openAction({ kind: "reservation", action: "approve", item: reservation })
+            run: () => approveNow({ kind: "reservation", item: reservation }),
+            disabled: approving !== null
           }
         ]
       : []),
@@ -516,7 +530,7 @@ function AdminRequests() {
             label: "Refuser",
             icon: X,
             tone: "danger" as const,
-            run: () => openAction({ kind: "reservation", action: "reject", item: reservation })
+            run: () => openReject({ kind: "reservation", item: reservation })
           }
         ]
       : []),
@@ -539,7 +553,8 @@ function AdminRequests() {
             label: "Valider",
             icon: Check,
             tone: "success" as const,
-            run: () => openAction({ kind: "extension", action: "approve", item: extension })
+            run: () => approveNow({ kind: "extension", item: extension }),
+            disabled: approving !== null
           }
         ]
       : []),
@@ -549,7 +564,7 @@ function AdminRequests() {
             label: "Refuser",
             icon: X,
             tone: "danger" as const,
-            run: () => openAction({ kind: "extension", action: "reject", item: extension })
+            run: () => openReject({ kind: "extension", item: extension })
           }
         ]
       : [])
@@ -565,6 +580,7 @@ function AdminRequests() {
           icon={command.icon}
           tone={command.tone}
           onClick={command.run}
+          disabled={command.disabled}
         />
       ))}
     </div>
@@ -646,7 +662,7 @@ function AdminRequests() {
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (r) =>
         rowActions(() => setDetails({ kind: "reservation", item: r }), reservationCommands(r))
     }
@@ -708,7 +724,7 @@ function AdminRequests() {
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (e) =>
         rowActions(() => setDetails({ kind: "extension", item: e }), extensionCommands(e))
     }
@@ -926,23 +942,19 @@ function AdminRequests() {
         )}
       </Modal>
 
-      {/* Validation / refus */}
+      {/* Refus (la validation est directe, sans fenêtre) */}
       <Modal
         open={!!pending}
         onClose={() => setPending(null)}
         busy={submitting}
         zIndex="z-[120]"
-        icon={pending?.action === "approve" ? CheckCircle2 : XCircle}
-        tone={pending?.action === "approve" ? "success" : "danger"}
+        icon={XCircle}
+        tone="danger"
         title={
           pending
-            ? pending.action === "approve"
-              ? pending.kind === "reservation"
-                ? "Valider la demande"
-                : "Valider la prolongation"
-              : pending.kind === "reservation"
-                ? "Refuser la demande"
-                : "Refuser la prolongation"
+            ? pending.kind === "reservation"
+              ? "Refuser la demande"
+              : "Refuser la prolongation"
             : undefined
         }
         description={
@@ -991,18 +1003,11 @@ function AdminRequests() {
                   </p>
                 </>
               )}
-              {pending.action === "approve" && (
-                <p className="pt-1 text-cream/55">
-                  {pending.kind === "reservation"
-                    ? "Le client sera prévenu par e-mail et pourra régler la totalité de son séjour."
-                    : "Le client sera prévenu par e-mail et pourra régler les nuits supplémentaires."}
-                </p>
-              )}
             </div>
 
             <label className="block">
               <span className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-gold/80">
-                {pending.action === "approve" ? "Note facultative" : "Motif du refus (obligatoire)"}
+                Motif du refus (obligatoire)
               </span>
               {/* Champ aux couleurs de la fenêtre (focus roux) ; les data-* coupent les
                   pastilles bleues des correcteurs du navigateur (LanguageTool, Grammarly). */}
@@ -1014,14 +1019,10 @@ function AdminRequests() {
                   if (actionError) setActionError("");
                 }}
                 maxLength={1000}
-                autoFocus={pending.action === "reject"}
-                aria-required={pending.action === "reject"}
+                autoFocus
+                aria-required
                 aria-invalid={!!actionError}
-                placeholder={
-                  pending.action === "approve"
-                    ? "Ajoutez une précision si besoin…"
-                    : "Ex. : appartement indisponible à ces dates"
-                }
+                placeholder="Ex. : appartement indisponible à ces dates"
                 data-gramm="false"
                 data-gramm_editor="false"
                 data-enable-grammarly="false"
@@ -1040,16 +1041,8 @@ function AdminRequests() {
               >
                 Annuler
               </ModalButton>
-              <ModalButton
-                variant={pending.action === "approve" ? "success" : "danger"}
-                disabled={submitting}
-                onClick={submitAction}
-              >
-                {submitting
-                  ? "Envoi…"
-                  : pending.action === "approve"
-                    ? "Oui, valider"
-                    : "Oui, refuser"}
+              <ModalButton variant="danger" disabled={submitting} onClick={submitReject}>
+                {submitting ? "Envoi…" : "Oui, refuser"}
               </ModalButton>
             </ModalActions>
           </div>
@@ -1106,21 +1099,17 @@ function AdminRequests() {
 function DetailsActions({ commands }: { commands: RowCommand[] }) {
   if (commands.length === 0) return null;
   return (
-    <div className="flex flex-wrap gap-2">
-      {commands.map(({ label, icon: Icon, tone, run }) => (
-        <button
+    <div className="flex flex-wrap gap-3">
+      {commands.map(({ label, icon: Icon, tone, run, disabled }) => (
+        // Valider = vert, refuser = rouge (boutons de la fenêtre commune).
+        <ModalButton
           key={label}
-          type="button"
+          variant={tone === "danger" ? "danger" : "success"}
           onClick={run}
-          className={cn(
-            "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[10px] font-black uppercase tracking-wider outline-none transition focus-visible:ring-2 focus-visible:ring-gold/50",
-            tone === "danger"
-              ? "border border-terracotta/40 text-terracotta-light hover:bg-terracotta/15"
-              : "bg-gradient-to-br from-gold-light to-gold text-night hover:brightness-105"
-          )}
+          disabled={disabled}
         >
-          <Icon size={13} /> {label}
-        </button>
+          <Icon size={16} /> {label}
+        </ModalButton>
       ))}
     </div>
   );

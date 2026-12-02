@@ -43,7 +43,9 @@ function ConfirmerEmailContent() {
   const email = (searchParams.get("email") || user?.email || "").trim();
   const token = searchParams.get("token") || "";
 
-  const [phase, setPhase] = useState<Phase>(token ? "verifying" : "inbox");
+  const [phase, setPhase] = useState<Phase>(
+    token ? "verifying" : searchParams.get("lien") === "invalide" ? "invalid" : "inbox"
+  );
   const [error, setError] = useState("");
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);

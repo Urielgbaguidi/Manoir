@@ -3,12 +3,14 @@
 namespace App\Services\Notifications;
 
 use App\Mail\ManoirNotificationMail;
+use App\Models\AdminInvitation;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Throwable;
 
 use function Illuminate\Support\defer;
@@ -17,6 +19,9 @@ use function Illuminate\Support\defer;
  * Mails lies aux demandes : notification a l'admin a chaque nouvelle demande,
  * confirmation au client apres validation, confirmation de paiement.
  *
+ * Redaction : phrases courtes, sans tiret ni separateur decoratif dans les
+ * objets et les textes ; le montant est mis en avant quand il compte.
+ *
  * Les mails partent juste APRES l'envoi de la reponse HTTP (`defer`) : le
  * client n'attend jamais le serveur SMTP, et aucun worker de file d'attente
  * n'est necessaire. Un echec d'envoi ne bloque jamais la requete : il est
@@ -24,24 +29,26 @@ use function Illuminate\Support\defer;
  */
 class RequestMailer
 {
+    /** Validite du lien de telechargement de la facture envoye par mail. */
+    private const DOWNLOAD_LINK_DAYS = 30;
+
     public function newReservationRequest(Reservation $reservation): void
     {
         $reservation->loadMissing(['user', 'room']);
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Nouvelle demande de réservation #{$reservation->id}",
+            mailSubject: "Nouvelle demande de réservation {$reservation->reference()}",
             title: 'Nouvelle demande de réservation',
-            paragraphs: ['Une nouvelle demande de réservation attend votre validation.'],
+            paragraphs: ['Une demande de réservation attend votre validation.'],
             details: [
                 'Type de demande' => 'Réservation',
                 'Client' => $this->clientLabel($reservation->user),
-                'Téléphone' => (string) ($reservation->user?->phone ?? '—'),
+                'Téléphone' => $this->phone($reservation->user),
                 'Appartement' => $this->apartmentLabel($reservation),
-                'Arrivée' => $reservation->check_in->format('d/m/Y'),
-                'Départ' => $reservation->check_out->format('d/m/Y'),
+                'Séjour' => $this->stayPeriod($reservation),
                 'Voyageurs' => (string) $reservation->guests,
-                'Montant du séjour' => $this->money((int) $reservation->stay_amount),
             ],
+            highlight: ['label' => 'Montant du séjour', 'value' => $this->money((int) $reservation->stay_amount)],
             actionUrl: $this->adminUrl('reservation', $reservation->id),
             actionLabel: 'Voir la demande',
         ));
@@ -53,19 +60,19 @@ class RequestMailer
         $reservation = $extension->reservation;
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Nouvelle demande de prolongation — séjour #{$reservation->id}",
-            title: 'Nouvelle demande de prolongation de séjour',
-            paragraphs: ['Un client en séjour demande à prolonger. La demande attend votre validation.'],
+            mailSubject: "Demande de prolongation pour le séjour {$reservation->reference()}",
+            title: 'Nouvelle demande de prolongation',
+            paragraphs: ['Un client en séjour souhaite prolonger. La demande attend votre validation.'],
             details: [
                 'Type de demande' => 'Prolongation de séjour',
                 'Client' => $this->clientLabel($reservation->user),
-                'Téléphone' => (string) ($reservation->user?->phone ?? '—'),
+                'Téléphone' => $this->phone($reservation->user),
                 'Appartement' => $this->apartmentLabel($reservation),
                 'Départ actuel' => $extension->previous_check_out->format('d/m/Y'),
-                'Nouveau départ demandé' => $extension->requested_check_out->format('d/m/Y'),
+                'Départ demandé' => $extension->requested_check_out->format('d/m/Y'),
                 'Nuits supplémentaires' => (string) $extension->nights,
-                'Montant' => $this->money((int) $extension->amount),
             ],
+            highlight: ['label' => 'Montant de la prolongation', 'value' => $this->money((int) $extension->amount)],
             actionUrl: $this->adminUrl('extension', $extension->id),
             actionLabel: 'Voir la demande',
         ));
@@ -76,25 +83,110 @@ class RequestMailer
         $reservation->loadMissing(['user', 'room']);
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: 'Votre demande de réservation est validée — Le Manoir',
-            title: 'Votre demande est validée',
+            mailSubject: "Votre réservation {$reservation->reference()} est validée",
+            title: 'Votre réservation est validée',
             greeting: 'Bonjour '.$reservation->user->name.',',
-            paragraphs: array_filter([
-                'Bonne nouvelle : votre demande de réservation a été validée. Le paiement de votre séjour est maintenant ouvert dans votre espace client.',
-                $reservation->payment_deadline
-                    ? 'L\'appartement vous est réservé jusqu\'au '.$reservation->payment_deadline->format('d/m/Y à H:i').' : passé ce délai sans paiement, il sera remis à la location.'
-                    : null,
+            paragraphs: array_values(array_filter([
+                'Votre demande de réservation '.$this->stayPeriod($reservation).' ('.$this->apartmentLabel($reservation, withName: false).') a été validée. Vous pouvez régler votre séjour dès maintenant depuis votre espace client.',
                 $reservation->admin_notes ? 'Message de l\'équipe : '.$reservation->admin_notes : null,
-            ]),
-            details: [
-                'Réservation' => '#'.$reservation->id,
-                'Appartement' => $this->apartmentLabel($reservation),
-                'Arrivée' => $reservation->check_in->format('d/m/Y'),
-                'Départ' => $reservation->check_out->format('d/m/Y'),
-                'Montant à régler' => $this->money($reservation->amountDue()),
+            ])),
+            highlight: [
+                'label' => 'Montant à régler',
+                'value' => $this->money($reservation->amountDue()),
+                'note' => $reservation->payment_deadline
+                    ? 'À régler avant le '.$this->dateTime($reservation->payment_deadline).'. Passé ce délai, l\'appartement sera remis à la location.'
+                    : null,
             ],
+            preheader: 'Montant à régler : '.$this->money($reservation->amountDue()),
             actionUrl: $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
             actionLabel: 'Payer mon séjour',
+        ));
+    }
+
+    /**
+     * Annulation par le client : confirmation au client, alerte a
+     * l'administration (appartement libere, remboursement eventuel).
+     */
+    public function reservationCancelled(Reservation $reservation): void
+    {
+        $reservation->loadMissing(['user', 'room']);
+        $refund = (int) ($reservation->cancellation_refund_amount ?? 0);
+        $refundHighlight = $refund > 0
+            ? ['label' => 'Montant à rembourser', 'value' => $this->money($refund)]
+            : null;
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Réservation {$reservation->reference()} annulée par le client",
+            title: 'Une réservation a été annulée',
+            paragraphs: array_values(array_filter([
+                'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
+                $refund > 0 ? 'Un remboursement est à effectuer.' : null,
+            ])),
+            details: [
+                'Réservation' => $reservation->reference(),
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+            ],
+            highlight: $refundHighlight,
+            actionUrl: $this->adminUrl('reservation', $reservation->id),
+            actionLabel: 'Voir la réservation',
+        ));
+
+        $this->toClient($reservation->user, new ManoirNotificationMail(
+            mailSubject: "Votre réservation {$reservation->reference()} est annulée",
+            title: 'Votre réservation est annulée',
+            greeting: 'Bonjour '.$reservation->user->name.',',
+            paragraphs: [
+                'Nous confirmons l\'annulation de votre réservation '.$reservation->reference().' '.$this->stayPeriod($reservation).'.',
+                $refund > 0
+                    ? 'Le remboursement sera effectué sous 48 à 72 heures.'
+                    : 'Aucun paiement n\'avait été effectué, l\'annulation est donc sans frais.',
+            ],
+            highlight: $refundHighlight,
+            actionUrl: $this->frontendUrl('/rooms'),
+            actionLabel: 'Réserver à nouveau',
+        ));
+    }
+
+    /**
+     * Invitation a rejoindre l'equipe d'administration : lien pour choisir
+     * son mot de passe (valable 24 heures).
+     */
+    public function adminInvitation(AdminInvitation $invitation, string $token, User $inviter): void
+    {
+        $this->deliver([$invitation->email], new ManoirNotificationMail(
+            mailSubject: 'Invitation à administrer Le Manoir',
+            title: 'Invitation à l\'administration du Manoir',
+            greeting: 'Bonjour '.$invitation->first_name.',',
+            paragraphs: [
+                $inviter->name.' vous invite à rejoindre l\'équipe d\'administration du Manoir.',
+                'Pour activer votre accès, choisissez votre mot de passe avec le bouton ci-dessous. Ce lien est valable '.AdminInvitation::DUREE_HEURES.' heures et ne fonctionne qu\'une fois.',
+                'Si vous ne vous attendiez pas à cette invitation, vous pouvez ignorer ce message.',
+            ],
+            actionUrl: $this->frontendUrl('/auth/invitation?'.http_build_query([
+                'email' => $invitation->email,
+                'token' => $token,
+            ])),
+            actionLabel: 'Choisir mon mot de passe',
+        ));
+    }
+
+    /**
+     * Compte existant promu administrateur.
+     */
+    public function adminPromoted(User $user): void
+    {
+        $this->toClient($user, new ManoirNotificationMail(
+            mailSubject: 'Vous êtes administrateur du Manoir',
+            title: 'Accès administrateur activé',
+            greeting: 'Bonjour '.$user->name.',',
+            paragraphs: [
+                'Votre compte dispose désormais des droits d\'administration du Manoir. Connectez-vous avec vos identifiants habituels pour y accéder.',
+            ],
+            actionUrl: $this->frontendUrl('/auth/login'),
+            actionLabel: 'Me connecter',
         ));
     }
 
@@ -103,14 +195,14 @@ class RequestMailer
         $reservation->loadMissing(['user', 'room']);
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: 'Votre demande de réservation — Le Manoir',
+            mailSubject: "Votre demande de réservation {$reservation->reference()}",
             title: 'Votre demande n\'a pas pu être acceptée',
             greeting: 'Bonjour '.$reservation->user->name.',',
-            paragraphs: array_filter([
-                'Nous sommes désolés : votre demande de réservation #'.$reservation->id.' n\'a pas pu être acceptée. Aucun paiement n\'a été demandé.',
+            paragraphs: array_values(array_filter([
+                'Nous sommes désolés, votre demande de réservation '.$this->stayPeriod($reservation).' n\'a pas pu être acceptée. Aucun paiement ne vous sera demandé.',
                 $reservation->admin_notes ? 'Motif : '.$reservation->admin_notes : null,
-                'N\'hésitez pas à choisir d\'autres dates depuis notre site.',
-            ]),
+                'D\'autres dates sont peut-être disponibles sur notre site.',
+            ])),
             actionUrl: $this->frontendUrl('/rooms'),
             actionLabel: 'Voir les disponibilités',
         ));
@@ -122,23 +214,21 @@ class RequestMailer
         $reservation = $extension->reservation;
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: 'Votre prolongation est validée — Le Manoir',
-            title: 'Votre demande de prolongation est validée',
+            mailSubject: 'Votre prolongation est validée',
+            title: 'Votre prolongation est validée',
             greeting: 'Bonjour '.$reservation->user->name.',',
-            paragraphs: array_filter([
-                'Votre demande de prolongation a été validée. Réglez-la depuis votre espace client pour confirmer les nuits supplémentaires.',
-                $extension->payment_deadline
-                    ? 'Les nuits vous sont réservées jusqu\'au '.$extension->payment_deadline->format('d/m/Y à H:i').'.'
-                    : null,
+            paragraphs: array_values(array_filter([
+                'Votre demande de prolongation jusqu\'au '.$extension->requested_check_out->format('d/m/Y').' a été validée ('.$this->nights((int) $extension->nights).'). Réglez-la depuis votre espace client pour la confirmer.',
                 $extension->admin_notes ? 'Message de l\'équipe : '.$extension->admin_notes : null,
-            ]),
-            details: [
-                'Séjour' => '#'.$reservation->id,
-                'Appartement' => $this->apartmentLabel($reservation),
-                'Nouveau départ' => $extension->requested_check_out->format('d/m/Y'),
-                'Nuits supplémentaires' => (string) $extension->nights,
-                'Montant à régler' => $this->money((int) $extension->amount),
+            ])),
+            highlight: [
+                'label' => 'Montant à régler',
+                'value' => $this->money((int) $extension->amount),
+                'note' => $extension->payment_deadline
+                    ? 'À régler avant le '.$this->dateTime($extension->payment_deadline).'.'
+                    : null,
             ],
+            preheader: 'Montant à régler : '.$this->money((int) $extension->amount),
             actionUrl: $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
             actionLabel: 'Payer ma prolongation',
         ));
@@ -150,37 +240,39 @@ class RequestMailer
         $reservation = $extension->reservation;
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: 'Votre demande de prolongation — Le Manoir',
+            mailSubject: 'Votre demande de prolongation',
             title: 'Votre prolongation n\'a pas pu être acceptée',
             greeting: 'Bonjour '.$reservation->user->name.',',
-            paragraphs: array_filter([
-                'Nous sommes désolés : votre demande de prolongation du séjour #'.$reservation->id.' n\'a pas pu être acceptée. Votre départ reste prévu le '.$extension->previous_check_out->format('d/m/Y').'.',
+            paragraphs: array_values(array_filter([
+                'Nous sommes désolés, votre demande de prolongation n\'a pas pu être acceptée. Votre départ reste prévu le '.$extension->previous_check_out->format('d/m/Y').'.',
                 $extension->admin_notes ? 'Motif : '.$extension->admin_notes : null,
-            ]),
+            ])),
         ));
     }
 
+    /**
+     * Confirmation de paiement : courte, avec un bouton qui telecharge la
+     * facture directement (lien signe, sans connexion). Aucune piece jointe.
+     */
     public function paymentConfirmed(Payment $payment): void
     {
         $payment->loadMissing(['reservation.user', 'reservation.room', 'voucher']);
         $reservation = $payment->reservation;
+        $voucher = $payment->voucher;
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: 'Paiement confirmé — votre Bon de Séjour',
+            mailSubject: "Paiement reçu pour votre réservation {$reservation->reference()}",
             title: 'Paiement confirmé',
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: [
-                'Nous avons bien reçu votre paiement. Votre Bon de Séjour est disponible et téléchargeable depuis votre espace client.',
+                'Nous avons bien reçu votre paiement pour votre séjour '.$this->stayPeriod($reservation).'. Merci de votre confiance. Votre facture est disponible ci-dessous, présentez-la à votre arrivée.',
             ],
-            details: [
-                'Bon de Séjour' => (string) ($payment->voucher?->number ?? $payment->invoice_number),
-                'Montant payé' => $this->money((int) $payment->amount),
-                'Appartement' => $this->apartmentLabel($reservation),
-                'Arrivée' => $reservation->check_in->format('d/m/Y'),
-                'Départ' => $reservation->check_out->format('d/m/Y'),
-            ],
-            actionUrl: $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
-            actionLabel: 'Télécharger mon Bon de Séjour',
+            highlight: ['label' => 'Montant payé', 'value' => $this->money((int) $payment->amount)],
+            preheader: 'Votre facture est prête à être téléchargée.',
+            actionUrl: $voucher
+                ? URL::temporarySignedRoute('vouchers.signed-download', now()->addDays(self::DOWNLOAD_LINK_DAYS), ['voucherId' => $voucher->id])
+                : $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
+            actionLabel: $voucher ? 'Télécharger ma facture' : 'Voir ma réservation',
         ));
     }
 
@@ -242,20 +334,44 @@ class RequestMailer
 
     private function clientLabel(?User $user): string
     {
-        return $user ? $user->name.' ('.$user->email.')' : '—';
+        return $user ? $user->name.' ('.$user->email.')' : 'Inconnu';
     }
 
-    private function apartmentLabel(Reservation $reservation): string
+    private function phone(?User $user): string
+    {
+        return (string) ($user?->phone ?: 'Non renseigné');
+    }
+
+    private function apartmentLabel(Reservation $reservation, bool $withName = true): string
     {
         $room = $reservation->room;
 
         if (! $room) {
-            return (string) $reservation->category_type;
+            return 'Appartement';
         }
 
-        return $room->apartment_number
-            ? 'Appartement N°'.$room->apartment_number.' — '.$room->name
-            : (string) $room->name;
+        if (! $room->apartment_number) {
+            return (string) $room->name;
+        }
+
+        $label = 'Appartement N°'.$room->apartment_number;
+
+        return $withName && $room->name ? $label.' ('.$room->name.')' : $label;
+    }
+
+    private function stayPeriod(Reservation $reservation): string
+    {
+        return 'du '.$reservation->check_in->format('d/m/Y').' au '.$reservation->check_out->format('d/m/Y');
+    }
+
+    private function nights(int $nights): string
+    {
+        return $nights.' '.($nights > 1 ? 'nuits supplémentaires' : 'nuit supplémentaire');
+    }
+
+    private function dateTime(\DateTimeInterface $date): string
+    {
+        return $date->format('d/m/Y à H:i');
     }
 
     private function money(int $amount): string

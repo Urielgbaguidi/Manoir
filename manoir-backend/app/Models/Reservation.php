@@ -189,6 +189,15 @@ class Reservation extends Model
     }
 
     /**
+     * Reference affichee aux clients et a l'administration : « MN » suivi du
+     * jour, du mois et de l'annee (2 chiffres) de la demande. Ex. MN121126.
+     */
+    public function reference(): string
+    {
+        return 'MN'.$this->created_at->format('dmy');
+    }
+
+    /**
      * Cloture automatique des sejours payes dont la date de depart est
      * arrivee : l'appartement redevient libre sans action de l'administration.
      *

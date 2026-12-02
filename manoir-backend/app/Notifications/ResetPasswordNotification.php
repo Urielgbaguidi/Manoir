@@ -2,8 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Mail\ManoirNotificationMail;
 use Illuminate\Bus\Queueable;
-use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
@@ -26,7 +26,10 @@ class ResetPasswordNotification extends Notification
         return ['mail'];
     }
 
-    public function toMail(object $notifiable): MailMessage
+    /**
+     * Meme mise en page que les autres mails du Manoir.
+     */
+    public function toMail(object $notifiable): ManoirNotificationMail
     {
         $minutes = config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
 
@@ -34,13 +37,16 @@ class ResetPasswordNotification extends Notification
             .'/auth/nouveau-mot-de-passe?token='.$this->token
             .'&email='.urlencode($notifiable->getEmailForPasswordReset());
 
-        return (new MailMessage)
-            ->subject('Reinitialisation de votre mot de passe - Le Manoir')
-            ->greeting('Bonjour '.$notifiable->name.',')
-            ->line('Vous avez demande la reinitialisation de votre mot de passe sur Le Manoir.')
-            ->action('Choisir un nouveau mot de passe', $url)
-            ->line("Ce lien expire dans {$minutes} minutes.")
-            ->line("Si vous n'etes pas a l'origine de cette demande, ignorez ce message : votre mot de passe reste inchange.")
-            ->salutation('A bientot, Le Manoir');
+        return (new ManoirNotificationMail(
+            mailSubject: 'Réinitialisation de votre mot de passe',
+            title: 'Réinitialisation de votre mot de passe',
+            greeting: 'Bonjour '.$notifiable->name.',',
+            paragraphs: [
+                'Vous avez demandé à réinitialiser le mot de passe de votre compte Le Manoir. Ce lien est valable '.$minutes.' minutes.',
+                'Si vous n\'êtes pas à l\'origine de cette demande, ignorez ce message. Votre mot de passe reste inchangé.',
+            ],
+            actionUrl: $url,
+            actionLabel: 'Choisir un nouveau mot de passe',
+        ))->to($notifiable->getEmailForPasswordReset());
     }
 }

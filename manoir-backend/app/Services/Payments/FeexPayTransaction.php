@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Services\Payments;
+
+/**
+ * Reponse de FeexPay a la route de statut d'un payin, ou absence de reponse.
+ *
+ * Champs documentes : reference, amount, phoneNumber, status (PENDING,
+ * SUCCESSFUL, FAILED), callback_info, reason, description, date.
+ */
+final readonly class FeexPayTransaction
+{
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    public function __construct(
+        public ?int $httpStatus,
+        public array $body,
+    ) {}
+
+    public static function unreachable(): self
+    {
+        return new self(null, []);
+    }
+
+    public function reachedProvider(): bool
+    {
+        return $this->httpStatus !== null;
+    }
+
+    public function found(): bool
+    {
+        return $this->httpStatus !== null
+            && $this->httpStatus >= 200
+            && $this->httpStatus < 300
+            && is_string($this->body['status'] ?? null);
+    }
+
+    public function status(): ?string
+    {
+        if (! $this->found()) {
+            return null;
+        }
+
+        $status = strtoupper((string) $this->body['status']);
+
+        return match (true) {
+            in_array($status, ['SUCCESSFUL', 'SUCCESS'], true) => 'SUCCESSFUL',
+            in_array($status, ['FAILED', 'TIMEOUT', 'INSUFFICIENT_FUNDS', 'CANCELLED', 'CANCELED'], true) => 'FAILED',
+            default => 'PENDING',
+        };
+    }
+
+    public function amount(): ?int
+    {
+        $amount = $this->body['amount'] ?? null;
+
+        return is_numeric($amount) ? (int) round((float) $amount) : null;
+    }
+
+    public function paymentReference(): ?string
+    {
+        $info = $this->body['callback_info'] ?? null;
+
+        if (is_string($info)) {
+            $info = json_decode($info, true);
+        }
+
+        $reference = is_array($info) ? ($info[FeexPayClient::PAYMENT_REFERENCE_KEY] ?? null) : null;
+
+        return is_string($reference) && trim($reference) !== '' ? trim($reference) : null;
+    }
+
+    public function channel(): ?string
+    {
+        $description = $this->body['description'] ?? null;
+
+        if (is_string($description) && str_starts_with(strtolower($description), 'paiement par carte')) {
+            return 'card';
+        }
+
+        foreach (['reseau', 'network', 'operator', 'payment_method'] as $key) {
+            $channel = PaymentChannel::normalize($this->body[$key] ?? null);
+
+            if ($channel !== null) {
+                return $channel;
+            }
+        }
+
+        return null;
+    }
+
+    public function failureMessage(): ?string
+    {
+        foreach (['reason', 'responsemsg', 'message'] as $key) {
+            if (isset($this->body[$key]) && is_string($this->body[$key]) && $this->body[$key] !== '') {
+                return mb_substr($this->body[$key], 0, 250);
+            }
+        }
+
+        return null;
+    }
+}

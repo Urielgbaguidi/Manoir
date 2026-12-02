@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Notifications\VerifyEmailLinkNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -67,7 +68,7 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseCount('auth_sessions', 0);
     }
 
-    public function test_le_mail_contient_un_lien_vers_la_page_de_confirmation_et_le_logo(): void
+    public function test_le_mail_contient_le_lien_de_confirmation_et_le_logo(): void
     {
         Notification::fake();
         $this->postJson('/api/auth/register', $this->inscription());
@@ -77,7 +78,7 @@ class RegistrationTest extends TestCase
         $mail = (new VerifyEmailLinkNotification($token))->toMail($user);
         $this->assertInstanceOf(VerifyEmailMail::class, $mail);
         $this->assertSame(
-            rtrim((string) config('app.frontend_url'), '/').'/auth/confirmer-email?email=marie%40manoir.test&token='.$token,
+            route('auth.email.verify-link', ['email' => 'marie@manoir.test', 'token' => $token]),
             $mail->url
         );
         $mail->assertSeeInHtml('Confirmer mon adresse e-mail');
@@ -124,23 +125,54 @@ class RegistrationTest extends TestCase
         $this->assertNull(User::where('email', 'marie@manoir.test')->value('password'));
     }
 
-    public function test_une_adresse_inscrite_mais_jamais_confirmee_recoit_un_nouveau_lien_sans_modification(): void
+    public function test_un_compte_jamais_confirme_reprend_la_nouvelle_inscription_et_recoit_un_lien(): void
     {
         Notification::fake();
+        // Un tiers a ouvert le compte avec l'adresse d'autrui, sans la confirmer.
         $enAttente = User::factory()->unverified()->create([
             'email' => 'marie@manoir.test',
-            'name' => 'Nom initial',
+            'name' => 'Inscription d\'un tiers',
         ]);
-        $hash = $enAttente->password;
 
-        $this->postJson('/api/auth/register', $this->inscription(['name' => 'Usurpateur']))
+        $this->postJson('/api/auth/register', $this->inscription())
             ->assertStatus(202)
             ->assertJsonPath('already_pending', true);
 
         Notification::assertSentTo($enAttente, VerifyEmailLinkNotification::class);
         $enAttente->refresh();
-        $this->assertSame('Nom initial', $enAttente->name);
-        $this->assertSame($hash, $enAttente->password);
+        // Le proprietaire de l'adresse, seul a recevoir le lien, active SON compte.
+        $this->assertSame('Marie Test', $enAttente->name);
+        $this->assertTrue(Hash::check('motdepasse123', $enAttente->password));
+    }
+
+    public function test_le_lien_du_mail_confirme_ouvre_la_session_et_redirige_vers_le_tableau_de_bord(): void
+    {
+        Notification::fake();
+        $this->postJson('/api/auth/register', $this->inscription());
+        $user = User::where('email', 'marie@manoir.test')->firstOrFail();
+
+        $response = $this->get(route('auth.email.verify-link', [
+            'email' => 'marie@manoir.test',
+            'token' => $this->jetonEnvoye($user),
+        ]));
+
+        $response->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/espace-client?verified=1')
+            ->assertCookie((string) config('jwt.cookies.access'), null, false)
+            ->assertCookie((string) config('jwt.cookies.refresh'), null, false);
+        $this->assertNotNull($user->fresh()->email_verified_at);
+        $this->assertDatabaseCount('auth_sessions', 1);
+    }
+
+    public function test_un_lien_invalide_ramene_a_la_page_de_confirmation_sans_session(): void
+    {
+        Notification::fake();
+        $this->postJson('/api/auth/register', $this->inscription());
+
+        $this->get(route('auth.email.verify-link', ['email' => 'marie@manoir.test', 'token' => str_repeat('d', 64)]))
+            ->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/auth/confirmer-email?email=marie%40manoir.test&lien=invalide')
+            ->assertCookieMissing((string) config('jwt.cookies.access'));
+
+        $this->assertDatabaseCount('auth_sessions', 0);
     }
 
     public function test_l_inscription_refuse_un_code_pays_invalide(): void

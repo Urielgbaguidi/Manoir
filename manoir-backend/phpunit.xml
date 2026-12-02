@@ -38,6 +38,7 @@
         <env name="FEEXPAY_API_KEY" value="test_key_phpunit"/>
         <env name="FEEXPAY_SHOP_ID" value="shop_phpunit"/>
         <env name="FEEXPAY_RETRIES" value="1"/>
+        <env name="FEEXPAY_WEBHOOK_SECRET" value="fxp_whsec_phpunit"/>
         <env name="FORCE_HTTPS" value="false"/>
         <env name="LOG_SECURITY_CHANNELS" value="null"/>
         <env name="PULSE_ENABLED" value="false"/>

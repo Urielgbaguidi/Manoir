@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Eye, Shield, User as UserIcon, UserRound } from "lucide-react";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
-import { useAuth } from "@/context/AuthContext";
 import { api, type AdminTableQuery, type Paginated, type User } from "@/lib/api";
 import { getCountry } from "@/lib/countries";
 import { formatDateTime } from "@/lib/reservationDisplay";
@@ -46,8 +45,6 @@ const roleLabel = (user: User) =>
 const countryLabel = (code?: string | null) => (code ? getCountry(code)?.name || code : "—");
 
 export default function AdminUsersPage() {
-  const { user: currentUser } = useAuth();
-
   // Parametres du tableau (traitement cote serveur).
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
@@ -132,12 +129,7 @@ export default function AdminUsersPage() {
               <UserIcon size={15} className="text-cream/55" />
             )}
           </span>
-          <span className="font-medium text-cream">
-            {u.name}
-            {u.id === currentUser?.id && (
-              <span className="ml-1 text-xs font-normal italic text-cream/45">(vous)</span>
-            )}
-          </span>
+          <span className="font-medium text-cream">{u.name}</span>
         </div>
       )
     },
@@ -156,7 +148,6 @@ export default function AdminUsersPage() {
       key: "reservations_count",
       header: "Réservations",
       sortKey: "reservations_count",
-      align: "center",
       render: (u) => u.reservations_count ?? "—"
     },
     {
@@ -168,7 +159,7 @@ export default function AdminUsersPage() {
     {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (u) => (
         <IconAction label="Voir les détails" icon={Eye} onClick={() => setSelected(u)} />
       )
@@ -268,11 +259,6 @@ export default function AdminUsersPage() {
                   </span>
                 )}
               </UserDetail>
-              {selected.two_factor_enabled !== undefined && (
-                <UserDetail label="Double authentification">
-                  <YesNo value={selected.two_factor_enabled} yes="Activée" no="Désactivée" />
-                </UserDetail>
-              )}
               {selected.reservations_count !== undefined && (
                 <UserDetail label="Réservations">{selected.reservations_count}</UserDetail>
               )}

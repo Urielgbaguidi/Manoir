@@ -3,44 +3,34 @@
 namespace App\Mail;
 
 use App\Models\Reservation;
-use Illuminate\Bus\Queueable;
-use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Mailables\Content;
-use Illuminate\Mail\Mailables\Envelope;
-use Illuminate\Queue\SerializesModels;
 
-class PaymentReminder extends Mailable
+/**
+ * Rappel envoye quand il reste moins de 2 heures pour payer un sejour valide.
+ */
+class PaymentReminder extends ManoirNotificationMail
 {
-    use Queueable, SerializesModels;
-
-    public Reservation $reservation;
-
-    public function __construct(Reservation $reservation)
+    public function __construct(public Reservation $reservation)
     {
         $reservation->loadMissing(['user', 'room']);
-        $this->reservation = $reservation;
-    }
+        $amount = number_format($reservation->amountDue(), 0, ',', ' ').' FCFA';
 
-    public function envelope(): Envelope
-    {
-        return new Envelope(
-            subject: 'Il vous reste 2h pour payer votre reservation - Le Manoir',
-        );
-    }
-
-    public function content(): Content
-    {
-        $deposit = number_format((int) $this->reservation->deposit_amount, 0, ',', ' ');
-
-        return new Content(
-            htmlString: "
-                <h2>Il vous reste 2h pour effectuer votre paiement de reservation</h2>
-                <p>Bonjour {$this->reservation->user->name},</p>
-                <p>Votre autorisation de paiement expire le <strong>{$this->reservation->payment_deadline}</strong>.</p>
-                <p><strong>Montant de l'acompte :</strong> {$deposit} FCFA</p>
-                <p>Connectez-vous a votre espace client pour finaliser la reservation.</p>
-                <p>L'equipe du Manoir</p>
-            ",
+        parent::__construct(
+            mailSubject: "Rappel de paiement pour votre réservation {$reservation->reference()}",
+            title: 'Votre paiement est attendu',
+            greeting: 'Bonjour '.$reservation->user->name.',',
+            paragraphs: [
+                'Votre séjour du '.$reservation->check_in->format('d/m/Y').' au '.$reservation->check_out->format('d/m/Y').' est validé, mais nous n\'avons pas encore reçu votre paiement.',
+            ],
+            highlight: [
+                'label' => 'Montant à régler',
+                'value' => $amount,
+                'note' => $reservation->payment_deadline
+                    ? 'Avant le '.$reservation->payment_deadline->format('d/m/Y à H:i').', sinon l\'appartement sera remis à la location.'
+                    : null,
+            ],
+            preheader: 'Montant à régler : '.$amount,
+            actionUrl: rtrim((string) config('app.frontend_url'), '/').'/espace-client/reservations?reservation='.$reservation->id,
+            actionLabel: 'Payer mon séjour',
         );
     }
 }
