@@ -79,7 +79,7 @@ const navItems: NavItem[] = [
 const COLLAPSE_KEY = "manoir:client-sidebar-collapsed";
 
 export default function ClientShell({ children }: { children: ReactNode }) {
-  const { user, loading, loggingOut, logout } = useAuth();
+  const { user, loading, loggingOut, logout, markPageReady } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -152,7 +152,14 @@ export default function ClientShell({ children }: { children: ReactNode }) {
     }
   }, [loading, user, loggingOut, isAdmin, emailUnverified, profileIncomplete, router]);
 
-  if (loading || !user || isAdmin || emailUnverified || profileIncomplete) {
+  const pageVisible = !(loading || !user || isAdmin || emailUnverified || profileIncomplete);
+
+  // Espace affiché : le message de bienvenue peut apparaître.
+  useEffect(() => {
+    if (pageVisible && pathname) markPageReady(pathname);
+  }, [pageVisible, pathname, markPageReady]);
+
+  if (!pageVisible) {
     return (
       <div className="grid min-h-screen place-items-center">
         <div className="flex flex-col items-center gap-4">

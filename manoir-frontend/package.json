@@ -9,7 +9,8 @@
     "lint": "next lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify:countries": "node scripts/verify-country-selector.mjs"
+    "verify:countries": "node scripts/verify-country-selector.mjs",
+    "feexpay:sandbox-sdk": "node scripts/feexpay-sandbox-sdk.mjs"
   },
   "dependencies": {
     "apexcharts": "^4.7.0",

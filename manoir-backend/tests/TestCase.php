@@ -6,12 +6,22 @@ use App\Models\User;
 use App\Services\Auth\AuthSessionManager;
 use App\Services\Auth\IssuedTokens;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 abstract class TestCase extends BaseTestCase
 {
     /** Vrai quand le test a fixe l'utilisateur via actingAs()/be(). */
     private bool $userSetExplicitly = false;
+
+    /**
+     * Empreintes SHA-1 (majuscules) que le faux service Have I Been Pwned
+     * declare compromises.
+     *
+     * @var array<int, string>
+     */
+    private array $compromisedPasswordHashes = [];
 
     protected function setUp(): void
     {
@@ -20,6 +30,32 @@ abstract class TestCase extends BaseTestCase
         // Les requetes JSON de test n'envoient les cookies qu'avec cette
         // option, comme fetch(..., { credentials: 'include' }).
         $this->withCredentials();
+
+        $this->fakePwnedPasswordsApi();
+    }
+
+    /**
+     * La regle `uncompromised` interroge api.pwnedpasswords.com : aucun test
+     * ne doit dependre du reseau. Par defaut, aucun mot de passe n'est
+     * compromis ; markPasswordAsCompromised() en declare un.
+     */
+    private function fakePwnedPasswordsApi(): void
+    {
+        Http::fake([
+            'api.pwnedpasswords.com/*' => function (Request $request) {
+                $prefix = substr($request->url(), -5);
+                $lines = collect($this->compromisedPasswordHashes)
+                    ->filter(fn (string $hash) => str_starts_with($hash, $prefix))
+                    ->map(fn (string $hash) => substr($hash, 5).':42');
+
+                return Http::response($lines->implode("\r\n"));
+            },
+        ]);
+    }
+
+    protected function markPasswordAsCompromised(string $password): void
+    {
+        $this->compromisedPasswordHashes[] = strtoupper(sha1($password));
     }
 
     public function be($user, $guard = null)

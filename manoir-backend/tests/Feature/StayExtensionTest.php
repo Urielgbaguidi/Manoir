@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\ManoirNotificationMail;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\StayExtension;
@@ -93,7 +94,7 @@ class StayExtensionTest extends TestCase
     {
         $this->demander($this->sejour(arriveeIlYA: 0))
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Une prolongation n\'est possible qu\'apres au moins une journee passee dans l\'appartement.');
+            ->assertJsonPath('message', 'Une prolongation n\'est possible qu\'après au moins une journée passée dans l\'appartement.');
     }
 
     public function test_un_sejour_termine_ne_peut_plus_etre_prolonge(): void
@@ -168,20 +169,27 @@ class StayExtensionTest extends TestCase
             $extension->requested_check_out->toDateString()
         ));
 
-        // Le checkout FeexPay est prepare (montant de la prolongation)...
+        // La fenetre FeexPay est preparee (montant de la prolongation)...
+        config(['feexpay.mode' => 'LIVE', 'feexpay.base_url' => 'https://api-v2.feexpay.me']);
         $prepared = $this->actingAsJwt($this->client)
             ->withIdempotencyKey()
             ->postJson("/api/extensions/{$extension->id}/payments")
             ->assertCreated()
-            ->assertJsonPath('checkout.amount', $extension->amount);
+            ->assertJsonPath('feexpay.amount', $extension->amount);
+        $paymentId = $prepared->json('payment.id');
 
-        // ... le client paie dans le checkout, puis le serveur verifie aupres de FeexPay.
+        // ... le client paie dans la fenetre FeexPay, puis le serveur verifie aupres de FeexPay.
         Http::fake([
-            'https://sandbox-api.feexpay.me/api/transactions/public/single/status/*' => Http::response(['reference' => 'ext-1', 'status' => 'SUCCESSFUL', 'amount' => $extension->amount]),
+            'https://api-v2.feexpay.me/api/transactions/public/single/status/*' => Http::response([
+                'reference' => 'ext-1',
+                'status' => 'SUCCESSFUL',
+                'amount' => $extension->amount,
+                'callback_info' => ['manoir_payment' => Payment::findOrFail($paymentId)->transaction_id],
+            ]),
         ]);
 
         $this->actingAsJwt($this->client)
-            ->postJson('/api/payments/'.$prepared->json('payment.id').'/verify')
+            ->postJson("/api/payments/{$paymentId}/verify", ['transaction_id' => 'ext-1'])
             ->assertOk()
             ->assertJsonPath('extension_status', StayExtension::STATUS_PAID);
 
@@ -189,6 +197,76 @@ class StayExtensionTest extends TestCase
         $this->assertTrue($reservation->check_out->isSameDay($extension->requested_check_out));
         $this->assertSame(120000 + $extension->amount, $reservation->stay_amount);
         $this->assertSame($extension->id, StayVoucher::sole()->stay_extension_id);
+
+        // L'administration est prevenue du paiement de la prolongation.
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && $mail->title === 'Prolongation payée');
+    }
+
+    public function test_le_client_annule_sa_demande_et_l_administration_est_prevenue(): void
+    {
+        $reservation = $this->sejour();
+        $this->demander($reservation)->assertCreated();
+        $extension = StayExtension::sole();
+
+        $this->actingAsJwt($this->client)
+            ->postJson("/api/extensions/{$extension->id}/cancel")
+            ->assertOk()
+            ->assertJsonPath('extension.status', StayExtension::STATUS_CANCELLED);
+
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && str_contains($mail->mailSubject, 'Prolongation annulée'));
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email)
+            && $mail->title === 'Votre prolongation est annulée');
+
+        // Une nouvelle demande redevient possible.
+        $this->demander($reservation, 3)->assertCreated();
+    }
+
+    public function test_une_prolongation_validee_mais_non_payee_peut_etre_annulee(): void
+    {
+        $reservation = $this->sejour();
+        $this->demander($reservation)->assertCreated();
+        $extension = StayExtension::sole();
+        $this->actingAsJwt($this->admin)->postJson("/api/admin/extensions/{$extension->id}/approve")->assertOk();
+
+        $this->actingAsJwt($this->client)
+            ->postJson("/api/extensions/{$extension->id}/cancel")
+            ->assertOk();
+
+        // Les nuits retenues sont liberees.
+        $this->assertTrue($this->room->isAvailableForDates(
+            $extension->previous_check_out->toDateString(),
+            $extension->requested_check_out->toDateString(),
+            $reservation->id
+        ));
+    }
+
+    public function test_une_prolongation_payee_ou_refusee_ne_peut_pas_etre_annulee(): void
+    {
+        $reservation = $this->sejour();
+
+        foreach ([StayExtension::STATUS_PAID, StayExtension::STATUS_REJECTED] as $status) {
+            $extension = StayExtension::factory()->forReservation($reservation)->create(['status' => $status]);
+
+            $this->actingAsJwt($this->client)
+                ->postJson("/api/extensions/{$extension->id}/cancel")
+                ->assertStatus(422);
+
+            $this->assertSame($status, $extension->fresh()->status);
+        }
+    }
+
+    public function test_un_client_ne_peut_pas_annuler_la_prolongation_d_un_autre(): void
+    {
+        $reservation = $this->sejour();
+        $this->demander($reservation)->assertCreated();
+
+        $this->actingAsJwt(User::factory()->create())
+            ->postJson('/api/extensions/'.StayExtension::sole()->id.'/cancel')
+            ->assertNotFound();
+
+        $this->assertSame(StayExtension::STATUS_PENDING, StayExtension::sole()->status);
     }
 
     public function test_le_refus_previent_le_client(): void

@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
 use App\Models\StayVoucher;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Services\Payments\StayVoucherPdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,55 +34,22 @@ class StayVoucherController extends Controller
         return $this->renderPdf($voucher);
     }
 
-    public function renderPdf(StayVoucher $voucher): Response
+    /**
+     * Telechargement depuis le mail (URL signee, verifiee par le middleware
+     * `signed` : sans signature valide ou apres expiration, 403).
+     */
+    public function signedDownload(string $voucherId): Response
     {
-        $reservation = $voucher->reservation;
-        $extension = $voucher->stayExtension;
-        $room = $reservation->room;
-
-        if ($extension) {
-            $quantity = (int) $extension->nights;
-            $unitPrice = (int) $extension->price_per_night;
-            $description = 'Prolongation de séjour du '.$extension->previous_check_out->format('d/m/Y')
-                .' au '.$extension->requested_check_out->format('d/m/Y');
-        } else {
-            $quantity = max(1, (int) $reservation->check_in->diffInDays($reservation->check_out));
-            $unitPrice = (int) round($voucher->amount / $quantity);
-            $description = 'Séjour du '.$reservation->check_in->format('d/m/Y').' au '.$reservation->check_out->format('d/m/Y');
-        }
-
-        $roomLabel = $room?->apartment_number
-            ? 'Appartement N°'.$room->apartment_number.' — '.$room->name
-            : ($room?->name ?? 'Appartement');
-
-        $pdf = Pdf::loadView('invoices.reservation', [
-            'reservation' => $reservation,
-            'payment' => $voucher->payment,
-            'invoiceNumber' => $voucher->number,
-            'invoiceDate' => $voucher->issued_at,
-            'title' => $extension ? 'Bon de Séjour — Prolongation' : 'Bon de Séjour',
-            'description' => $description,
-            'quantityLabel' => 'Nombre de nuits',
-            'quantity' => $quantity,
-            'unitPrice' => $unitPrice,
-            'amount' => (int) $voucher->amount,
-            'roomLabel' => $roomLabel,
-            'logoDataUri' => $this->logoDataUri(),
-        ])->setPaper('a4', 'portrait');
-
-        $safeNumber = preg_replace('/[^A-Za-z0-9_-]/', '-', $voucher->number);
-
-        return $pdf->download("Bon-de-Sejour-{$safeNumber}.pdf");
+        return $this->renderPdf(StayVoucher::findOrFail($voucherId));
     }
 
-    private function logoDataUri(): ?string
+    public function renderPdf(StayVoucher $voucher): Response
     {
-        foreach ([public_path('assets/logo.jpg'), base_path('../manoir-frontend/public/assets/logo.jpg')] as $path) {
-            if (is_file($path) && is_readable($path)) {
-                return 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path));
-            }
-        }
+        $pdf = app(StayVoucherPdf::class);
 
-        return null;
+        return response($pdf->render($voucher), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$pdf->filename($voucher).'"',
+        ]);
     }
 }

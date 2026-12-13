@@ -10,9 +10,9 @@ use Illuminate\Notifications\Notification;
 /**
  * Mail contenant le lien de confirmation d'adresse.
  *
- * Le lien mene a la page de confirmation du site, qui transmet le jeton a
- * l'API. Le jeton en clair n'existe que dans ce mail : seul son hachage est
- * conserve en base.
+ * Le lien mene a l'API, qui confirme l'adresse, ouvre la session et
+ * redirige directement vers le tableau de bord. Le jeton en clair n'existe
+ * que dans ce mail : seul son hachage est conserve en base.
  */
 class VerifyEmailLinkNotification extends Notification
 {
@@ -39,7 +39,7 @@ class VerifyEmailLinkNotification extends Notification
 
     private function url(string $email): string
     {
-        return rtrim((string) config('app.frontend_url'), '/').'/auth/confirmer-email?'.http_build_query([
+        return route('auth.email.verify-link', [
             'email' => $email,
             'token' => $this->token,
         ]);

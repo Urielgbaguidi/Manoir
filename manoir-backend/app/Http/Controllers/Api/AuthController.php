@@ -23,6 +23,7 @@ use App\Services\Auth\TwoFactorAuthenticator;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -73,6 +74,17 @@ class AuthController extends Controller
         }
 
         if ($existing) {
+            // Compte jamais confirme : il reprend les donnees de cette
+            // inscription. Seul le proprietaire de l'adresse, qui recoit le
+            // lien, pourra l'activer ; un tiers qui l'aurait ouvert avant lui
+            // avec son propre mot de passe ne garde donc aucun acces.
+            $existing->forceFill([
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'country' => $data['country'],
+                'password' => Hash::make($data['password']),
+                'google_id' => null,
+            ])->save();
             $this->safely(fn () => $existing->sendEmailVerificationNotification());
             $this->securityLogger->info('auth.register_unverified_email', ['user_id' => $existing->id]);
 
@@ -105,38 +117,93 @@ class AuthController extends Controller
     }
 
     /**
+     * Lien du mail de confirmation (navigation directe, GET).
+     *
+     * Confirme l'adresse, ouvre la session (cookies) et redirige aussitot
+     * vers le tableau de bord. Un lien invalide ou expire ramene a la page de
+     * confirmation, qui propose d'en recevoir un nouveau.
+     */
+    public function verifyEmailLink(Request $request): RedirectResponse
+    {
+        $frontend = rtrim((string) config('app.frontend_url'), '/');
+        $email = strtolower(trim((string) $request->query('email', '')));
+        $token = strtolower(trim((string) $request->query('token', '')));
+
+        $user = filter_var($email, FILTER_VALIDATE_EMAIL) && preg_match('/^[a-f0-9]{64}$/', $token)
+            ? User::where('email', $email)->first()
+            : null;
+
+        $result = $this->consumeVerificationToken($user, $token);
+
+        if ($result === 'verified') {
+            $tokens = $this->sessions->start($user->fresh(), $request);
+            $home = $user->isAdmin() ? '/admin' : '/espace-client';
+
+            /** @var RedirectResponse $redirect */
+            $redirect = $this->cookies->attach(redirect()->away($frontend.$home.'?verified=1'), $tokens);
+
+            return $redirect;
+        }
+
+        if ($result === 'already_verified') {
+            return redirect()->away($frontend.'/auth/login?verified=1');
+        }
+
+        return redirect()->away($frontend.'/auth/confirmer-email?'.http_build_query(array_filter([
+            'email' => $email ?: null,
+            'lien' => 'invalide',
+        ])));
+    }
+
+    /**
      * Confirme l'adresse avec le jeton du lien recu par mail, puis ouvre la
-     * session.
+     * session (appel API depuis la page de confirmation).
      */
     public function verifyEmail(VerifyEmailRequest $request): JsonResponse
     {
         $user = User::where('email', $request->validated('email'))->first();
 
-        if ($user?->hasVerifiedEmail()) {
-            return response()->json([
+        return match ($this->consumeVerificationToken($user, $request->validated('token'))) {
+            'verified' => $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmee. Bienvenue !'),
+            'already_verified' => response()->json([
                 'message' => 'Cette adresse est deja confirmee. Connectez-vous pour acceder a votre espace.',
                 'reason' => 'already_verified',
-            ], 409);
+            ], 409),
+            default => response()->json([
+                'message' => 'Ce lien de confirmation est invalide ou a expire. Demandez-en un nouveau.',
+                'reason' => 'invalid_link',
+            ], 422),
+        };
+    }
+
+    /**
+     * Verifie et consomme le jeton de confirmation d'un compte.
+     *
+     * @return 'verified'|'already_verified'|'invalid'
+     */
+    private function consumeVerificationToken(?User $user, string $token): string
+    {
+        if ($user?->hasVerifiedEmail()) {
+            return 'already_verified';
         }
 
         $entry = $user?->emailVerificationCode;
-        $generic = 'Ce lien de confirmation est invalide ou a expire. Demandez-en un nouveau.';
 
         if (! $user || ! $entry) {
-            return response()->json(['message' => $generic, 'reason' => 'invalid_link'], 422);
+            return 'invalid';
         }
 
         if ($entry->estExpire() || $entry->tropDeTentatives()) {
             $entry->delete();
 
-            return response()->json(['message' => $generic, 'reason' => 'invalid_link'], 422);
+            return 'invalid';
         }
 
-        if (! $entry->correspond($request->validated('token'))) {
+        if (! $entry->correspond($token)) {
             $entry->increment('attempts');
             $this->securityLogger->warning('auth.email_link_failed', ['user_id' => $user->id]);
 
-            return response()->json(['message' => $generic, 'reason' => 'invalid_link'], 422);
+            return 'invalid';
         }
 
         $user->markEmailAsVerified();
@@ -144,7 +211,7 @@ class AuthController extends Controller
         event(new Verified($user));
         $this->securityLogger->info('auth.email_verified', ['user_id' => $user->id]);
 
-        return $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmee. Bienvenue !');
+        return 'verified';
     }
 
     /**
@@ -266,6 +333,17 @@ class AuthController extends Controller
 
         $user = User::where('google_id', $identity['sub'])->first()
             ?? User::where('email', $identity['email'])->first();
+
+        // Compte cree par formulaire (mot de passe, adresse confirmee) : il
+        // se connecte uniquement par e-mail et mot de passe, jamais par Google.
+        if ($user && ! $user->google_id && $user->hasVerifiedEmail() && $user->getAuthPassword()) {
+            $this->securityLogger->info('auth.google_refused_password_account', ['user_id' => $user->id]);
+
+            return response()->json([
+                'message' => 'Cette adresse e-mail existe déjà. Connectez-vous avec votre e-mail et votre mot de passe.',
+                'reason' => 'password_account',
+            ], 409);
+        }
 
         if ($user) {
             $updates = ['google_id' => $identity['sub']];

@@ -39,7 +39,7 @@ class RegisterRequest extends FormRequest
             'email' => ['required', 'string', 'email:rfc', 'max:255'],
             'phone' => $this->phoneRules(),
             'country' => ['required', 'string', 'size:2', 'alpha:ascii'],
-            'password' => ['required', 'string', 'max:255', Password::min(8)->letters()->numbers()],
+            'password' => ['required', 'string', 'max:255', Password::defaults()],
         ];
     }
 

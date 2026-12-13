@@ -1,14 +1,11 @@
 /*
- * FeexPay JavaScript SDK 1.1.0 - copie locale pour le mode SANDBOX.
- *
- * Correctif Manoir : le SDK officiel code en dur l'URL de production
- * https://api-v2.feexpay.me, qui ne connait pas les boutiques du sandbox.
- * La seule difference avec le fichier original est le remplacement de cette
- * URL par https://sandbox-api.feexpay.me.
- *
- * Original : https://api-v2.feexpay.me/feexpay-javascript-sdk/index.js
- * A regenerer si FeexPay publie une version corrigee.
+ * Copie SANDBOX du SDK JavaScript officiel FeexPay (https://api-v2.feexpay.me/feexpay-javascript-sdk/index.js).
+ * Modifications : baseUrl -> https://sandbox-api.feexpay.me ; retour marchand immédiat (pas
+ * d'écran de confirmation après un paiement réussi ou échoué) ; URL de retour
+ * du paiement = callback_url ; callback_info transmis au paiement par carte.
+ * Générée par scripts/feexpay-sandbox-sdk.mjs le 2026-12-01. Ne pas modifier à la main.
  */
+
 /**
  * FeexPay JavaScript SDK
  *
@@ -23,7 +20,7 @@
   // Store SDK configuration
   const FeexPayConfig = {
     //  baseUrl: 'https://testnet-api.feexpay.me',
-    baseUrl :'https://sandbox-api.feexpay.me',
+    baseUrl: 'https://sandbox-api.feexpay.me',
     // baseUrl :'http://localhost:5009',
 
     containerId: null,
@@ -86,8 +83,8 @@
     'Burkina Faso': ['WAVE']
   };
 
-  // <feexpay-shared> — bloc commun à index.js et modal.js, synchronisé par
-  // scripts/sdk-sync.mjs : ne modifier que dans index.js puis lancer `npm run sdk:sync`.
+  // <feexpay-shared> — logique commune avec modal.js (plugin WordPress, maintenu dans son
+  // propre dépôt) : reporter manuellement les correctifs de sécurité de ce bloc.
   // Échappe une valeur avant insertion via innerHTML (messages serveur, infos shop)
   const escapeHtml = (value) => String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -2070,6 +2067,16 @@
         payBtn.disabled = false;
       }
 
+      // Retour marchand configuré : redirection immédiate, sans écran de
+      // confirmation (le succès a déjà redirigé plus haut).
+      if (isSuccess && FeexPayConfig.options.callback_url) {
+        return;
+      }
+      if (status === 'FAILED' && FeexPayConfig.options.error_callback_url) {
+        redirectToMerchantUrl(FeexPayConfig.options.error_callback_url, reference);
+        return;
+      }
+
       // Show the modal
       FeexPayConfig.resultModalElement.style.opacity = '1';
       FeexPayConfig.resultModalElement.style.visibility = 'visible';
@@ -3390,6 +3397,7 @@
       if (city) paymentData.city = city;
       if (zip) paymentData.zip = zip;
       if (country) paymentData.country = country;
+      if (FeexPayConfig.options.callback_info) paymentData.callback_info = FeexPayConfig.options.callback_info;
 
       // URL de retour après le paiement par carte : le client quitte la page pour la page
       // de paiement hébergée, c'est donc l'API qui le ramène ici (bouton « Terminer » du reçu).
@@ -3880,7 +3888,7 @@
       // Numéro de téléphone complet avec code pays
       const phoneNumber = country + cleanPhone;
 
-      const fullUrl = window.location.href;
+      const fullUrl = FeexPayConfig.options.callback_url || window.location.href;
       // Préparer les données de paiement selon le format requis
       const formattedPaymentData = {
         phoneNumber: phoneNumber,
@@ -4092,7 +4100,7 @@
         shop: FeexPayConfig.options.id,
         merchant_domain: window.location.origin,
         payment_interface: 'JAVASCRIPT',
-        return_url: window.location.href,
+        return_url: FeexPayConfig.options.callback_url || window.location.href,
         email: paymentData.email || '',
         first_name: paymentData.first_name || '',
       };

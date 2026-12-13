@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reservations\StoreReservationRequest;
-use App\Mail\ReservationCancelled;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
@@ -16,8 +15,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class ReservationController extends Controller
 {
@@ -216,7 +213,7 @@ class ReservationController extends Controller
         return response()->json($payments);
     }
 
-    public function cancel(string $id): JsonResponse
+    public function cancel(string $id, RequestMailer $mailer): JsonResponse
     {
         $reservation = Reservation::where('user_id', Auth::id())
             ->with(['room', 'payments', 'user'])
@@ -263,15 +260,8 @@ class ReservationController extends Controller
             "Votre réservation #{$reservation->id} est annulée. Le remboursement prévu est de ".number_format((int) $calculation['refund_amount'], 0, ',', ' ').' FCFA sous 48h à 72h.'
         );
 
-        try {
-            Mail::to($reservation->user->email)->send(new ReservationCancelled($reservation));
-            $adminEmail = config('mail.from.address');
-            if ($adminEmail) {
-                Mail::to($adminEmail)->send(new ReservationCancelled($reservation, true));
-            }
-        } catch (\Exception $exception) {
-            Log::warning('Failed to send cancellation email: '.$exception->getMessage());
-        }
+        // Client prevenu, administration alertee (envoi apres la reponse).
+        $mailer->reservationCancelled($reservation);
 
         return response()->json([
             'message' => 'Reservation annulee avec succes.',

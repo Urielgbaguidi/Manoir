@@ -279,7 +279,6 @@ export default function AdminRoomsPage() {
       key: "price",
       header: "Prix / nuit",
       sortKey: "price",
-      align: "right",
       className: "font-medium text-cream",
       render: (room) => formatCurrency(priceOf(room))
     },
@@ -287,7 +286,6 @@ export default function AdminRoomsPage() {
       key: "capacity",
       header: "Capacité",
       sortKey: "capacity",
-      align: "center",
       render: (room) => `${room.max_occupants} pers.`
     },
     {
@@ -309,19 +307,9 @@ export default function AdminRoomsPage() {
       }
     },
     {
-      key: "status",
-      header: "Réservation en ligne",
-      render: (room) =>
-        room.status === "available" ? (
-          <TableBadge tone="success">Ouverte</TableBadge>
-        ) : (
-          <TableBadge tone="neutral">Bloquée</TableBadge>
-        )
-    },
-    {
       key: "actions",
       header: "Actions",
-      align: "right",
+      align: "center",
       render: (room) => (
         <div className="inline-flex gap-2">
           <IconAction

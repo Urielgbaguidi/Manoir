@@ -183,7 +183,6 @@ export default function AdminStaysPage() {
     {
       key: "nights",
       header: "Nuits",
-      align: "center",
       render: (r) => countNights(r.check_in, r.check_out)
     },
     {

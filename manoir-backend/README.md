@@ -228,12 +228,10 @@ Les champs `extension_status`, `extension_previous_check_out`, `extension_reques
 
 Le backend cree les paiements et met a jour les reservations via les routes de paiement.
 
-L'interface client utilise ce flux pour valider le paiement dans le site et afficher le message de succes. Les fournisseurs acceptes dans la validation API sont :
+Le prestataire de paiement est FeexPay (fenetre du SDK JavaScript officiel, cle uniquement dans `.env`) :
 
-```text
-fedapay
-kkiapay
-```
+- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) prepare la tentative et renvoie la configuration du SDK ainsi que le compte du client (nom, e-mail, telephone) qui pre-remplit la fenetre FeexPay ;
+- `POST /api/payments/{id}/verify` (`transaction_id` annonce par la fenetre) interroge FeexPay, seule source fiable du statut en LIVE.
 
 Aucun fichier de secret de paiement ne doit etre ajoute au depot.
 

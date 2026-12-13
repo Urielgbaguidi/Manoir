@@ -3,6 +3,7 @@
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureProfileIsComplete;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\EnsureTrustedOrigin;
 use App\Http\Middleware\RefreshCalendarIfStale;
 use App\Http\Middleware\RequireRecentAuthentication;
@@ -34,6 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'admin' => AdminMiddleware::class,
+            'super.admin' => EnsureSuperAdmin::class,
             'email.verified' => EnsureEmailIsVerified::class,
             'profile.complete' => EnsureProfileIsComplete::class,
             'calendar.fresh' => RefreshCalendarIfStale::class,

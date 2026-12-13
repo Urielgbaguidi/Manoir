@@ -1172,7 +1172,7 @@
                                     },
                                     "provider": {
                                         "type": "string",
-                                        "enum": ["fedapay", "kkiapay"]
+                                        "enum": ["feexpay"]
                                     },
                                     "payment_type": {
                                         "type": "string",
@@ -2593,7 +2593,7 @@
                     "id": {"type": "integer"},
                     "reservation_id": {"type": "integer"},
                     "payment_method": {"type": "string", "enum": ["mobile_money", "card"]},
-                    "provider": {"type": "string", "enum": ["fedapay", "kkiapay"]},
+                    "provider": {"type": "string", "enum": ["feexpay"]},
                     "transaction_id": {"type": "string"},
                     "payment_type": {"type": "string", "enum": ["deposit", "stay"]},
                     "invoice_number": {"type": "string", "nullable": true},

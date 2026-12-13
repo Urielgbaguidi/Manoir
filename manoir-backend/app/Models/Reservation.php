@@ -189,6 +189,15 @@ class Reservation extends Model
     }
 
     /**
+     * Reference affichee aux clients et a l'administration : « MN » suivi du
+     * jour, du mois et de l'annee (2 chiffres) de la demande. Ex. MN121126.
+     */
+    public function reference(): string
+    {
+        return 'MN'.$this->created_at->format('dmy');
+    }
+
+    /**
      * Cloture automatique des sejours payes dont la date de depart est
      * arrivee : l'appartement redevient libre sans action de l'administration.
      *
@@ -298,17 +307,17 @@ class Reservation extends Model
     public function stayExtensionRefusal(): ?string
     {
         if (! in_array($this->status, ['CONFIRMEE', 'SEJOUR_PAYE'], true) || ! $this->room_id) {
-            return 'Seul un sejour paye peut etre prolonge.';
+            return 'Seul un séjour payé peut être prolongé.';
         }
 
         $today = now()->startOfDay();
 
         if ($today->lessThan($this->check_in->copy()->addDay()->startOfDay())) {
-            return 'Une prolongation n\'est possible qu\'apres au moins une journee passee dans l\'appartement.';
+            return 'Une prolongation n\'est possible qu\'après au moins une journée passée dans l\'appartement.';
         }
 
         if ($today->greaterThan($this->check_out->copy()->startOfDay())) {
-            return 'Ce sejour est termine : il ne peut plus etre prolonge.';
+            return 'Ce séjour est terminé : il ne peut plus être prolongé.';
         }
 
         $hasOpenExtension = $this->extensions()
@@ -321,7 +330,7 @@ class Reservation extends Model
             ->exists();
 
         if ($hasOpenExtension) {
-            return 'Une demande de prolongation est deja en cours pour ce sejour.';
+            return 'Une demande de prolongation est déjà en cours pour ce séjour.';
         }
 
         return null;

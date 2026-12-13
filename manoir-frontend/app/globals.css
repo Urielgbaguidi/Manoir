@@ -732,27 +732,41 @@ body.overlay-open .grain-layer::after {
 :root[data-theme="light"] .admin-panel {
   background: #fffdf8;
 }
-/* Tableaux (DataTable) : traits de séparation bien visibles, dans les deux thèmes */
+/* Tableaux (DataTable), comme le DataTable du template TailAdmin : grille
+   complète (traits horizontaux ET verticaux) bord à bord, en-tête teinté.
+   --dt-rule : couleur des traits ; --dt-head : fond de l'en-tête ;
+   --dt-hover : fond d'une ligne survolée. */
 .dt-line {
-  border-color: rgb(201 164 92 / 0.32);
+  border-color: var(--dt-rule);
 }
-/* Grille complète : traits horizontaux ET verticaux, comme DataTables */
+:root {
+  --dt-rule: rgb(201 164 92 / 0.16);
+  --dt-head: rgb(255 255 255 / 0.03);
+  --dt-hover: rgb(255 255 255 / 0.03);
+}
+:root[data-theme="light"] {
+  --dt-rule: rgb(61 40 23 / 0.1);
+  --dt-head: rgb(61 40 23 / 0.025);
+  --dt-hover: rgb(61 40 23 / 0.025);
+}
 .dt-grid th,
 .dt-grid td {
-  border: 1px solid rgb(201 164 92 / 0.24);
+  border-bottom: 1px solid var(--dt-rule);
+  border-inline-end: 1px solid var(--dt-rule);
+}
+.dt-grid th:last-child,
+.dt-grid td:last-child {
+  border-inline-end: 0;
+}
+.dt-grid tbody tr:last-child td {
+  border-bottom: 0;
 }
 .dt-grid thead th {
-  background-color: rgb(255 255 255 / 0.03);
+  background-color: var(--dt-head);
+  border-top: 1px solid var(--dt-rule);
 }
-:root[data-theme="light"] .dt-line {
-  border-color: rgb(61 40 23 / 0.2);
-}
-:root[data-theme="light"] .dt-grid th,
-:root[data-theme="light"] .dt-grid td {
-  border-color: rgb(61 40 23 / 0.16);
-}
-:root[data-theme="light"] .dt-grid thead th {
-  background-color: rgb(61 40 23 / 0.03);
+.dt-row:hover {
+  background-color: var(--dt-hover);
 }
 /* Fenêtres modales (components/ui/Modal) : blanc chaud, voile roux en haut */
 .modal-surface {
@@ -874,101 +888,82 @@ body.overlay-open .grain-layer::after {
 }
 
 /* ==========================================================================
-   Couleurs de statut et d'action (DataTable) — palette Bootstrap
+   Couleurs de statut et d'action (DataTable) : fond plein de la couleur,
+   texte ou icône blanc (noir sur le jaune), identiques dans les deux thèmes.
+   Teintes Bootstrap : vert = réussi / valider / télécharger, jaune = en
+   attente / modifier, rouge = refusé / refuser, bleu = voir / information,
+   gris = clos. --tone : fond ; --tone-hover : fond au survol ; --tone-text :
+   texte ou icône.
    ========================================================================== */
-.status-success {
-  background-color: #198754;
-  color: #ffffff;
-}
-.status-warning {
-  background-color: #ffc107;
-  color: #212529;
-}
-.status-danger {
-  background-color: #dc3545;
-  color: #ffffff;
-}
-.status-info {
-  background-color: #0d6efd;
-  color: #ffffff;
-}
-.status-neutral {
-  background-color: #6c757d;
-  color: #ffffff;
-}
-
-.action-primary {
-  color: #6ea8fe;
-  background-color: rgb(13 110 253 / 0.14);
-  border-color: rgb(13 110 253 / 0.4);
-}
-.action-warning {
-  color: #ffda6a;
-  background-color: rgb(255 193 7 / 0.14);
-  border-color: rgb(255 193 7 / 0.45);
-}
+.status-success,
 .action-success {
-  color: #75b798;
-  background-color: rgb(25 135 84 / 0.16);
-  border-color: rgb(25 135 84 / 0.45);
+  --tone: #198754;
+  --tone-hover: #157347;
+  --tone-text: #ffffff;
 }
+.status-warning,
+.action-warning {
+  --tone: #ffc107;
+  --tone-hover: #ffca2c;
+  --tone-text: #212529;
+}
+.status-danger,
 .action-danger {
-  color: #ea868f;
-  background-color: rgb(220 53 69 / 0.14);
-  border-color: rgb(220 53 69 / 0.45);
+  --tone: #dc3545;
+  --tone-hover: #bb2d3b;
+  --tone-text: #ffffff;
 }
+.status-info,
+.action-primary {
+  --tone: #0d6efd;
+  --tone-hover: #0b5ed7;
+  --tone-text: #ffffff;
+}
+.status-neutral,
 .action-secondary {
-  color: #adb5bd;
-  background-color: rgb(108 117 125 / 0.16);
-  border-color: rgb(108 117 125 / 0.45);
+  --tone: #6c757d;
+  --tone-hover: #5c636a;
+  --tone-text: #ffffff;
 }
-:root[data-theme="light"] .action-primary {
-  color: #0a58ca;
-  background-color: rgb(13 110 253 / 0.08);
+.status-success,
+.status-warning,
+.status-danger,
+.status-info,
+.status-neutral,
+.action-primary,
+.action-warning,
+.action-success,
+.action-danger,
+.action-secondary {
+  background-color: var(--tone);
+  border-color: transparent;
+  color: var(--tone-text);
 }
-:root[data-theme="light"] .action-warning {
-  color: #997404;
-  background-color: rgb(255 193 7 / 0.16);
-}
-:root[data-theme="light"] .action-success {
-  color: #146c43;
-  background-color: rgb(25 135 84 / 0.08);
-}
-:root[data-theme="light"] .action-danger {
-  color: #b02a37;
-  background-color: rgb(220 53 69 / 0.08);
-}
-:root[data-theme="light"] .action-secondary {
-  color: #565e64;
-  background-color: rgb(108 117 125 / 0.1);
+.action-primary,
+.action-warning,
+.action-success,
+.action-danger,
+.action-secondary {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
 }
 .action-primary:hover,
-:root[data-theme="light"] .action-primary:hover {
-  color: #ffffff;
-  background-color: #0d6efd;
-  border-color: #0d6efd;
-}
 .action-warning:hover,
-:root[data-theme="light"] .action-warning:hover {
-  color: #212529;
-  background-color: #ffc107;
-  border-color: #ffc107;
-}
 .action-success:hover,
-:root[data-theme="light"] .action-success:hover {
-  color: #ffffff;
-  background-color: #198754;
-  border-color: #198754;
-}
 .action-danger:hover,
-:root[data-theme="light"] .action-danger:hover {
-  color: #ffffff;
-  background-color: #dc3545;
-  border-color: #dc3545;
+.action-secondary:hover {
+  background-color: var(--tone-hover);
 }
-.action-secondary:hover,
-:root[data-theme="light"] .action-secondary:hover {
-  color: #ffffff;
-  background-color: #6c757d;
-  border-color: #6c757d;
+.action-primary:focus-visible,
+.action-warning:focus-visible,
+.action-success:focus-visible,
+.action-danger:focus-visible,
+.action-secondary:focus-visible {
+  outline: 2px solid rgb(201 164 92 / 0.8);
+  outline-offset: 2px;
+}
+
+/* Paiement FeexPay : après un retour marchand, on masque son écran de
+   résultat (le toast est affiché par la page de la réservation). */
+html[data-feexpay-redirect="1"] .feexpay-modal-overlay:not(.feexpay-payment-overlay) {
+  display: none !important;
 }

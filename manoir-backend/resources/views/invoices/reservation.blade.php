@@ -1,129 +1,153 @@
+@php
+    use App\Services\Payments\FrenchAmountInWords;
+
+    // Variables facultatives (valeurs par defaut = sejour de la reservation).
+    $object ??= 'Location appartement';
+    $designation ??= 'Location';
+    $periodStart ??= $reservation->check_in;
+    $periodEnd ??= $reservation->check_out;
+
+    $money = fn (int $value): string => number_format($value, 0, ',', '.');
+
+    $isNights = str_contains(mb_strtolower($quantityLabel), 'nuit');
+    $durationUnit = $isNights ? 'nuitée' : 'jour';
+
+    // Titre : premier mot en gras (« REÇU DE PAIEMENT »).
+    $titleWords = explode(' ', mb_strtoupper($title), 2);
+    $phones = config('manoir.phones', []);
+@endphp
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>{{ $title }} — {{ $invoiceNumber }}</title>
+    <title>{{ $title }} {{ $invoiceNumber }}</title>
     <style>
-        @page { margin: 28px; }
+        @page { margin: 48px 56px 90px; }
         * { box-sizing: border-box; }
-        body { margin: 0; color: #2c2416; font-family: DejaVu Sans, sans-serif; font-size: 11px; }
-        .document { border: 1px solid #dfd2ba; }
-        .header { width: 100%; padding: 25px 28px; border-bottom: 5px solid #b7791f; background: #fff8e8; }
-        .header td { vertical-align: middle; }
-        .logo { width: 78px; height: 78px; object-fit: contain; }
-        .brand { padding-left: 17px; }
-        .brand h1 { margin: 0; color: #3d2817; font-size: 25px; letter-spacing: 6px; }
-        .brand p { margin: 5px 0 0; color: #756955; font-size: 8px; }
-        .invoice-title { color: #a36211; font-size: 23px; font-weight: bold; text-align: right; text-transform: uppercase; }
-        .invoice-meta { margin-top: 10px; color: #5f5547; line-height: 1.6; text-align: right; }
-        .content { padding: 27px 30px; }
-        .columns { width: 100%; margin-bottom: 25px; }
-        .columns td { width: 50%; padding-right: 25px; vertical-align: top; }
-        .section-title { margin-bottom: 10px; padding-bottom: 7px; border-bottom: 2px solid #c9a45c; font-size: 13px; font-weight: bold; }
-        .strong { margin-bottom: 5px; font-size: 15px; font-weight: bold; }
-        .line { margin: 4px 0; color: #5f5547; }
-        .items { width: 100%; border-collapse: collapse; }
-        .items th { padding: 10px; color: #fff; background: #3d2817; font-size: 9px; text-align: left; }
-        .items td { padding: 13px 10px; border-bottom: 1px solid #e6dccb; }
-        .right { text-align: right !important; white-space: nowrap; }
-        .center { text-align: center !important; }
-        .total { width: 45%; margin: 22px 0 22px auto; border-top: 3px solid #b7791f; }
-        .total td { padding-top: 12px; font-size: 16px; font-weight: bold; }
-        .payment { padding: 14px 18px; border: 1px solid #e5d8c0; background: #faf6ed; line-height: 1.7; }
-        .footer { padding: 18px; color: #fff; background: #8b5a2b; text-align: center; }
-        .footer p { margin: 3px; }
+        body { margin: 0; color: #111; font-family: Helvetica, Arial, sans-serif; font-size: 12px; }
+        table { border-collapse: collapse; }
+        .top { width: 100%; }
+        .top td { vertical-align: top; }
+        .activity { padding-top: 40px; font-size: 31px; font-weight: bold; font-style: italic; line-height: 1.35; letter-spacing: 0.5px; }
+        .brand { width: 260px; text-align: center; }
+        /* Recadrage du logo : sans la phrase d'accroche ni le filet de droite. */
+        .logo-frame { width: 184px; height: 128px; margin: 0 auto; overflow: hidden; }
+        .logo { width: 190px; }
+        .manager { margin-top: 10px; font-size: 22px; font-weight: bold; }
+        .title { margin: 46px 0 0; text-align: right; font-size: 25px; }
+        .meta { width: 100%; margin-top: 52px; }
+        .meta td { vertical-align: top; font-size: 12px; }
+        .label { font-weight: bold; text-decoration: underline; }
+        .right { text-align: right; }
+        .stay { margin: 30px 0 18px 24px; }
+        .stay td { padding: 5px 0; font-size: 13px; vertical-align: top; }
+        .stay-label { width: 82px; }
+        .items { width: 100%; }
+        .items th, .items td { border: 1px solid #9a9a9a; }
+        .items th { padding: 9px 6px; font-size: 11px; font-weight: bold; text-align: center; vertical-align: top; }
+        .items td { padding: 14px 8px; font-size: 12px; text-align: center; vertical-align: middle; }
+        .items td.designation { text-align: left; }
+        .items .total-label { text-align: left; }
+        .signature { width: 100%; margin-top: 70px; }
+        .signature td { vertical-align: top; }
+        .signatory { font-size: 15px; font-weight: bold; font-style: italic; }
+        .stamp { display: inline-block; margin-top: 40px; padding: 6px 18px; border: 5px solid #c62828; border-radius: 10px; color: #c62828; font-size: 34px; font-weight: bold; letter-spacing: 1px; transform: rotate(-14deg); }
+        .footer { position: fixed; bottom: -60px; left: 0; right: 0; text-align: center; font-size: 9px; line-height: 1.5; }
     </style>
 </head>
 <body>
-<div class="document">
-    <table class="header">
+    <div class="footer">
+        <strong>Adresse :</strong> {{ config('manoir.address') }}<br>
+        @if ($phones)
+            <strong><em>Contact : {{ implode(' / ', $phones) }}</em></strong>
+        @endif
+    </div>
+
+    <table class="top">
         <tr>
-            <td style="width: 58%;">
-                <table>
-                    <tr>
-                        <td>@if($logoDataUri)<img class="logo" src="{{ $logoDataUri }}" alt="Logo Le Manoir">@endif</td>
-                        <td class="brand">
-                            <h1>LE MANOIR</h1>
-                            <p>Maison d’hôtes de prestige · Cotonou, Bénin</p>
-                            <p>contact@manoir.com · +229 01 00 00 00 00</p>
-                        </td>
-                    </tr>
-                </table>
-            </td>
-            <td>
-                <div class="invoice-title">{{ $title }}</div>
-                <div class="invoice-meta">
-                    <strong>{{ $invoiceNumber }}</strong><br>
-                    Délivrée le {{ $invoiceDate->format('d/m/Y à H:i:s') }}
-                </div>
+            <td class="activity">{!! nl2br(e(mb_strtoupper(str_replace(' ', "\n", config('manoir.activity')), 'UTF-8'))) !!}</td>
+            <td class="brand">
+                @if ($logoDataUri)
+                    <div class="logo-frame"><img class="logo" src="{{ $logoDataUri }}" alt="Le Manoir"></div>
+                @endif
+                <div class="manager">{{ config('manoir.manager_short') }}</div>
             </td>
         </tr>
     </table>
 
-    <div class="content">
-        <table class="columns">
+    <p class="title"><strong>{{ $titleWords[0] }}</strong>@if (isset($titleWords[1])) {{ $titleWords[1] }}@endif</p>
+
+    <table class="meta">
+        <tr>
+            <td><span class="label">CLIENT</span> : <strong>{{ $reservation->user->name }}</strong></td>
+            <td class="right">
+                <strong>N° : {{ $invoiceNumber }}</strong><br>
+                <strong>Date :</strong> {{ $invoiceDate->format('d/m/Y') }}
+            </td>
+        </tr>
+    </table>
+
+    {{-- Objet, duree et periode du sejour, alignes avant le tableau. --}}
+    <table class="stay">
+        <tr>
+            <td class="stay-label"><span class="label">OBJET</span></td>
+            <td><strong>: {{ mb_strtoupper($object) }}</strong></td>
+        </tr>
+        <tr>
+            <td class="stay-label"><span class="label">DUREE</span></td>
+            <td>: {{ $quantity }} <em>{{ $durationUnit }}{{ $quantity > 1 ? 's' : '' }}</em></td>
+        </tr>
+        <tr>
+            <td class="stay-label"><span class="label">PÉRIODE</span></td>
+            <td>: du {{ $periodStart->format('d/m/Y') }} au {{ $periodEnd->format('d/m/Y') }}</td>
+        </tr>
+    </table>
+
+    <table class="items">
+        <thead>
             <tr>
-                <td>
-                    <div class="section-title">Facturé à</div>
-                    <div class="strong">{{ $reservation->user->name }}</div>
-                    <div class="line">{{ $reservation->user->email }}</div>
-                    <div class="line">{{ $reservation->user->phone ?: 'Téléphone non renseigné' }}</div>
-                </td>
-                <td>
-                    <div class="section-title">Détails du séjour</div>
-                    <div class="strong">{{ $roomLabel }}</div>
-                    <div class="line">Arrivée : {{ $reservation->check_in->format('d/m/Y') }}</div>
-                    <div class="line">Départ : {{ $reservation->check_out->format('d/m/Y') }}</div>
-                    <div class="line">{{ $reservation->guests }} occupant(s)</div>
-                </td>
+                <th style="width: 7%;">N°</th>
+                <th style="width: 37%;">DESIGNATION</th>
+                <th style="width: 11%;">NMB.CH<br>AMBRE</th>
+                <th style="width: 11%;">NMB.<br>{{ $isNights ? 'NUITEE' : 'JOURS' }}</th>
+                <th style="width: 17%;">PRIX UNITAIRE</th>
+                <th style="width: 17%;">PRIX TOTAL</th>
             </tr>
-        </table>
-
-        <table class="items">
-            <thead>
-                <tr>
-                    <th>Description</th>
-                    <th class="center">{{ $quantityLabel }}</th>
-                    <th class="right">Prix unitaire</th>
-                    <th class="right">Montant</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td><strong>{{ $description }}</strong></td>
-                    <td class="center">{{ $quantity }}</td>
-                    <td class="right">{{ number_format($unitPrice, 0, ',', ' ') }} FCFA</td>
-                    <td class="right">{{ number_format($amount, 0, ',', ' ') }} FCFA</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <table class="total">
+        </thead>
+        <tbody>
             <tr>
-                <td>Total net</td>
-                <td class="right">{{ number_format($amount, 0, ',', ' ') }} FCFA</td>
+                <td>1</td>
+                <td class="designation">
+                    <strong>{{ $designation }}</strong> {{ $roomLabel }}
+                </td>
+                <td>1</td>
+                <td>{{ $quantity }}</td>
+                <td>{{ $money($unitPrice) }}</td>
+                <td>{{ $money($amount) }}</td>
             </tr>
-        </table>
+            <tr>
+                <td colspan="2" class="total-label"><strong>Prix Total</strong></td>
+                <td></td>
+                <td colspan="3">{{ $money($amount) }} <strong>Francs CFA</strong></td>
+            </tr>
+            <tr>
+                <td colspan="2" class="total-label"><strong>Prix Total en lettre</strong></td>
+                <td></td>
+                <td colspan="3">{{ FrenchAmountInWords::francsCfa($amount) }}</td>
+            </tr>
+        </tbody>
+    </table>
 
-        @if($payment)
-            <div class="payment">
-                <strong>Informations de paiement</strong><br>
-                Moyen : {{ ucfirst(str_replace('_', ' ', $payment->payment_method)) }} ({{ strtoupper($payment->provider) }})<br>
-                Transaction : {{ $payment->transaction_id }}<br>
-                Statut : Paiement confirmé
-            </div>
-        @else
-            <div class="payment">
-                Ce document récapitule les informations enregistrées pour votre réservation au Manoir.
-                Conservez-le pour votre suivi.
-            </div>
-        @endif
-    </div>
-
-    <div class="footer">
-        <p><strong>Merci de votre confiance.</strong></p>
-        <p>LE MANOIR · Cotonou, Bénin · contact@manoir.com</p>
-    </div>
-</div>
+    <table class="signature">
+        <tr>
+            <td style="width: 42%;"></td>
+            <td style="width: 26%; text-align: center;">
+                @if ($payment)
+                    <span class="stamp">PAYÉ</span>
+                @endif
+            </td>
+            <td style="width: 32%;" class="signatory">{{ config('manoir.manager_full') }}</td>
+        </tr>
+    </table>
 </body>
 </html>

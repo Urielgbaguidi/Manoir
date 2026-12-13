@@ -22,7 +22,7 @@ class VerifyEmailMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Confirmez votre adresse e-mail - Le Manoir');
+        return new Envelope(subject: 'Confirmez votre adresse e-mail');
     }
 
     public function content(): Content

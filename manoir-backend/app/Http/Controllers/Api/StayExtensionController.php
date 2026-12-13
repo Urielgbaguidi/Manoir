@@ -116,4 +116,53 @@ class StayExtensionController extends Controller
             'extension' => $extension->fresh(),
         ], 201);
     }
+
+    /**
+     * Annulation d'une demande de prolongation par le client, tant qu'elle
+     * n'est pas payee (en attente de validation ou de paiement). Les nuits
+     * retenues se liberent et l'administration est prevenue par mail.
+     */
+    public function cancel(Request $request, string $id, RequestMailer $mailer): JsonResponse
+    {
+        StayExtension::expireOverdue();
+
+        $extension = DB::transaction(function () use ($request, $id): StayExtension|JsonResponse {
+            /** @var StayExtension $extension */
+            $extension = StayExtension::where('user_id', $request->user()->id)
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            if (! in_array($extension->status, StayExtension::OPEN_STATUSES, true)) {
+                return response()->json([
+                    'message' => 'Cette demande de prolongation ne peut plus etre annulee.',
+                ], 422);
+            }
+
+            $extension->update([
+                'status' => StayExtension::STATUS_CANCELLED,
+                'processed_at' => now(),
+            ]);
+
+            return $extension;
+        });
+
+        if ($extension instanceof JsonResponse) {
+            return $extension;
+        }
+
+        $extension->load(['reservation.user', 'reservation.room']);
+
+        ReservationNotificationService::sendOnce(
+            $extension->reservation,
+            'extension_cancelled_'.$extension->id,
+            "Votre demande de prolongation jusqu’au {$extension->requested_check_out->format('d/m/Y')} est annulée. Votre départ reste prévu le {$extension->previous_check_out->format('d/m/Y')}."
+        );
+
+        $mailer->extensionCancelled($extension);
+
+        return response()->json([
+            'message' => 'Votre demande de prolongation est annulee.',
+            'extension' => $extension->fresh(),
+        ]);
+    }
 }

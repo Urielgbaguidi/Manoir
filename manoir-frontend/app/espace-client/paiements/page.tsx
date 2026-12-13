@@ -96,7 +96,7 @@ export default function PaiementsPage() {
     },
     {
       key: "method",
-      header: "Canal",
+      header: "Moyen de paiement",
       sortKey: "method",
       render: ({ payment }) => paymentMethodLabel(payment)
     },
@@ -104,7 +104,6 @@ export default function PaiementsPage() {
       key: "amount",
       header: "Montant",
       sortKey: "amount",
-      align: "right",
       render: ({ payment }) => (
         <span className="font-semibold text-cream">{formatCurrency(payment.amount)}</span>
       )

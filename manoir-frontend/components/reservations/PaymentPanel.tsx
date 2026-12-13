@@ -2,13 +2,17 @@
 
 import { CheckCircle2, Lock, RefreshCw, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, api, type FeexPayCheckoutConfig, type PaymentResult } from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
+import { ApiError, api, type PaymentResult } from "@/lib/api";
 import {
-  PAYMENT_SUCCESS_MESSAGE,
-  claimPaymentAnnouncement,
-  savePaymentHandoff
-} from "@/lib/paymentHandoff";
+  loadFeexPaySdk,
+  prefillFeexPayModal,
+  safeReference,
+  savePendingFeexPay,
+  setFeexPayCardReference,
+  type FeexPayCallbackResponse,
+  type FeexPaySdk
+} from "@/lib/feexpaySdk";
 import { formatCurrency } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import VoucherButton from "./VoucherButton";
@@ -18,122 +22,77 @@ export type PayTarget = { kind: "reservation"; id: number } | { kind: "extension
 
 type PaymentInfo = PaymentResult["payment"];
 type Phase =
-  | "preparing"
-  | "ready"
+  /** Bouton « Payer » prêt : affiché dès que la réservation est validée. */
+  | "idle"
+  /** Clic reçu : ouverture de la fenêtre FeexPay. */
   | "opening"
+  /** Vérification serveur répétée (le client valide sur son téléphone). */
   | "verifying"
+  /** Pas encore de confirmation après le délai de vérification. */
   | "waiting"
   | "success"
   | "failed"
   | "error"
   | "unavailable";
 
-type FeexPayGlobal = {
-  init: (containerId: string, options: Record<string, unknown>) => void;
-  showPaymentModal?: () => void;
-  hidePaymentModal?: () => void;
-  hideResultModal?: () => void;
-};
-
-declare global {
-  interface Window {
-    FeexPayButton?: FeexPayGlobal;
-  }
-}
-
+/** Vérification serveur répétée tant que FeexPay n'a pas conclu. */
 const POLL_INTERVAL_MS = 4000;
 const POLL_DURATION_MS = 2 * 60 * 1000;
-/** Délai maximal d'ouverture de la fenêtre FeexPay après le clic. */
-const OPEN_TIMEOUT_MS = 8000;
-/** Calque de la fenêtre de paiement FeexPay, visible quand il porte `active`. */
-const FEEXPAY_OVERLAY = ".feexpay-payment-overlay";
+/** Délai maximal d'ouverture de la fenêtre FeexPay (validation de la boutique). */
+const OPEN_TIMEOUT_MS = 15 * 1000;
 
-const sdkLoads = new Map<string, Promise<FeexPayGlobal>>();
+const SUCCESS_MESSAGE = "Paiement confirmé. Votre Bon de Séjour est disponible.";
+/** Message affiché au client en cas d'échec (sans détail du prestataire). */
+const FAILED_MESSAGE =
+  "Le paiement n'a pas abouti. Aucun montant n'a été validé : vous pouvez réessayer.";
 
-/** Charge une seule fois le script du checkout officiel FeexPay. */
-function loadFeexPaySdk(url: string): Promise<FeexPayGlobal> {
-  if (typeof window !== "undefined" && window.FeexPayButton)
-    return Promise.resolve(window.FeexPayButton);
+/** Instance FeexPay unique par page : dernier paiement initialisé. */
+let feexpayOwner: string | null = null;
 
-  let pending = sdkLoads.get(url);
-  if (!pending) {
-    pending = new Promise<FeexPayGlobal>((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = url;
-      script.async = true;
-      script.onload = () =>
-        window.FeexPayButton
-          ? resolve(window.FeexPayButton)
-          : reject(new Error("Checkout FeexPay indisponible."));
-      script.onerror = () => {
-        sdkLoads.delete(url);
-        reject(new Error("Impossible de charger le checkout FeexPay. Vérifiez votre connexion."));
-      };
-      document.head.appendChild(script);
-    });
-    sdkLoads.set(url, pending);
+const sleep = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * Adresse de retour après paiement : la page courante (détail de la
+ * réservation), avec le paiement à vérifier et le résultat annoncé.
+ *
+ * FeexPay y ajoute `ref` (référence de la transaction). La page relit ces
+ * paramètres, vérifie le paiement côté serveur puis affiche le toast.
+ */
+function paymentReturnUrl(
+  paymentId: number,
+  result: "success" | "failed",
+  reference?: string | null
+): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set("payment", String(paymentId));
+  url.searchParams.set("payment_result", result);
+  if (reference) {
+    url.searchParams.set("ref", reference);
+  } else {
+    url.searchParams.delete("ref");
   }
-  return pending;
-}
-
-function feexpayModalIsOpen(): boolean {
-  return Boolean(document.querySelector(`${FEEXPAY_OVERLAY}.active`));
+  return url.toString();
 }
 
 /**
- * Referme toutes les fenêtres FeexPay (paiement et résultat). Le SDK appelle
- * notre callback juste AVANT d'afficher sa fenêtre de résultat : on referme
- * donc aussi au tour suivant, pour que la suite (vérification, confirmation)
- * s'affiche uniquement dans notre page.
+ * Retour immédiat sur la réservation, sans l'écran de résultat FeexPay
+ * (« Fermer » / « Réessayer »). La page de retour vérifie le paiement et
+ * affiche le toast de succès ou d'échec.
  */
-function closeFeexPayWindows() {
-  const close = () => {
-    window.FeexPayButton?.hideResultModal?.();
-    window.FeexPayButton?.hidePaymentModal?.();
-  };
-  close();
-  window.setTimeout(close, 0);
-  window.setTimeout(close, 300);
-}
-
-/** Référence de transaction éventuellement renvoyée par le checkout (simple indice). */
-function referenceFrom(response: unknown): string | null {
-  if (!response || typeof response !== "object") return null;
-  const data = response as Record<string, unknown>;
-  const nested = (data.data && typeof data.data === "object" ? data.data : {}) as Record<
-    string,
-    unknown
-  >;
-  const candidate =
-    data.reference ?? data.transaction_id ?? nested.reference ?? nested.transaction_id;
-  return typeof candidate === "string" && /^[A-Za-z0-9_-]+$/.test(candidate) ? candidate : null;
-}
-
-/** Opérateur choisi dans le checkout (MTN, Moov…), pour l'affichage seulement. */
-function networkFrom(response: unknown): string | null {
-  if (!response || typeof response !== "object") return null;
-  const network = (response as Record<string, unknown>).reseau;
-  return typeof network === "string" && /^[A-Za-z0-9 _-]{1,40}$/.test(network) ? network : null;
-}
-
-/** Confirmation renvoyée par le SDK FeexPay en SANDBOX (paiement simulé). */
-function sandboxConfirmationFrom(response: unknown): {
-  description: string;
-  callback_info: { payment_id: number };
-  reseau: string | null;
-} | null {
-  if (!response || typeof response !== "object") return null;
-  const data = response as Record<string, unknown>;
-  if (data.status !== "SUCCESSFUL" || typeof data.description !== "string") return null;
-  const callbackInfo = data.callback_info;
-  if (!callbackInfo || typeof callbackInfo !== "object") return null;
-  const paymentId = (callbackInfo as Record<string, unknown>).payment_id;
-  if (typeof paymentId !== "number") return null;
-  return {
-    description: data.description,
-    callback_info: { payment_id: paymentId },
-    reseau: networkFrom(response)
-  };
+function redirectToReturn(
+  paymentId: number,
+  outcome: "success" | "failed",
+  reference: string | null
+): void {
+  // Le SDK affiche sa fenêtre de résultat juste après notre callback :
+  // on la ferme et on la masque le temps de la navigation.
+  window.FeexPayButton?.hideResultModal?.();
+  window.FeexPayButton?.hidePaymentModal?.();
+  document.documentElement.dataset.feexpayRedirect = "1";
+  window.setTimeout(() => {
+    delete document.documentElement.dataset.feexpayRedirect;
+  }, 15000);
+  window.location.assign(paymentReturnUrl(paymentId, outcome, reference));
 }
 
 function Spinner({ className }: { className?: string }) {
@@ -149,55 +108,66 @@ function Spinner({ className }: { className?: string }) {
 }
 
 /**
- * Paiement d'un séjour ou d'une prolongation via le checkout officiel FeexPay.
+ * Paiement d'un séjour ou d'une prolongation dans la fenêtre officielle
+ * FeexPay (SDK JavaScript), pré-remplie avec le compte du client.
  *
- * Un bouton « Payer » ouvre la fenêtre FeexPay, qui gère tout le paiement
- * (choix du moyen, saisie, validation). Le résultat n'est jamais deviné côté
- * navigateur : seul le serveur, qui interroge FeexPay, le déclare.
+ * Le bouton « Payer » s'affiche immédiatement (le panneau n'est rendu que
+ * pour une demande validée). En arrière-plan, la tentative est préparée et le
+ * SDK chargé : au clic, la fenêtre FeexPay s'ouvre sans attente.
+ *
+ * Mobile Money : nom et e-mail du compte, numéro pré-rempli et modifiable.
+ * Carte : le client choisit Visa / Mastercard et son pays, puis saisit sa
+ * carte sur la page sécurisée FeexPay.
+ *
+ * Le serveur vérifie toujours le résultat annoncé (en LIVE) : rien n'est
+ * deviné côté navigateur. Toast de succès ou d'échec sur la même page.
  */
 export default function PaymentPanel({
   target,
   amount,
   disabled = false,
   disabledReason,
+  suspended = false,
+  onRetryVerification,
   onSuccess
 }: {
   target: PayTarget;
   amount: number;
   disabled?: boolean;
   disabledReason?: string;
+  /** Vérification d'un retour de paiement en cours : le panneau attend. */
+  suspended?: boolean;
+  /** Paiement toujours en attente : re-vérifier sans rouvrir un paiement. */
+  onRetryVerification?: () => void;
   onSuccess?: (result: PaymentResult) => void;
 }) {
-  const containerId = `feexpay-${target.kind}-${target.id}`;
-  const buttonId = `${containerId}-pay`;
-  const [phase, setPhase] = useState<Phase>("preparing");
+  const [phase, setPhase] = useState<Phase>("idle");
   const [payment, setPayment] = useState<PaymentInfo | null>(null);
   const [voucher, setVoucher] = useState<PaymentResult["voucher"]>(null);
   const [error, setError] = useState("");
-  const { keyFor, reset, run } = useIdempotentIntent();
+  const { keyFor, reset } = useIdempotentIntent();
   const { showToast } = useToast();
 
-  const pollTimer = useRef<number | null>(null);
-  const pollUntil = useRef(0);
-  const watchTimer = useRef<number | null>(null);
+  const containerId = `feexpay-${target.kind}-${target.id}`;
   const mounted = useRef(true);
-  const sdkReady = useRef(false);
-  const checkoutObserver = useRef<MutationObserver | null>(null);
-  const [checkoutReady, setCheckoutReady] = useState(false);
-  const [checkoutUnavailable, setCheckoutUnavailable] = useState(false);
+  const pollTimer = useRef<number | null>(null);
+  /** Dernière tentative préparée (réutilisée au clic). */
+  const prepared = useRef<PaymentResult | null>(null);
+  /** Préparation en cours, partagée entre le chargement et le clic. */
+  const preparing = useRef<Promise<PaymentResult | null> | null>(null);
+  /** SDK FeexPay initialisé pour la tentative préparée. */
+  const feexpayReady = useRef<Promise<FeexPaySdk> | null>(null);
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
+  const phaseRef = useRef(phase);
+  phaseRef.current = phase;
 
   const stopPolling = () => {
     if (pollTimer.current) window.clearTimeout(pollTimer.current);
     pollTimer.current = null;
   };
 
-  const stopWatching = () => {
-    if (watchTimer.current) window.clearInterval(watchTimer.current);
-    watchTimer.current = null;
-  };
-
+  /** Applique la réponse du serveur ; vrai si le paiement est conclu. */
   const settle = useCallback(
     (result: PaymentResult): boolean => {
       if (!mounted.current) return true;
@@ -206,17 +176,19 @@ export default function PaymentPanel({
         stopPolling();
         setVoucher(result.voucher);
         setPhase("success");
-        if (claimPaymentAnnouncement(result.payment.id)) {
-          showToast(PAYMENT_SUCCESS_MESSAGE, "success");
-        }
+        showToast(SUCCESS_MESSAGE, "success");
         onSuccessRef.current?.(result);
         return true;
       }
       if (result.payment.status === "failed") {
         stopPolling();
-        setError(result.payment.failure_reason || "Le paiement a échoué.");
-        setPhase("failed");
+        // Nouvel essai = nouvelle tentative de paiement.
+        prepared.current = null;
+        feexpayReady.current = null;
         reset();
+        setError(FAILED_MESSAGE);
+        setPhase("failed");
+        showToast(FAILED_MESSAGE, "error");
         return true;
       }
       return false;
@@ -224,156 +196,119 @@ export default function PaymentPanel({
     [reset, showToast]
   );
 
-  /** Vérification serveur, répétée tant que FeexPay n'a pas conclu. */
+  /**
+   * Vérification serveur : le serveur interroge FeexPay (LIVE), puis
+   * revérifie tant que le paiement est en attente.
+   */
   const verify = useCallback(
-    async (paymentId: number, reference?: string | null, network?: string | null) => {
+    async (paymentId: number, transactionId?: string | null, outcome?: "success" | "failed") => {
       stopPolling();
-      stopWatching();
       setPhase("verifying");
-      pollUntil.current = Date.now() + POLL_DURATION_MS;
+      const until = Date.now() + POLL_DURATION_MS;
 
-      const tick = async (hint?: string | null) => {
+      const tick = async (announced?: string | null) => {
         try {
-          const result = await api.verifyPayment(paymentId, hint, network);
+          const result = await api.verifyPayment(paymentId, announced, outcome);
           if (settle(result)) return;
-        } catch {
-          /* coupure ponctuelle : on retente au prochain passage */
+        } catch (err) {
+          if (!mounted.current) return;
+          if (!isRetryableError(err)) {
+            stopPolling();
+            const message = errorMessage(err, "Le paiement n'a pas pu être vérifié.");
+            setError(message);
+            setPhase("error");
+            showToast(message, "error");
+            return;
+          }
+          // Coupure ponctuelle : nouvel essai au prochain passage.
         }
         if (!mounted.current) return;
-        if (Date.now() < pollUntil.current) {
-          pollTimer.current = window.setTimeout(() => void tick(hint), POLL_INTERVAL_MS);
+        if (Date.now() < until) {
+          // FeexPay peut ne pas connaître la transaction tout de suite : la
+          // référence annoncée est renvoyée à chaque vérification.
+          pollTimer.current = window.setTimeout(() => void tick(announced), POLL_INTERVAL_MS);
         } else {
           setPhase("waiting");
         }
       };
 
-      await tick(reference);
+      await tick(transactionId);
     },
-    [settle]
+    [settle, showToast]
   );
 
-  /**
-   * En SANDBOX, le SDK FeexPay simule un paiement réussi sans créer de
-   * transaction. Le serveur confirme ce résultat uniquement si le drapeau
-   * FEEXPAY_SANDBOX_TRUST_SDK est activé côté backend.
-   */
-  const confirmSandbox = useCallback(
-    async (
-      paymentId: number,
-      callback: {
-        description: string;
-        callback_info: { payment_id: number };
-        reseau: string | null;
+  /** Résultat annoncé par la fenêtre FeexPay (succès, échec ou en attente). */
+  const handleFeexPayResult = useCallback(
+    (paymentId: number, response: FeexPayCallbackResponse) => {
+      const reference = safeReference(response?.reference ?? response?.transaction_id);
+      const status = String(response?.status ?? "").toUpperCase();
+      const outcome =
+        status === "SUCCESSFUL" || status === "SUCCESS"
+          ? "success"
+          : status === "FAILED"
+            ? "failed"
+            : undefined;
+
+      // Relu par la page de retour si FeexPay redirige (callback_url).
+      savePendingFeexPay({ paymentId, reference: reference ?? undefined, outcome });
+
+      // Paiement conclu : retour direct avec toast, sans écran de confirmation.
+      if (outcome) {
+        redirectToReturn(paymentId, outcome, reference);
+        return;
       }
-    ) => {
-      if (pollTimer.current) window.clearTimeout(pollTimer.current);
-      pollTimer.current = null;
-      if (watchTimer.current) window.clearInterval(watchTimer.current);
-      watchTimer.current = null;
-      setPhase("verifying");
-      try {
-        const result = await api.confirmSandboxPayment(paymentId, callback);
-        if (!settle(result)) {
-          setError("La confirmation du paiement sandbox n'a pas abouti.");
-          setPhase("error");
-        }
-      } catch (err) {
-        if (!mounted.current) return;
-        setError(errorMessage(err, "Impossible de confirmer le paiement sandbox."));
-        setPhase("error");
-      }
+
+      // Statut encore incertain (validation, en attente) : vérification serveur.
+      if (!reference) return;
+      void verify(paymentId, reference, outcome);
     },
-    [settle]
+    [verify]
+  );
+  const handleFeexPayResultRef = useRef(handleFeexPayResult);
+  handleFeexPayResultRef.current = handleFeexPayResult;
+
+  /** Charge et initialise le SDK FeexPay pour la tentative préparée. */
+  const initFeexPay = useCallback(
+    (result: PaymentResult): Promise<FeexPaySdk> => {
+      const config = result.feexpay;
+      if (!config) return Promise.reject(new Error("FeexPay n'est pas configuré."));
+      const paymentId = result.payment.id;
+
+      const ready = loadFeexPaySdk(config.sdk_url).then((sdk) => {
+        sdk.init(containerId, {
+          id: config.shop_id,
+          amount: config.amount,
+          token: config.token,
+          mode: config.mode,
+          currency: config.currency,
+          custom_id: config.custom_id,
+          description: config.description,
+          callback_info: config.callback_info,
+          // Notre bouton ouvre la fenêtre : pas de bouton FeexPay ajouté.
+          custom_button: true,
+          id_custom_button: `${containerId}-trigger`,
+          // Retour sur la page de la réservation (carte ou Mobile Money) : la
+          // page vérifie le paiement côté serveur et affiche un toast.
+          callback_url: paymentReturnUrl(paymentId, "success"),
+          error_callback_url: paymentReturnUrl(paymentId, "failed"),
+          callback: (response) => handleFeexPayResultRef.current(paymentId, response)
+        });
+        feexpayOwner = `${containerId}:${paymentId}`;
+        return sdk;
+      });
+
+      feexpayReady.current = ready;
+      return ready;
+    },
+    [containerId]
   );
 
-  const mountCheckout = useCallback(
-    async (config: FeexPayCheckoutConfig, paymentId: number) => {
-      const sdk = await loadFeexPaySdk(config.sdk_url);
-      const container = document.getElementById(containerId);
-      if (!container || !mounted.current) return;
-      container.innerHTML = "";
-      sdkReady.current = false;
-      setCheckoutReady(false);
-      setCheckoutUnavailable(false);
+  /** Prépare (ou repropose) la tentative ; une seule préparation à la fois. */
+  const prepare = useCallback((): Promise<PaymentResult | null> => {
+    if (preparing.current) return preparing.current;
 
-      /*
-        Le SDK crée son bouton (ou son message d'erreur) dans ce conteneur
-        masqué. On attend le bouton avant d'activer notre propre bouton, pour
-        qu'un clic trop rapide ne soit pas perdu. En cas d'identifiants
-        invalides, le message brut est retiré et jamais affiché.
-      */
-      checkoutObserver.current?.disconnect();
-      const observer = new MutationObserver(() => {
-        if (container.querySelector(".feexpay-button")) {
-          sdkReady.current = true;
-          setCheckoutReady(true);
-          setCheckoutUnavailable(false);
-          checkoutObserver.current?.disconnect();
-          return;
-        }
-        const error = container.querySelector(".feexpay-error-message");
-        if (error) {
-          error.remove();
-          sdkReady.current = false;
-          setCheckoutReady(true);
-          setCheckoutUnavailable(true);
-          checkoutObserver.current?.disconnect();
-        }
-      });
-      checkoutObserver.current = observer;
-      observer.observe(container, { childList: true, subtree: true });
-
-      // Le SDK prépare la fenêtre officielle FeexPay. Notre bouton visible
-      // l'ouvre ensuite avec showPaymentModal().
-      sdk.init(containerId, {
-        id: config.id,
-        amount: config.amount,
-        token: config.token,
-        mode: config.mode,
-        currency: config.currency,
-        custom_id: config.custom_id,
-        description: config.description,
-        callback_info: config.callback_info,
-        // Le client ne saisit que son numéro : nom et e-mail sont connus
-        // du compte et ne lui sont pas redemandés.
-        fields_to_hide: ["name", "email"],
-        // Après un paiement par carte (page hébergée par FeexPay), retour
-        // sur notre page de vérification.
-        callback_url: config.callback_url,
-        error_callback_url: config.error_callback_url,
-        // FeexPay a terminé : on referme sa fenêtre tout de suite, puis le
-        // serveur vérifie le vrai statut. En SANDBOX, le SDK simule la
-        // réussite sans transaction : confirmation sandbox dédiée.
-        callback: (response: unknown) => {
-          closeFeexPayWindows();
-          const sandbox = config.mode === "SANDBOX" ? sandboxConfirmationFrom(response) : null;
-          // FeexPay redirige ensuite vers la page de retour : on lui laisse
-          // les indices nécessaires, au cas où la page change avant la fin
-          // de la vérification lancée ici.
-          savePaymentHandoff(paymentId, { network: networkFrom(response), sandbox });
-          if (config.mode === "SANDBOX") {
-            if (sandbox) {
-              void confirmSandbox(paymentId, sandbox);
-              return;
-            }
-          }
-          void verify(paymentId, referenceFrom(response), networkFrom(response));
-        }
-      });
-    },
-    [confirmSandbox, containerId, verify]
-  );
-
-  const prepare = useCallback(async () => {
-    setError("");
-    setPhase("preparing");
-    checkoutObserver.current?.disconnect();
-    sdkReady.current = false;
-    setCheckoutReady(false);
-    setCheckoutUnavailable(false);
     const signature = `${target.kind}:${target.id}:${amount}`;
-
-    await run(async () => {
+    const run = (async () => {
       try {
         const key = keyFor(signature);
         const result =
@@ -381,87 +316,134 @@ export default function PaymentPanel({
             ? await api.payReservation(target.id, key)
             : await api.payExtension(target.id, key);
 
-        if (!mounted.current || settle(result)) return;
-
-        setPayment(result.payment);
-        if (!result.checkout) {
+        if (!mounted.current || settle(result)) return null;
+        if (!result.feexpay) {
           setError("Le paiement n'a pas pu être préparé. Réessayez.");
           setPhase("error");
-          return;
+          return null;
         }
-        await mountCheckout(result.checkout, result.payment.id);
-        if (mounted.current) setPhase("ready");
+
+        prepared.current = result;
+        // SDK chargé et initialisé en arrière-plan, avant le clic.
+        initFeexPay(result).catch(() => undefined);
+        return result;
       } catch (err) {
-        if (!mounted.current) return;
+        if (!mounted.current) return null;
         if (!isRetryableError(err)) reset();
         if (err instanceof ApiError && err.status === 503) {
           setPhase("unavailable");
-          return;
+          return null;
         }
         setError(errorMessage(err, "Impossible de préparer le paiement."));
         setPhase("error");
+        return null;
+      } finally {
+        preparing.current = null;
       }
-    });
-  }, [amount, keyFor, mountCheckout, reset, run, settle, target.id, target.kind]);
+    })();
 
-  /**
-   * Clic sur « Payer » : le bouton grossit et tourne jusqu'à l'ouverture de
-   * la fenêtre FeexPay, puis reprend son état normal si la fenêtre est
-   * refermée sans paiement.
-   */
-  const handlePayClick = () => {
-    if (phase !== "ready") return;
-    if (checkoutUnavailable) {
-      setError("Le paiement en ligne est momentanément indisponible. Contactez l'administration.");
-      return;
-    }
-    if (!checkoutReady || !sdkReady.current) return;
-    setPhase("opening");
-    stopWatching();
-
-    // Le SDK est prêt (bouton créé dans le conteneur masqué) : on ouvre
-    // directement sa fenêtre officielle.
-    window.FeexPayButton?.showPaymentModal?.();
-
-    const startedAt = Date.now();
-    let opened = false;
-
-    watchTimer.current = window.setInterval(() => {
-      if (!mounted.current) return stopWatching();
-      const isOpen = feexpayModalIsOpen();
-
-      if (!opened && isOpen) {
-        opened = true;
-        return;
-      }
-
-      // Fenêtre refermée sans retour de FeexPay : on revient au bouton.
-      if (opened && !isOpen) {
-        stopWatching();
-        setPhase((current) => (current === "opening" ? "ready" : current));
-        return;
-      }
-
-      if (!opened && Date.now() - startedAt > OPEN_TIMEOUT_MS) {
-        stopWatching();
-        setPhase((current) => (current === "opening" ? "ready" : current));
-        setError("La fenêtre de paiement FeexPay ne s'est pas ouverte. Réessayez dans un instant.");
-      }
-    }, 150);
-  };
+    preparing.current = run;
+    return run;
+  }, [amount, initFeexPay, keyFor, reset, settle, target.id, target.kind]);
 
   useEffect(() => {
     mounted.current = true;
-    if (!disabled) void prepare();
+    // Un retour FeexPay est en cours de vérification : on ne prépare pas une
+    // nouvelle tentative tant que la page n'a pas conclu.
+    if (!disabled && !suspended) void prepare();
     return () => {
       mounted.current = false;
-      checkoutObserver.current?.disconnect();
       stopPolling();
-      stopWatching();
     };
     // Une préparation par cible : pas à chaque rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disabled, target.kind, target.id]);
+  }, [disabled, suspended, target.kind, target.id]);
+
+  /** Ouvre la fenêtre FeexPay dès que le SDK a validé la boutique, puis la pré-remplit. */
+  const openFeexPay = async (result: PaymentResult) => {
+    const owner = `${containerId}:${result.payment.id}`;
+    const sdk =
+      feexpayReady.current && feexpayOwner === owner
+        ? await feexpayReady.current
+        : await initFeexPay(result);
+
+    savePendingFeexPay({ paymentId: result.payment.id });
+
+    // Le SDK carte n'envoie pas notre référence : le correcteur de requête
+    // l'ajoute à `callback_info` pour que le webhook retrouve le paiement.
+    setFeexPayCardReference(result.feexpay?.custom_id ?? null);
+
+    const until = Date.now() + OPEN_TIMEOUT_MS;
+
+    while (Date.now() < until) {
+      sdk.showPaymentModal();
+      if (document.querySelector(".feexpay-payment-overlay.active")) {
+        if (result.feexpay) prefillFeexPayModal(result.feexpay.customer);
+        return;
+      }
+      if (document.getElementById(containerId)?.querySelector(".feexpay-error-message")) {
+        throw new Error(
+          "FeexPay refuse les identifiants de la boutique : vérifiez l'identifiant, la clé et le mode (SANDBOX ou LIVE)."
+        );
+      }
+      await sleep(250);
+    }
+
+    throw new Error("La fenêtre de paiement FeexPay ne répond pas. Réessayez dans un instant.");
+  };
+
+  /** Clic sur « Payer » : ouverture de la fenêtre FeexPay. */
+  const handlePayClick = async () => {
+    if (phase === "opening" || phase === "verifying") return;
+    setError("");
+    setPhase("opening");
+
+    try {
+      const result = prepared.current ?? (await prepare());
+      if (!result?.feexpay || !mounted.current) return;
+      await openFeexPay(result);
+      if (mounted.current && phaseRef.current === "opening") setPhase("idle");
+    } catch (err) {
+      if (!mounted.current) return;
+      setError(errorMessage(err, "Impossible d'ouvrir la fenêtre de paiement."));
+      setPhase("error");
+    }
+  };
+
+  /** Nouvel essai après un échec : nouvelle tentative de paiement. */
+  const handleRetry = () => {
+    reset();
+    prepared.current = null;
+    feexpayReady.current = null;
+    setPhase("idle");
+    void handlePayClick();
+  };
+
+  if (suspended) {
+    return (
+      <div className="space-y-3 rounded-2xl border border-gold/20 bg-white/5 p-5 text-sm text-cream/75">
+        <p className="flex items-center gap-3">
+          <Spinner />
+          Vérification de votre paiement…
+        </p>
+        {onRetryVerification && (
+          <>
+            <p className="text-cream/60">
+              Le paiement n&apos;est pas encore confirmé. S&apos;il est validé de votre côté
+              (téléphone), vérifiez à nouveau dans un instant.
+            </p>
+            <button
+              type="button"
+              onClick={onRetryVerification}
+              className="inline-flex items-center gap-2 rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-cream/80 hover:border-gold/60"
+            >
+              <RefreshCw size={14} /> Vérifier à nouveau
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
 
   if (disabled) {
     return (
@@ -496,15 +478,8 @@ export default function PaymentPanel({
     );
   }
 
-  const sdkPreparing = phase === "ready" && !checkoutReady;
-  const busy =
-    phase === "preparing" || phase === "opening" || phase === "verifying" || sdkPreparing;
-  const buttonLabel =
-    phase === "preparing" || sdkPreparing
-      ? "Préparation du paiement…"
-      : phase === "opening"
-        ? "Ouverture du paiement sécurisé…"
-        : "Vérification du paiement…";
+  const busy = phase === "opening" || phase === "verifying";
+  const buttonLabel = phase === "opening" ? "Ouverture du paiement…" : "Vérification du paiement…";
 
   return (
     <div className="space-y-4 rounded-2xl border border-gold/20 bg-white/5 p-5">
@@ -515,22 +490,16 @@ export default function PaymentPanel({
         </p>
       </div>
 
-      {/*
-        Notre bouton reste toujours visible. Il ouvre la fenêtre officielle
-        FeexPay une fois que le SDK a fini de préparer son checkout.
-      */}
       <button
-        id={buttonId}
         type="button"
-        onClick={handlePayClick}
-        disabled={phase !== "ready" || !checkoutReady}
+        onClick={() => void handlePayClick()}
+        disabled={busy}
         aria-busy={busy}
         className={cn(
           "flex w-full items-center justify-center gap-3 rounded-full bg-gradient-to-br from-gold-light to-gold font-bold uppercase tracking-[0.2em] text-night shadow-lg shadow-gold/20 transition-all duration-300 ease-out",
           "hover:brightness-105 disabled:cursor-not-allowed",
           busy ? "scale-[1.04] py-5 text-sm" : "py-4 text-xs",
-          phase === "failed" || phase === "error" || phase === "waiting" ? "hidden" : "",
-          !busy && phase !== "ready" ? "opacity-50" : ""
+          phase === "failed" || phase === "error" || phase === "waiting" ? "hidden" : ""
         )}
       >
         {busy ? (
@@ -543,39 +512,19 @@ export default function PaymentPanel({
         )}
       </button>
 
+      {/* Conteneur du SDK FeexPay (message d'erreur de boutique éventuel). */}
+      <div id={containerId} className="hidden" aria-hidden />
+
       <p className="flex items-start gap-2 text-xs leading-5 text-cream/55">
         <Lock size={14} className="mt-0.5 shrink-0" />
-        Paiement sécurisé par FeexPay : saisissez simplement votre numéro Mobile Money.
+        Paiement sécurisé par FeexPay : Mobile Money ou carte bancaire.
       </p>
-
-      {/*
-        Zone technique du SDK FeexPay. Elle reste masquée : notre bouton
-        personnalisé déclenche le checkout, et le message brut du SDK
-        (identifiants incorrects, etc.) ne doit jamais apparaître.
-      */}
-      <div id={containerId} className="hidden" aria-hidden="true" />
-
-      {error && phase === "ready" && (
-        <p className="flex items-start gap-2 text-xs font-semibold text-terracotta-light">
-          <XCircle size={14} className="mt-0.5 shrink-0" /> {error}
-        </p>
-      )}
-
-      {phase === "ready" && payment && (
-        <button
-          type="button"
-          onClick={() => void verify(payment.id)}
-          className="text-xs font-semibold text-cream/50 underline-offset-4 transition hover:text-gold-light hover:underline"
-        >
-          J&apos;ai déjà payé : vérifier le paiement
-        </button>
-      )}
 
       {phase === "waiting" && payment && (
         <div className="space-y-3 text-sm text-cream/70">
           <p>
-            FeexPay n&apos;a pas encore confirmé le paiement. S&apos;il est validé de votre côté,
-            vérifiez à nouveau dans un instant.
+            Le paiement n&apos;est pas encore confirmé. S&apos;il est validé de votre côté
+            (téléphone), vérifiez à nouveau dans un instant.
           </p>
           <button
             type="button"
@@ -594,7 +543,7 @@ export default function PaymentPanel({
           </p>
           <button
             type="button"
-            onClick={() => void prepare()}
+            onClick={handleRetry}
             className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-6 py-3 text-xs font-bold uppercase tracking-[0.2em] text-night"
           >
             <RefreshCw size={14} /> Réessayer

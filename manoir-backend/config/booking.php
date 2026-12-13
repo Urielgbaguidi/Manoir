@@ -42,4 +42,17 @@ return [
     */
 
     'hold_hours' => (int) env('BOOKING_HOLD_HOURS', 12),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Heures d'arrivee et de depart
+    |--------------------------------------------------------------------------
+    |
+    | Utilisees pour l'evenement que le client ajoute a son agenda Google
+    | depuis le mail de confirmation (fuseau de l'application).
+    |
+    */
+
+    'check_in_time' => env('BOOKING_CHECK_IN_TIME', '14:00'),
+    'check_out_time' => env('BOOKING_CHECK_OUT_TIME', '12:00'),
 ];

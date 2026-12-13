@@ -107,7 +107,19 @@ class AdminUserPermissionsTest extends TestCase
             ->getJson('/api/admin/users?per_page=2&sort=name&direction=asc')
             ->assertOk()
             ->assertJsonCount(2, 'data')
-            ->assertJsonPath('total', 5);
+            ->assertJsonPath('total', 4);
+    }
+
+    public function test_the_connected_admin_is_not_listed(): void
+    {
+        [$admin, $token] = $this->authenticatedAdmin();
+        $client = User::factory()->create();
+
+        $this->withToken($token)
+            ->getJson('/api/admin/users')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $client->id])
+            ->assertJsonMissing(['id' => $admin->id, 'email' => $admin->email]);
     }
 
     public function test_a_client_cannot_list_users(): void

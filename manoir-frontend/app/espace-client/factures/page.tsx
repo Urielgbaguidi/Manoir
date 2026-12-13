@@ -139,7 +139,6 @@ export default function FacturesPage() {
       key: "amount",
       header: "Montant",
       sortKey: "amount",
-      align: "right",
       render: (row) =>
         row.amount != null ? (
           <span className="font-semibold text-cream">{formatCurrency(row.amount)}</span>
@@ -150,7 +149,7 @@ export default function FacturesPage() {
     {
       key: "actions",
       header: "Télécharger",
-      align: "right",
+      align: "center",
       render: (row) =>
         row.kind === "voucher" ? (
           <VoucherButton

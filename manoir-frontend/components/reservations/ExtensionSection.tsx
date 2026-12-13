@@ -1,7 +1,8 @@
 "use client";
 
-import { CalendarPlus, Info } from "lucide-react";
+import { CalendarPlus, Info, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { useToast } from "@/context/ToastContext";
 import { api, type Reservation, type StayExtension } from "@/lib/api";
 import {
@@ -31,11 +32,20 @@ type ExtensionsState = {
  */
 export default function ExtensionSection({
   reservation,
-  onReservationChanged
+  onReservationChanged,
+  verifyingPayment = false,
+  onRetryVerification,
+  refreshKey
 }: {
   reservation: Reservation;
   /** À appeler quand la réservation change côté serveur (nouvelle date de départ, bon émis). */
   onReservationChanged: () => void;
+  /** Un retour FeexPay est en cours de vérification : le paiement attend. */
+  verifyingPayment?: boolean;
+  /** Revérifie le paiement revenu de FeexPay (toujours en attente). */
+  onRetryVerification?: () => void;
+  /** Change après un retour FeexPay : recharge les prolongations. */
+  refreshKey?: number;
 }) {
   const { showToast } = useToast();
   const [state, setState] = useState<ExtensionsState | null>(null);
@@ -44,7 +54,24 @@ export default function ExtensionSection({
   const [newCheckOut, setNewCheckOut] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [cancelTarget, setCancelTarget] = useState<StayExtension | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const { keyFor, reset, run } = useIdempotentIntent();
+
+  const confirmCancel = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    try {
+      const response = await api.cancelStayExtension(cancelTarget.id);
+      showToast(response.message || "Demande de prolongation annulée.", "success");
+      setCancelTarget(null);
+      await load();
+    } catch (error) {
+      showToast(errorMessage(error, "L'annulation de la prolongation a échoué."), "error");
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoadError("");
@@ -57,7 +84,7 @@ export default function ExtensionSection({
 
   useEffect(() => {
     load();
-  }, [load, reservation.check_out]);
+  }, [load, reservation.check_out, refreshKey]);
 
   const minDate = addDaysIso(reservation.check_out, 1);
   const pricePerNight = Number(
@@ -201,15 +228,41 @@ export default function ExtensionSection({
               key={extension.id}
               reservation={reservation}
               extension={extension}
+              verifyingPayment={verifyingPayment}
+              onRetryVerification={onRetryVerification}
               onPaid={() => {
                 load();
                 onReservationChanged();
               }}
               onExpired={load}
+              onCancel={() => setCancelTarget(extension)}
             />
           ))}
         </ul>
       )}
+
+      <Modal
+        open={cancelTarget !== null}
+        onClose={() => setCancelTarget(null)}
+        busy={cancelling}
+        icon={TriangleAlert}
+        tone="danger"
+        title="Annuler ma demande de prolongation"
+        description={
+          cancelTarget
+            ? `Votre départ restera prévu le ${formatDay(cancelTarget.previous_check_out)}. Aucun paiement n'a été effectué.`
+            : undefined
+        }
+      >
+        <ModalActions>
+          <ModalButton variant="secondary" disabled={cancelling} onClick={() => setCancelTarget(null)}>
+            Retour
+          </ModalButton>
+          <ModalButton variant="danger" disabled={cancelling} onClick={confirmCancel}>
+            {cancelling ? "Annulation…" : "Oui, annuler la demande"}
+          </ModalButton>
+        </ModalActions>
+      </Modal>
     </section>
   );
 }
@@ -217,13 +270,20 @@ export default function ExtensionSection({
 function ExtensionItem({
   reservation,
   extension,
+  verifyingPayment,
+  onRetryVerification,
   onPaid,
-  onExpired
+  onExpired,
+  onCancel
 }: {
   reservation: Reservation;
   extension: StayExtension;
+  verifyingPayment: boolean;
+  onRetryVerification?: () => void;
   onPaid: () => void;
   onExpired: () => void;
+  /** Demande d'annulation (prolongation non payée). */
+  onCancel: () => void;
 }) {
   const voucher = extensionVoucher(reservation, extension);
   const awaitingPayment = extension.status === "VALIDEE_PAIEMENT_REQUIS";
@@ -283,9 +343,21 @@ function ExtensionItem({
           <PaymentPanel
             target={{ kind: "extension", id: extension.id }}
             amount={extension.amount}
+            suspended={verifyingPayment}
+            onRetryVerification={onRetryVerification}
             onSuccess={onPaid}
           />
         </div>
+      )}
+
+      {(extension.status === "EN_ATTENTE" || (awaitingPayment && !deadlinePassed)) && !verifyingPayment && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-xs font-semibold text-terracotta-light underline-offset-4 transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
+        >
+          Annuler la demande
+        </button>
       )}
 
       {extension.status === "PAYEE" && voucher && (

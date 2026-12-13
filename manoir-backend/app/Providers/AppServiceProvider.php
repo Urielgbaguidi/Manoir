@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,8 +30,22 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureAuthentication();
         $this->configureRateLimiting();
+        $this->configurePasswordRules();
 
         Gate::policy(User::class, UserPolicy::class);
+    }
+
+    /**
+     * Regle commune a tout nouveau mot de passe (inscription, reinitialisation,
+     * changement, invitation admin) : 8 caracteres, lettres et chiffres, et
+     * absent des fuites de donnees connues (Have I Been Pwned). Seuls les 5
+     * premiers caracteres de l'empreinte SHA-1 quittent le serveur
+     * (k-anonymat) : le mot de passe lui-meme n'est jamais transmis. Si le
+     * service est injoignable, le mot de passe est accepte.
+     */
+    private function configurePasswordRules(): void
+    {
+        Password::defaults(fn (): Password => Password::min(8)->letters()->numbers()->uncompromised());
     }
 
     /**
@@ -106,6 +121,11 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('payments', fn (Request $request) => Limit::perMinute(10)->by(
+            $request->user()?->id ?: $request->ip()
+        ));
+
+        // Suivi d'un paiement en cours (une verification toutes les ~4 s).
+        RateLimiter::for('payment-status', fn (Request $request) => Limit::perMinute(30)->by(
             $request->user()?->id ?: $request->ip()
         ));
     }

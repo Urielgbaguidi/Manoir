@@ -2,72 +2,151 @@
 
 namespace App\Services\Payments;
 
+use App\Models\Payment;
+use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Client HTTP FeexPay (API v2), cote serveur uniquement.
+ * FeexPay (API v2) avec la fenetre du SDK JavaScript officiel.
  *
- * Le paiement est realise par le checkout officiel FeexPay dans le
- * navigateur ; le serveur ne fait que VERIFIER le resultat :
- *  - GET /api/transactions/public/single/status/{reference}
- *  - GET /api/transactions/public/single/status/{valeur}?by=description
- *
- * Reference : https://docs.feexpay.me/?section=sandbox&version=v2
+ * - Navigateur : SDK JavaScript officiel (`FeexPayButton`). Il exige la cle
+ *   API (`token`) : elle n'est jamais ecrite dans le code, elle vient du
+ *   `.env` du backend (FEEXPAY_API_KEY) et n'est remise qu'au client
+ *   authentifie qui paie une reservation validee. L'API fournit aussi les
+ *   informations du compte (nom, prenom, e-mail, telephone) qui
+ *   pre-remplissent la fenetre FeexPay.
+ * - Serveur (LIVE) : chaque paiement annonce par le SDK est verifie
+ *   GET {base}/api/transactions/public/single/status/{reference}.
+ * - SANDBOX : le SDK officiel simule le paiement sans appeler FeexPay ; le
+ *   resultat qu'il annonce est alors retenu (mode de test uniquement).
  */
 class FeexPayClient
 {
+    /** Cle de `callback_info` qui porte la reference de notre paiement. */
+    public const PAYMENT_REFERENCE_KEY = 'manoir_payment';
+
+    public function name(): string
+    {
+        return 'feexpay';
+    }
+
     public function isConfigured(): bool
     {
         return filled(config('feexpay.api_key')) && filled(config('feexpay.shop_id'));
     }
 
+    public function isSandbox(): bool
+    {
+        return config('feexpay.mode') !== 'LIVE';
+    }
+
     /**
-     * Statut d'une transaction, par reference FeexPay ou, avec `$by`, par un
-     * autre champ (`description`, `callback_info`). La valeur doit etre un
-     * seul mot ; 409 SEARCHKEY_AMBIGUOUS si plusieurs transactions correspondent.
+     * En SANDBOX, le SDK officiel simule le paiement (reference factice) :
+     * aucune verification serveur n'est possible. Jamais en LIVE.
      */
-    public function transactionStatus(string $value, ?string $by = null): FeexPayResponse
+    public function trustsWidgetResult(): bool
     {
-        $this->ensureConfigured();
-
-        try {
-            $response = $this->http()->get(
-                '/api/transactions/public/single/status/'.rawurlencode($value),
-                $by ? ['by' => $by] : []
-            );
-        } catch (ConnectionException $exception) {
-            Log::warning('FeexPay injoignable (statut)', ['error' => $exception->getMessage()]);
-
-            return FeexPayResponse::unreachable();
-        }
-
-        return new FeexPayResponse($response->status(), (array) ($response->json() ?? []));
+        return $this->isSandbox();
     }
 
-    private function http(): PendingRequest
+    /**
+     * Options de `FeexPayButton.init()` et informations du compte qui
+     * pre-remplissent la fenetre FeexPay.
+     *
+     * `custom_id` et `callback_info` portent la reference de CE paiement :
+     * FeexPay renvoie `callback_info` a la verification, ce qui relie la
+     * transaction au paiement.
+     *
+     * @return array<string, mixed>
+     */
+    public function checkoutConfig(Payment $payment): array
     {
-        return Http::baseUrl((string) config('feexpay.base_url'))
-            ->withToken((string) config('feexpay.api_key'))
-            ->acceptJson()
-            ->timeout(max(5, (int) config('feexpay.timeout', 20)))
-            ->connectTimeout(10)
-            // Nouvel essai uniquement sur coupure reseau (un 404 « pas encore
-            // payee » est une reponse normale).
-            ->retry(
-                max(1, (int) config('feexpay.retries', 2) + 1),
-                500,
-                fn ($exception) => $exception instanceof ConnectionException,
-                throw: false,
-            );
+        $payment->loadMissing('reservation.user');
+        $user = $payment->reservation->user;
+        [$firstName, $lastName] = $this->splitName($user);
+
+        return [
+            'sdk_url' => (string) config('feexpay.sdk_url'),
+            'token' => (string) config('feexpay.api_key'),
+            'shop_id' => (string) config('feexpay.shop_id'),
+            'mode' => $this->isSandbox() ? 'SANDBOX' : 'LIVE',
+            'amount' => (int) $payment->amount,
+            'currency' => (string) config('feexpay.currency', 'XOF'),
+            'custom_id' => (string) $payment->transaction_id,
+            // 40 caracteres maximum, sans caractere special (exigence FeexPay).
+            'description' => mb_substr('Le Manoir '.$payment->transaction_id, 0, 40),
+            'callback_info' => [self::PAYMENT_REFERENCE_KEY => (string) $payment->transaction_id],
+            // Compte du client (base de donnees) : pre-remplit la fenetre.
+            'customer' => [
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'email' => (string) ($user?->email ?? ''),
+                'phone' => (string) (self::nationalNumber((string) ($user?->phone ?? '')) ?? ''),
+            ],
+        ];
     }
 
-    private function ensureConfigured(): void
+    public function verifyTransaction(string $reference): FeexPayTransaction
     {
         if (! $this->isConfigured()) {
-            throw new FeexPayNotConfiguredException;
+            throw new PaymentProviderNotConfiguredException('FeexPay n\'est pas configure (FEEXPAY_API_KEY / FEEXPAY_SHOP_ID).');
         }
+
+        try {
+            $response = Http::baseUrl((string) config('feexpay.base_url'))
+                ->withToken((string) config('feexpay.api_key'))
+                ->acceptJson()
+                ->timeout(max(5, (int) config('feexpay.timeout', 20)))
+                ->connectTimeout(10)
+                // Lecture de statut : un nouvel essai apres coupure reseau est sans risque.
+                ->retry(
+                    max(1, (int) config('feexpay.retries', 2) + 1),
+                    500,
+                    fn ($exception) => $exception instanceof ConnectionException,
+                    throw: false,
+                )
+                ->get('/api/transactions/public/single/status/'.rawurlencode($reference));
+        } catch (ConnectionException $exception) {
+            Log::warning('FeexPay injoignable (verification)', ['error' => $exception->getMessage()]);
+
+            return FeexPayTransaction::unreachable();
+        }
+
+        return new FeexPayTransaction($response->status(), (array) ($response->json() ?? []));
+    }
+
+    /**
+     * Numero beninois au format national a 10 chiffres (01XXXXXXXX), ou null.
+     * Accepte l'ancien format a 8 chiffres et l'indicatif +229.
+     */
+    public static function nationalNumber(string $raw): ?string
+    {
+        $digits = preg_replace('/\D/', '', $raw) ?? '';
+
+        if (str_starts_with($digits, '229') && strlen($digits) > 10) {
+            $digits = substr($digits, 3);
+        }
+
+        if (strlen($digits) === 8) {
+            $digits = '01'.$digits;
+        }
+
+        return preg_match('/^01\d{8}$/', $digits) === 1 ? $digits : null;
+    }
+
+    /**
+     * Prenom (premier mot) et nom (le reste) du compte.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function splitName(?User $user): array
+    {
+        $parts = preg_split('/\s+/', trim((string) ($user?->name ?? ''))) ?: [];
+        $first = (string) array_shift($parts);
+        $last = trim(implode(' ', $parts));
+
+        return [$first, $last];
     }
 }
