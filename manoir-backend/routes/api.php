@@ -174,6 +174,7 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     // Prolongations de sejour.
     Route::get('/reservations/{id}/extensions', [StayExtensionController::class, 'index']);
     Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware($idempotent);
+    Route::post('/extensions/{id}/cancel', [StayExtensionController::class, 'cancel']);
 
     // Paiements en ligne : ouverts uniquement apres validation par l'admin.
     Route::middleware('throttle:payments')->group(function () use ($idempotent) {

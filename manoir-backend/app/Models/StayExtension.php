@@ -36,6 +36,9 @@ class StayExtension extends Model
 
     public const STATUS_EXPIRED = 'EXPIREE';
 
+    /** Annulee par le client avant paiement. */
+    public const STATUS_CANCELLED = 'ANNULEE';
+
     /** @var array<int, string> */
     public const STATUSES = [
         self::STATUS_PENDING,
@@ -43,6 +46,7 @@ class StayExtension extends Model
         self::STATUS_PAID,
         self::STATUS_REJECTED,
         self::STATUS_EXPIRED,
+        self::STATUS_CANCELLED,
     ];
 
     /** Statuts qui empechent une nouvelle demande sur la meme reservation. */

@@ -58,7 +58,7 @@ class AdminInvitationController extends Controller
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'regex:/^[a-fA-F0-9]{64}$/'],
-            'password' => ['required', 'string', 'max:255', 'confirmed', Password::min(8)->letters()->numbers()],
+            'password' => ['required', 'string', 'max:255', 'confirmed', Password::defaults()],
         ]);
 
         $invitation = AdminInvitation::findValid($data['email'], $data['token']);

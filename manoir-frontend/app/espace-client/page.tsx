@@ -25,6 +25,7 @@ import {
   formatCurrency,
   formatDateTime,
   formatDay,
+  formatStayPeriod,
   isActiveReservation,
   parseDay,
   reservationHref,
@@ -430,7 +431,7 @@ function NextStayCard({
           {reservationTitle(reservation)}
         </p>
         <p className="mt-1 text-sm text-cream/75">
-          {formatDay(reservation.check_in)} → {formatDay(reservation.check_out)}
+          du {formatStayPeriod(reservation)}
         </p>
         {daysLeft !== null && (
           <p className="mt-3 text-sm font-semibold text-gold-light">

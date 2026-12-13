@@ -30,7 +30,7 @@ class UpdatePasswordRequest extends FormRequest
                 'string',
                 'max:255',
                 'confirmed',
-                Password::min(8)->letters()->numbers(),
+                Password::defaults(),
                 ...($hasPassword ? ['different:current_password'] : []),
             ],
         ];

@@ -52,5 +52,15 @@
         </table>
     @endif
 
+    @if (! empty($secondaryActionUrl))
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin:12px 0 0;">
+            <tr>
+                <td style="border:1px solid #d9c7b3;border-radius:6px;">
+                    <a href="{{ $secondaryActionUrl }}" style="display:inline-block;padding:11px 22px;font-size:14px;font-weight:bold;color:#8b5a2b;text-decoration:none;border-radius:6px;">{{ $secondaryActionLabel ?? 'Ouvrir' }}</a>
+                </td>
+            </tr>
+        </table>
+    @endif
+
     <p style="margin:28px 0 0;font-size:15px;line-height:1.6;color:#3a3128;">Cordialement,<br>L'équipe du Manoir</p>
 @endsection

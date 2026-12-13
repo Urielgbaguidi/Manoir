@@ -174,6 +174,42 @@ class FeexPayWebhookTest extends TestCase
             ->assertHeader('Content-Type', 'application/pdf');
     }
 
+    public function test_le_mail_de_paiement_propose_d_ajouter_le_sejour_a_l_agenda_google(): void
+    {
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email)
+            && str_contains($mail->mailSubject, 'Paiement reçu'))->sole();
+
+        $this->assertSame('Ajouter à mon agenda Google', $mail->secondaryActionLabel);
+        $this->assertStringStartsWith('https://calendar.google.com/calendar/render?', $mail->secondaryActionUrl);
+
+        parse_str((string) parse_url($mail->secondaryActionUrl, PHP_URL_QUERY), $query);
+        $this->assertSame('TEMPLATE', $query['action']);
+        $this->assertSame(
+            $this->reservation->check_in->format('Ymd').'T140000/'.$this->reservation->check_out->format('Ymd').'T120000',
+            $query['dates']
+        );
+        $this->reservation->load('room');
+        $this->assertSame(
+            'Réservation de l\'appartement '.$this->reservation->room->name
+                .' du '.$this->reservation->check_in->format('d/m/y').' au '.$this->reservation->check_out->format('d/m/y'),
+            $query['details']
+        );
+    }
+
+    public function test_l_administration_est_prevenue_du_paiement(): void
+    {
+        config(['mail.admin_notification_address' => 'admin@manoir.test']);
+
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
+        $this->assertSame('Séjour payé', $mail->title);
+        $this->assertSame('30 000 FCFA', $mail->highlight['value']);
+        $this->assertSame('fp-ref-webhook', $mail->details['Référence FeexPay']);
+    }
+
     public function test_callback_info_peut_etre_un_objet_json(): void
     {
         $this->sendWebhook($this->payload([

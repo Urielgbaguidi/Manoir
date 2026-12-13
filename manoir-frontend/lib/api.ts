@@ -171,7 +171,7 @@ export interface Reservation {
 }
 
 export type StayExtensionStatus =
-  "EN_ATTENTE" | "VALIDEE_PAIEMENT_REQUIS" | "PAYEE" | "REFUSEE" | "EXPIREE";
+  "EN_ATTENTE" | "VALIDEE_PAIEMENT_REQUIS" | "PAYEE" | "REFUSEE" | "EXPIREE" | "ANNULEE";
 
 export interface StayExtension {
   id: number;
@@ -836,6 +836,16 @@ class ApiClient {
     return this.request<{ message: string; hidden: number }>("/reservations/vider-historique", {
       method: "POST"
     });
+  }
+
+  /** Annule une demande de prolongation non payée (l'équipe est prévenue par email). */
+  async cancelStayExtension(
+    extensionId: number
+  ): Promise<{ message: string; extension: StayExtension }> {
+    return this.request<{ message: string; extension: StayExtension }>(
+      `/extensions/${extensionId}/cancel`,
+      { method: "POST" }
+    );
   }
 
   async cancelReservation(

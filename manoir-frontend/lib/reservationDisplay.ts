@@ -51,7 +51,8 @@ export const extensionStatusColor: Record<StayExtensionStatus, StatusColor> = {
   VALIDEE_PAIEMENT_REQUIS: "warning",
   PAYEE: "success",
   REFUSEE: "error",
-  EXPIREE: "neutral"
+  EXPIREE: "neutral",
+  ANNULEE: "error"
 };
 
 const statusColorClass: Record<StatusColor, string> = {
@@ -72,7 +73,8 @@ export const extensionStatusLabels: Record<StayExtensionStatus, string> = {
   VALIDEE_PAIEMENT_REQUIS: "Paiement à effectuer",
   PAYEE: "Payée",
   REFUSEE: "Refusée",
-  EXPIREE: "Délai expiré"
+  EXPIREE: "Délai expiré",
+  ANNULEE: "Annulée"
 };
 
 export function extensionStatusTone(status: StayExtensionStatus): string {

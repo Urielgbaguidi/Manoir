@@ -41,7 +41,7 @@ import {
   isRetryableError,
   useIdempotentIntent
 } from "@/components/reservations/useIdempotentIntent";
-import { reservationHref } from "@/lib/reservationDisplay";
+import { formatShortDay, reservationHref } from "@/lib/reservationDisplay";
 
 const fallbackCategories: Record<string, RoomCategory> = {
   "appartement-vip": {
@@ -1086,7 +1086,7 @@ export default function RoomCategoryDetailPage() {
                               Dates
                             </span>
                             <span className="text-right">
-                              {formatJour(checkIn)} → {formatJour(checkOut)}
+                              du {formatShortDay(checkIn)} au {formatShortDay(checkOut)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-3 border-t border-gold/10 pt-2">

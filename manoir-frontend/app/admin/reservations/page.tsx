@@ -68,7 +68,8 @@ const extensionStatusLabels: Record<string, string> = {
   VALIDEE_PAIEMENT_REQUIS: "Validée – paiement attendu",
   PAYEE: "Payée",
   REFUSEE: "Refusée",
-  EXPIREE: "Expirée"
+  EXPIREE: "Expirée",
+  ANNULEE: "Annulée par le client"
 };
 
 /** Options du filtre « Statut » : une option peut regrouper plusieurs statuts. */
@@ -96,7 +97,8 @@ const statusOptions: Record<RequestType, { key: string; label: string; statuses:
     },
     { key: "PAYEE", label: "Payée", statuses: ["PAYEE"] },
     { key: "REFUSEE", label: "Refusée", statuses: ["REFUSEE"] },
-    { key: "EXPIREE", label: "Expirée", statuses: ["EXPIREE"] }
+    { key: "EXPIREE", label: "Expirée", statuses: ["EXPIREE"] },
+    { key: "ANNULEE", label: "Annulée", statuses: ["ANNULEE"] }
   ]
 };
 
@@ -684,12 +686,12 @@ function AdminRequests() {
     },
     {
       key: "requested_check_out",
-      header: "Départ actuel → demandé",
+      header: "Prolongation",
       sortKey: "requested_check_out",
       className: "whitespace-nowrap",
       render: (e) => (
         <>
-          {formatDate(e.previous_check_out)} →{" "}
+          du {formatDate(e.previous_check_out)} au{" "}
           <strong className="text-cream">{formatDate(e.requested_check_out)}</strong>
           <span className="block text-xs text-cream/45">+{e.nights} nuit(s)</span>
         </>
@@ -994,7 +996,7 @@ function AdminRequests() {
                     )}
                   </p>
                   <p>
-                    <strong>Départ :</strong> {formatDate(pending.item.previous_check_out)} →{" "}
+                    <strong>Prolongation :</strong> du {formatDate(pending.item.previous_check_out)} au{" "}
                     {formatDate(pending.item.requested_check_out)} (+{pending.item.nights} nuit(s))
                   </p>
                   <p>

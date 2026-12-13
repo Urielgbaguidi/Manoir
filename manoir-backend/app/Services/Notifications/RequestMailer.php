@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\StayExtension;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -251,21 +252,67 @@ class RequestMailer
     }
 
     /**
-     * Confirmation de paiement : courte, avec un bouton qui telecharge la
-     * facture directement (lien signe, sans connexion). Aucune piece jointe.
+     * Annulation d'une demande de prolongation par le client : alerte a
+     * l'administration, confirmation au client.
+     */
+    public function extensionCancelled(StayExtension $extension): void
+    {
+        $extension->loadMissing(['reservation.user', 'reservation.room']);
+        $reservation = $extension->reservation;
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Prolongation annulée par le client pour le séjour {$reservation->reference()}",
+            title: 'Une prolongation a été annulée',
+            paragraphs: [
+                'Le client a annulé sa demande de prolongation avant paiement. Les nuits demandées sont de nouveau disponibles.',
+            ],
+            details: [
+                'Séjour' => $reservation->reference(),
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Départ maintenu' => $extension->previous_check_out->format('d/m/Y'),
+                'Départ qui était demandé' => $extension->requested_check_out->format('d/m/Y'),
+            ],
+            actionUrl: $this->adminUrl('extension', $extension->id),
+            actionLabel: 'Voir la demande',
+        ));
+
+        $this->toClient($reservation->user, new ManoirNotificationMail(
+            mailSubject: 'Votre demande de prolongation est annulée',
+            title: 'Votre prolongation est annulée',
+            greeting: 'Bonjour '.$reservation->user->name.',',
+            paragraphs: [
+                'Nous confirmons l\'annulation de votre demande de prolongation jusqu\'au '.$extension->requested_check_out->format('d/m/Y').'. Aucun paiement n\'a été effectué.',
+                'Votre départ reste prévu le '.$extension->previous_check_out->format('d/m/Y').'.',
+            ],
+        ));
+    }
+
+    /**
+     * Paiement confirme (sejour ou prolongation) :
+     * - au client, un mail court avec la facture (lien signe, sans connexion,
+     *   aucune piece jointe) et un bouton qui ajoute le sejour a son agenda
+     *   Google ;
+     * - a l'administration, une alerte avec le montant encaisse.
      */
     public function paymentConfirmed(Payment $payment): void
     {
-        $payment->loadMissing(['reservation.user', 'reservation.room', 'voucher']);
+        $payment->loadMissing(['reservation.user', 'reservation.room', 'voucher', 'stayExtension']);
         $reservation = $payment->reservation;
+        $extension = $payment->stayExtension;
         $voucher = $payment->voucher;
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
-            mailSubject: "Paiement reçu pour votre réservation {$reservation->reference()}",
+            mailSubject: $extension
+                ? "Paiement reçu pour la prolongation de votre séjour {$reservation->reference()}"
+                : "Paiement reçu pour votre réservation {$reservation->reference()}",
             title: 'Paiement confirmé',
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: [
-                'Nous avons bien reçu votre paiement pour votre séjour '.$this->stayPeriod($reservation).'. Merci de votre confiance. Votre facture est disponible ci-dessous, présentez-la à votre arrivée.',
+                $extension
+                    ? 'Nous avons bien reçu le paiement de votre prolongation. Votre départ est désormais prévu le '.$extension->requested_check_out->format('d/m/Y').'. Votre facture est disponible ci-dessous.'
+                    : 'Nous avons bien reçu votre paiement pour votre séjour '.$this->stayPeriod($reservation).'. Merci de votre confiance. Votre facture est disponible ci-dessous, présentez-la à votre arrivée.',
             ],
             highlight: ['label' => 'Montant payé', 'value' => $this->money((int) $payment->amount)],
             preheader: 'Votre facture est prête à être téléchargée.',
@@ -273,7 +320,72 @@ class RequestMailer
                 ? URL::temporarySignedRoute('vouchers.signed-download', now()->addDays(self::DOWNLOAD_LINK_DAYS), ['voucherId' => $voucher->id])
                 : $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
             actionLabel: $voucher ? 'Télécharger ma facture' : 'Voir ma réservation',
+            secondaryActionUrl: $this->googleCalendarUrl($reservation, $extension),
+            secondaryActionLabel: 'Ajouter à mon agenda Google',
         ));
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: $extension
+                ? "Paiement reçu pour la prolongation du séjour {$reservation->reference()}"
+                : "Paiement reçu pour la réservation {$reservation->reference()}",
+            title: $extension ? 'Prolongation payée' : 'Séjour payé',
+            paragraphs: [
+                $extension
+                    ? 'Le client a réglé sa prolongation. Le départ est reporté au '.$extension->requested_check_out->format('d/m/Y').'.'
+                    : 'Le client a réglé son séjour. La réservation est confirmée.',
+            ],
+            details: array_filter([
+                'Réservation' => $reservation->reference(),
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+                'Nuits supplémentaires' => $extension ? (string) $extension->nights : null,
+                'Référence FeexPay' => $payment->provider_reference ? (string) $payment->provider_reference : null,
+            ]),
+            highlight: ['label' => 'Montant encaissé', 'value' => $this->money((int) $payment->amount)],
+            actionUrl: $extension
+                ? $this->adminUrl('extension', $extension->id)
+                : $this->adminUrl('reservation', $reservation->id),
+            actionLabel: 'Voir la demande',
+        ));
+    }
+
+    /**
+     * Lien « Ajouter a Google Agenda » : ouvre l'agenda Google du client avec
+     * le sejour pre-rempli (aucun acces a son compte n'est necessaire). Pour
+     * une prolongation, l'evenement couvre les nuits supplementaires.
+     */
+    private function googleCalendarUrl(Reservation $reservation, ?StayExtension $extension = null): string
+    {
+        $timezone = (string) config('app.timezone');
+        $arrival = $extension ? $extension->previous_check_out : $reservation->check_in;
+        $departure = $extension ? $extension->requested_check_out : $reservation->check_out;
+
+        $start = Carbon::parse($arrival->format('Y-m-d').' '.config('booking.check_in_time', '14:00'), $timezone);
+        $end = Carbon::parse($departure->format('Y-m-d').' '.config('booking.check_out_time', '12:00'), $timezone);
+
+        if ($extension) {
+            // Le client est deja dans les lieux : la prolongation part de
+            // l'heure de depart initialement prevue.
+            $start = Carbon::parse($arrival->format('Y-m-d').' '.config('booking.check_out_time', '12:00'), $timezone);
+        }
+
+        return 'https://calendar.google.com/calendar/render?'.http_build_query([
+            'action' => 'TEMPLATE',
+            'text' => ($extension ? 'Prolongation de séjour au ' : 'Séjour au ').config('manoir.name').' ('.$this->apartmentLabel($reservation, withName: false).')',
+            'dates' => $start->format('Ymd\THis').'/'.$end->format('Ymd\THis'),
+            'ctz' => $timezone,
+            // « Réservation de l'appartement VIP 3 du 14/12/26 au 16/12/26 ».
+            'details' => sprintf(
+                '%s de l\'appartement %s du %s au %s',
+                $extension ? 'Prolongation' : 'Réservation',
+                $reservation->room?->name ?: 'N°'.$reservation->room?->apartment_number,
+                $arrival->format('d/m/y'),
+                $departure->format('d/m/y'),
+            ),
+            'location' => (string) config('manoir.address'),
+        ], '', '&', PHP_QUERY_RFC3986);
     }
 
     private function toClient(?User $user, ManoirNotificationMail $mail): void

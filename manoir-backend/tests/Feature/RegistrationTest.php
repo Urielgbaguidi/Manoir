@@ -188,6 +188,18 @@ class RegistrationTest extends TestCase
         $this->assertNull(User::where('email', 'marie@manoir.test')->first());
     }
 
+    public function test_un_mot_de_passe_present_dans_une_fuite_de_donnees_est_refuse(): void
+    {
+        Notification::fake();
+        $this->markPasswordAsCompromised('motdepasse123');
+
+        $this->postJson('/api/auth/register', $this->inscription())
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['password' => 'Ce mot de passe est apparu dans une fuite de donnees. Choisissez-en un autre.']);
+
+        $this->assertNull(User::where('email', 'marie@manoir.test')->first());
+    }
+
     public function test_l_inscription_exige_un_telephone_au_format_international(): void
     {
         $this->postJson('/api/auth/register', $this->inscription(['phone' => '0197000000']))

@@ -31,6 +31,9 @@ class ManoirNotificationMail extends Mailable
         public ?string $actionLabel = null,
         public ?array $highlight = null,
         public ?string $preheader = null,
+        /** Lien secondaire, affiche sous le bouton (ex. ajout a l'agenda Google). */
+        public ?string $secondaryActionUrl = null,
+        public ?string $secondaryActionLabel = null,
     ) {}
 
     public function envelope(): Envelope
@@ -51,6 +54,8 @@ class ManoirNotificationMail extends Mailable
                 'actionLabel' => $this->actionLabel,
                 'highlight' => $this->highlight,
                 'preheader' => $this->preheader,
+                'secondaryActionUrl' => $this->secondaryActionUrl,
+                'secondaryActionLabel' => $this->secondaryActionLabel,
             ],
         );
     }
