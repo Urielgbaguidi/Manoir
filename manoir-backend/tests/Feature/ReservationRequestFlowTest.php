@@ -67,6 +67,36 @@ class ReservationRequestFlowTest extends TestCase
             && $mail->details['Type de demande'] === 'Réservation');
     }
 
+    public function test_deux_demandes_du_meme_jour_ont_chacune_leur_mail_et_leur_lien(): void
+    {
+        Mail::fake();
+
+        foreach ([20, 30] as $inDays) {
+            $this->actingAsJwt($this->client)
+                ->withIdempotencyKey()
+                ->postJson('/api/reservations', $this->demande($inDays))
+                ->assertCreated();
+        }
+
+        [$first, $second] = Reservation::orderBy('id')->get()->all();
+        // Meme jour de demande : meme reference MN+date.
+        $this->assertSame($first->reference(), $second->reference());
+
+        $mails = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->values();
+        $this->assertCount(2, $mails);
+
+        // Chaque bouton « Voir la demande » ouvre SA demande...
+        $this->assertStringEndsWith('id='.$first->id, $mails[0]->actionUrl);
+        $this->assertStringEndsWith('id='.$second->id, $mails[1]->actionUrl);
+
+        // ... et Gmail ne peut pas fusionner les deux mails en une conversation.
+        $this->assertNotSame($mails[0]->mailSubject, $mails[1]->mailSubject);
+        $this->assertNotSame(
+            $mails[0]->headers()->text['X-Entity-Ref-ID'],
+            $mails[1]->headers()->text['X-Entity-Ref-ID']
+        );
+    }
+
     public function test_l_envoi_du_mail_admin_qui_echoue_ne_bloque_pas_la_demande(): void
     {
         Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP indisponible'));

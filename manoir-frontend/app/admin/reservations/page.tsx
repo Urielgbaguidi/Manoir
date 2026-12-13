@@ -265,6 +265,8 @@ function AdminRequests() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestId = useRef(0);
   const autoOpened = useRef<string | null>(null);
+  /** Recherche ayant produit les lignes affichées (évite de conclure sur une liste périmée). */
+  const loadedSearch = useRef<string | null>(null);
 
   /* ---- Actions ---- */
   const [pending, setPending] = useState<RejectTarget | null>(null);
@@ -325,6 +327,7 @@ function AdminRequests() {
         setPage(Math.max(1, next.data.last_page));
         return;
       }
+      loadedSearch.current = search;
       setTable(next);
     } catch (err) {
       if (current !== requestId.current) return;
@@ -340,24 +343,40 @@ function AdminRequests() {
   }, [loadRequests]);
 
   // Lien profond : ouvre la fiche de la demande ciblee une fois chargee.
+  // Introuvable (supprimee, ou lien d'un autre environnement) : on le dit et
+  // on affiche toute la liste, plutot qu'un tableau vide filtre sur « #id ».
   useEffect(() => {
-    if (!focusId || loading || table.type !== type) return;
+    if (!focusId || loading || loadError || table.type !== type) return;
+    if (loadedSearch.current !== search) return;
     const marker = `${type}-${focusId}`;
     if (autoOpened.current === marker) return;
+    autoOpened.current = marker;
+
     if (table.type === "reservation") {
       const item = table.data.data.find((row) => row.id === focusId);
       if (item) {
-        autoOpened.current = marker;
         setDetails({ kind: "reservation", item });
+        return;
       }
     } else {
       const item = table.data.data.find((row) => row.id === focusId);
       if (item) {
-        autoOpened.current = marker;
         setDetails({ kind: "extension", item });
+        return;
       }
     }
-  }, [focusId, loading, table, type]);
+
+    showToast(
+      type === "reservation"
+        ? `La demande de réservation #${focusId} est introuvable : elle a peut-être été supprimée.`
+        : `La demande de prolongation #${focusId} est introuvable : elle a peut-être été supprimée.`,
+      "error"
+    );
+    setFocusId(null);
+    setSearch((current) => (current === `#${focusId}` ? "" : current));
+    setPage(1);
+    router.replace(`${pathname}?type=${type}`);
+  }, [focusId, loading, loadError, table, type, search, showToast, router, pathname]);
 
   /* ---- Changements de filtres ---- */
 

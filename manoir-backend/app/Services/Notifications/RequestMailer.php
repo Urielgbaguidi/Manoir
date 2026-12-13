@@ -38,7 +38,7 @@ class RequestMailer
         $reservation->loadMissing(['user', 'room']);
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Nouvelle demande de réservation {$reservation->reference()}",
+            mailSubject: "Nouvelle demande de réservation {$reservation->reference()}, séjour {$this->shortPeriod($reservation)}",
             title: 'Nouvelle demande de réservation',
             paragraphs: ['Une demande de réservation attend votre validation.'],
             details: [
@@ -117,7 +117,7 @@ class RequestMailer
             : null;
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Réservation {$reservation->reference()} annulée par le client",
+            mailSubject: "Réservation {$reservation->reference()} annulée par le client, séjour {$this->shortPeriod($reservation)}",
             title: 'Une réservation a été annulée',
             paragraphs: array_values(array_filter([
                 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
@@ -327,7 +327,7 @@ class RequestMailer
         $this->toAdmins(new ManoirNotificationMail(
             mailSubject: $extension
                 ? "Paiement reçu pour la prolongation du séjour {$reservation->reference()}"
-                : "Paiement reçu pour la réservation {$reservation->reference()}",
+                : "Paiement reçu pour la réservation {$reservation->reference()}, séjour {$this->shortPeriod($reservation)}",
             title: $extension ? 'Prolongation payée' : 'Séjour payé',
             paragraphs: [
                 $extension
@@ -474,6 +474,12 @@ class RequestMailer
     private function stayPeriod(Reservation $reservation): string
     {
         return 'du '.$reservation->check_in->format('d/m/Y').' au '.$reservation->check_out->format('d/m/Y');
+    }
+
+    /** « du 14/12/26 au 16/12/26 », pour distinguer deux demandes du meme jour dans l'objet. */
+    private function shortPeriod(Reservation $reservation): string
+    {
+        return 'du '.$reservation->check_in->format('d/m/y').' au '.$reservation->check_out->format('d/m/y');
     }
 
     private function nights(int $nights): string

@@ -5,6 +5,8 @@ namespace App\Mail;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
+use Illuminate\Mail\Mailables\Headers;
+use Illuminate\Support\Str;
 
 /**
  * Mail transactionnel du Manoir (envoye par RequestMailer, juste apres la
@@ -39,6 +41,17 @@ class ManoirNotificationMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(subject: $this->mailSubject);
+    }
+
+    /**
+     * Chaque mail est independant : sans cet identifiant unique, Gmail
+     * regroupe deux mails au meme objet (deux demandes du meme jour ont la
+     * meme reference MN+date) et masque le contenu repete. Le bouton visible
+     * est alors celui du PREMIER mail, qui ouvre la mauvaise demande.
+     */
+    public function headers(): Headers
+    {
+        return new Headers(text: ['X-Entity-Ref-ID' => (string) Str::uuid()]);
     }
 
     public function content(): Content
