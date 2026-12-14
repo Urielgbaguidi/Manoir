@@ -7,6 +7,7 @@ import {
   FileText,
   Hourglass,
   Mail,
+  Star,
   Users,
   XCircle
 } from "lucide-react";
@@ -47,6 +48,7 @@ export default function ReservationDetail({
   extensionsRefreshKey,
   onRefresh,
   onCancel,
+  onReview,
   onPaid
 }: {
   reservation: Reservation;
@@ -61,6 +63,8 @@ export default function ReservationDetail({
   extensionsRefreshKey?: number;
   onRefresh: () => void;
   onCancel: () => void;
+  /** Séjour terminé : ouvre la fenêtre d'avis. */
+  onReview?: () => void;
   onPaid: () => void;
 }) {
   const nights = countNights(reservation.check_in, reservation.check_out);
@@ -198,6 +202,30 @@ export default function ReservationDetail({
               </div>
             )}
 
+            {onReview && (
+              <div className="rounded-2xl border border-gold/20 bg-gold/[0.06] p-4">
+                <p className="text-[9px] uppercase tracking-widest text-gold/70">Votre avis</p>
+                {reservation.review ? (
+                  <>
+                    <StarRow rating={reservation.review.rating} />
+                    <p className="mt-2 text-xs leading-5 text-cream/75">{reservation.review.comment}</p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-xs leading-5 text-cream/70">
+                    Comment s&apos;est passé votre séjour ? Votre avis aide les prochains voyageurs.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={onReview}
+                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                >
+                  <Star size={14} />
+                  {reservation.review ? "Modifier mon avis" : "Donner mon avis"}
+                </button>
+              </div>
+            )}
+
             {canCancel && (
               <button
                 type="button"
@@ -210,6 +238,22 @@ export default function ReservationDetail({
           </aside>
         </div>
       </article>
+    </div>
+  );
+}
+
+/** Note en étoiles (lecture seule). */
+function StarRow({ rating }: { rating: number }) {
+  return (
+    <div className="mt-2 flex items-center gap-0.5" aria-label={`Note ${rating} sur 5`}>
+      {[1, 2, 3, 4, 5].map((value) => (
+        <Star
+          key={value}
+          size={15}
+          aria-hidden
+          className={value <= rating ? "fill-gold-light text-gold-light" : "text-cream/20"}
+        />
+      ))}
     </div>
   );
 }

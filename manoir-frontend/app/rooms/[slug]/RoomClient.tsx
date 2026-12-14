@@ -10,6 +10,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Images,
+  Info,
   Mail,
   Maximize2,
   Pause,
@@ -36,12 +37,18 @@ import { useToast } from "@/context/ToastContext";
 import ImageLightbox from "@/components/ui/ImageLightbox";
 import WhatsAppButton from "@/components/ui/WhatsAppButton";
 import BookingStepper from "@/components/reservations/BookingStepper";
+import RoomReviews from "@/components/rooms/RoomReviews";
 import {
   errorMessage,
   isRetryableError,
   useIdempotentIntent
 } from "@/components/reservations/useIdempotentIntent";
-import { formatShortDay, reservationHref } from "@/lib/reservationDisplay";
+import {
+  blocksNewRequest,
+  existingReservationNotice,
+  formatShortDay,
+  reservationHref
+} from "@/lib/reservationDisplay";
 
 const fallbackCategories: Record<string, RoomCategory> = {
   "appartement-vip": {
@@ -259,6 +266,9 @@ export default function RoomCategoryDetailPage() {
   // Parcours de demande : 0 = dates, 1 = informations, 2 = demande envoyée.
   const [formStep, setFormStep] = useState<0 | 1 | 2>(0);
   const [sentReservation, setSentReservation] = useState<Reservation | null>(null);
+  // Demande ou séjour déjà en cours du client sur cet appartement : pas de
+  // seconde demande (même règle que l'API), on l'y renvoie.
+  const [existingReservation, setExistingReservation] = useState<Reservation | null>(null);
   const { keyFor, reset: resetIntent, run: runOnce } = useIdempotentIntent();
   const redirectTimer = useRef<number | null>(null);
 
@@ -540,6 +550,14 @@ export default function RoomCategoryDetailPage() {
       return;
     }
 
+    // Déjà une demande ou un séjour en cours ici : on montre l'encart du
+    // panneau de réservation au lieu d'ouvrir le formulaire.
+    if (existingReservation) {
+      showToast(existingReservationNotice(existingReservation), "info");
+      document.getElementById("reservation")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
     // Le serveur refuse de toute facon une demande venant d'une adresse non
     // confirmee ou d'un compte sans telephone : autant amener le client au bon
     // endroit plutot que de le laisser remplir un formulaire qui sera rejete.
@@ -565,6 +583,28 @@ export default function RoomCategoryDetailPage() {
       50
     );
   };
+
+  // Le client connecté a-t-il déjà une demande ou un séjour en cours ici ?
+  const activeRoomId = activeRoom?.id;
+  useEffect(() => {
+    setExistingReservation(null);
+    if (!user || !activeRoomId) return;
+    let active = true;
+    api
+      .getMyReservations()
+      .then((list) => {
+        if (!active) return;
+        const found = list.find(
+          (reservation) => reservation.room_id === activeRoomId && blocksNewRequest(reservation)
+        );
+        setExistingReservation(found ?? null);
+      })
+      // Compte incomplet (e-mail, téléphone) : le serveur revérifie de toute façon.
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [user, activeRoomId]);
 
   /** Étape 1 -> 2 : les dates sont libres, on passe aux informations. */
   const continueToDetails = () => {
@@ -641,6 +681,21 @@ export default function RoomCategoryDetailPage() {
           resetIntent();
           showToast("Ajoutez votre numéro de téléphone pour envoyer votre demande.", "info");
           goToPhoneStep();
+          return;
+        }
+        // Demande ou séjour déjà en cours sur cet appartement : on le montre.
+        if (error instanceof ApiError && error.status === 409) {
+          resetIntent();
+          const existingId = Number(error.data.existing_reservation_id);
+          showToast(error.message, "info");
+          setShowForm(false);
+          setFormStep(0);
+          if (existingId) {
+            api
+              .getMyReservations()
+              .then((list) => setExistingReservation(list.find((r) => r.id === existingId) ?? null))
+              .catch(() => undefined);
+          }
           return;
         }
         if (!isRetryableError(error)) resetIntent();
@@ -996,6 +1051,8 @@ export default function RoomCategoryDetailPage() {
                   </div>
                 )}
               </section>
+
+              {activeRoom?.slug && <RoomReviews slug={activeRoom.slug} />}
             </div>
 
             <aside id="reservation" className="scroll-mt-28">
@@ -1009,7 +1066,22 @@ export default function RoomCategoryDetailPage() {
                   </h2>
                 </div>
 
-                {!showForm ? (
+                {existingReservation && formStep !== 2 ? (
+                  <div className="space-y-5">
+                    <div className="flex gap-3 rounded-2xl border border-gold/25 bg-gold/[0.08] p-4">
+                      <Info size={18} className="mt-0.5 shrink-0 text-gold-light" />
+                      <p className="text-sm leading-6 text-cream/80">
+                        {existingReservationNotice(existingReservation)}
+                      </p>
+                    </div>
+                    <Link
+                      href={reservationHref(existingReservation.id)}
+                      className="flex w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.2em] text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                    >
+                      Voir ma réservation
+                    </Link>
+                  </div>
+                ) : !showForm ? (
                   <div className="space-y-5">
                     <p className="text-[15px] leading-6 text-cream/70">
                       Choisissez vos dates et envoyez votre demande à l&apos;équipe du Manoir. Elle

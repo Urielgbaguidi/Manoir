@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\Admin\AdministratorController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
 use App\Http\Controllers\Api\Admin\AdminReservationReportController;
+use App\Http\Controllers\Api\Admin\AdminReviewController;
 use App\Http\Controllers\Api\Admin\AdminRoomCategoryController;
 use App\Http\Controllers\Api\Admin\AdminRoomController;
 use App\Http\Controllers\Api\Admin\AdminStatsController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\ReservationInvoicePdfController;
+use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\RoomCategoryController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\StayExtensionController;
@@ -86,6 +88,7 @@ Route::prefix('auth')->group(function () {
 Route::middleware('calendar.fresh')->group(function () {
     Route::get('/rooms', [RoomController::class, 'index']);
     Route::get('/rooms/{slug}', [RoomController::class, 'show']);
+    Route::get('/rooms/{slug}/reviews', [ReviewController::class, 'index']);
     Route::post('/rooms/{slug}/check-availability', [RoomController::class, 'checkAvailability']);
     Route::get('/room-categories', [RoomCategoryController::class, 'index']);
     Route::get('/room-categories/{category}', [RoomCategoryController::class, 'show']);
@@ -171,6 +174,9 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel']);
     Route::post('/reservations/{id}/masquer', [ReservationController::class, 'masquer']);
 
+    // Avis : uniquement sur un sejour termine, modifiable ensuite.
+    Route::put('/reservations/{id}/review', [ReviewController::class, 'save'])->middleware('throttle:reviews');
+
     // Prolongations de sejour.
     Route::get('/reservations/{id}/extensions', [StayExtensionController::class, 'index']);
     Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware($idempotent);
@@ -221,6 +227,10 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::post('/reservations/{id}/mark-refunded', [AdminReservationController::class, 'markRefunded']);
 
     // Demandes de prolongation.
+    Route::get('/reviews', [AdminReviewController::class, 'index']);
+    Route::post('/reviews/{id}/hide', [AdminReviewController::class, 'hide']);
+    Route::post('/reviews/{id}/publish', [AdminReviewController::class, 'publish']);
+
     Route::get('/extensions', [AdminStayExtensionController::class, 'index']);
     Route::post('/extensions/{id}/approve', [AdminStayExtensionController::class, 'approve']);
     Route::post('/extensions/{id}/reject', [AdminStayExtensionController::class, 'reject']);

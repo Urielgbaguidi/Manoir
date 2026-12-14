@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Reservation extends Model
 {
@@ -107,6 +108,62 @@ class Reservation extends Model
     public function vouchers(): HasMany
     {
         return $this->hasMany(StayVoucher::class)->orderBy('issued_at');
+    }
+
+    public function review(): HasOne
+    {
+        return $this->hasOne(Review::class);
+    }
+
+    /**
+     * Reservations encore vivantes : demande en attente, validee en attente
+     * de paiement, ou sejour confirme / paye pas encore termine (un sejour
+     * termine passe a LIBEREE le jour du depart).
+     *
+     * @var array<int, string>
+     */
+    public const ACTIVE_STATUSES = ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'CONFIRMEE', 'SEJOUR_PAYE'];
+
+    /**
+     * Reservation encore vivante du client sur cet appartement, s'il en a une.
+     * Un client ne peut pas cumuler deux demandes ou sejours sur le meme
+     * appartement : il gere celle qu'il a (paiement, annulation, prolongation).
+     */
+    public static function activeForUserAndRoom(int $userId, int $roomId): ?self
+    {
+        return self::query()
+            ->where('user_id', $userId)
+            ->where('room_id', $roomId)
+            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->orderByDesc('created_at')
+            ->first();
+    }
+
+    /**
+     * Pourquoi le client ne peut pas faire une nouvelle demande sur cet
+     * appartement, au vu de sa reservation en cours.
+     */
+    public function duplicateRequestMessage(): string
+    {
+        $period = 'du '.$this->check_in->format('d/m/y').' au '.$this->check_out->format('d/m/y');
+
+        return match ($this->status) {
+            'EN_ATTENTE' => "Vous avez déjà une demande en attente pour cet appartement ({$this->reference()}, {$period}). Attendez la réponse de l'équipe, ou annulez-la depuis votre espace client avant d'en faire une nouvelle.",
+            'VALIDEE_PAIEMENT_REQUIS' => "Votre demande pour cet appartement ({$this->reference()}, {$period}) est déjà validée : il ne vous reste qu'à la payer depuis votre espace client.",
+            default => "Vous avez déjà un séjour réservé dans cet appartement ({$this->reference()}, {$period}). Vous pourrez en réserver un nouveau après ce séjour ; pour rester plus longtemps, demandez une prolongation depuis votre espace client.",
+        };
+    }
+
+    /**
+     * Le client peut-il donner (ou modifier) son avis sur ce sejour ? Seul un
+     * sejour reellement effectue compte : paye, arrivee passee et depart
+     * atteint (statut LIBEREE, pose automatiquement le jour du depart).
+     */
+    public function canBeReviewed(): bool
+    {
+        return $this->status === 'LIBEREE'
+            && $this->room_id !== null
+            && $this->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay());
     }
 
     /**

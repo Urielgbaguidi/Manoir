@@ -206,6 +206,33 @@ export function isActiveReservation(reservation: Reservation, nowMs = Date.now()
   return false;
 }
 
+/**
+ * Réservation qui empêche une nouvelle demande sur le même appartement (même
+ * règle que l'API) : demande en attente, validée et encore payable, ou séjour
+ * confirmé / payé dont le départ n'est pas encore arrivé.
+ */
+export function blocksNewRequest(reservation: Reservation, nowMs = Date.now()): boolean {
+  const status = effectiveStatus(reservation, nowMs);
+  if (status === "EN_ATTENTE" || status === "VALIDEE_PAIEMENT_REQUIS") return true;
+  if (status === "CONFIRMEE" || status === "SEJOUR_PAYE") {
+    return reservation.check_out.slice(0, 10) > todayIso(nowMs);
+  }
+  return false;
+}
+
+/** Pourquoi une nouvelle demande sur cet appartement n'est pas possible. */
+export function existingReservationNotice(reservation: Reservation, nowMs = Date.now()): string {
+  const status = effectiveStatus(reservation, nowMs);
+  const period = `du ${formatStayPeriod(reservation)}`;
+  if (status === "EN_ATTENTE") {
+    return `Vous avez déjà une demande en attente pour cet appartement (${period}). Attendez la réponse de l'équipe, ou annulez-la avant d'en faire une nouvelle.`;
+  }
+  if (status === "VALIDEE_PAIEMENT_REQUIS") {
+    return `Votre demande pour cet appartement (${period}) est déjà validée : il ne vous reste qu'à la payer.`;
+  }
+  return `Vous avez déjà un séjour réservé dans cet appartement (${period}). Pour rester plus longtemps, demandez une prolongation depuis votre réservation.`;
+}
+
 export function reservationTitle(reservation: Reservation): string {
   const room = reservation.room;
   if (room?.apartment_number) {
