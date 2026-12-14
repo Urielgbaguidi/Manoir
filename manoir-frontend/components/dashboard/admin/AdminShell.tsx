@@ -13,6 +13,7 @@ import {
   Menu,
   KeyRound,
   ShieldCheck,
+  Star,
   UserRound,
   Users,
   X
@@ -46,6 +47,7 @@ const menu: { title: string; items: NavItem[] }[] = [
       { label: "Réservations", href: "/admin/reservations", icon: CalendarRange },
       { label: "Historique des séjours", href: "/admin/sejours", icon: History },
       { label: "Appartements", href: "/admin/rooms", icon: BedDouble },
+      { label: "Avis clients", href: "/admin/avis", icon: Star },
       { label: "Utilisateurs", href: "/admin/users", icon: Users },
       {
         label: "Administrateurs",

@@ -168,6 +168,42 @@ export interface Reservation {
   extensions?: StayExtension[];
   /** Bons de Sejour emis apres paiement. */
   vouchers?: StayVoucher[];
+  /** Avis du client sur ce séjour, s'il l'a donné. */
+  review?: Review | null;
+  /** Séjour terminé : le client peut donner (ou modifier) son avis. */
+  can_review?: boolean;
+}
+
+/** Avis d'un client sur un séjour (note de 1 à 5 étoiles). */
+export interface Review {
+  id: number;
+  reservation_id: number;
+  user_id: number;
+  room_id: number;
+  rating: number;
+  comment: string;
+  hidden_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  user?: Pick<User, "id" | "name" | "email">;
+  room?: Pick<Room, "id" | "name" | "apartment_number">;
+  reservation?: Pick<Reservation, "id" | "check_in" | "check_out" | "created_at">;
+}
+
+/** Avis publié sur la page d'un appartement (auteur : prénom et initiale). */
+export interface PublicReview {
+  id: number;
+  rating: number;
+  comment: string;
+  author: string;
+  stayed_on: string | null;
+  created_at: string | null;
+}
+
+export interface RoomReviews {
+  average: number;
+  count: number;
+  reviews: PublicReview[];
 }
 
 export type StayExtensionStatus =
@@ -639,6 +675,22 @@ class ApiClient {
     }
     const query = queryParams.toString();
     return this.request<Room[]>(`/rooms${query ? `?${query}` : ""}`);
+  }
+
+  /** Avis visibles d'un appartement, avec la note moyenne. */
+  async getRoomReviews(slug: string): Promise<RoomReviews> {
+    return this.request<RoomReviews>(`/rooms/${slug}/reviews`);
+  }
+
+  /** Donne ou modifie l'avis du client sur un séjour terminé. */
+  async saveReview(
+    reservationId: number,
+    data: { rating: number; comment: string }
+  ): Promise<{ message: string; review: Review }> {
+    return this.request<{ message: string; review: Review }>(`/reservations/${reservationId}/review`, {
+      method: "PUT",
+      body: JSON.stringify(data)
+    });
   }
 
   async getRoom(slug: string): Promise<Room> {
@@ -1180,6 +1232,23 @@ class ApiClient {
   }
 
   /** Demandes de prolongation, filtrees et paginees cote serveur. */
+  /** Avis des clients (modération). Statuts : VISIBLE, MASQUE. */
+  async getAdminReviews(params?: AdminTableQuery): Promise<Paginated<Review>> {
+    return this.request<Paginated<Review>>(`/admin/reviews${this.tableQuery(params)}`);
+  }
+
+  async hideReview(id: number): Promise<{ message: string; review: Review }> {
+    return this.request<{ message: string; review: Review }>(`/admin/reviews/${id}/hide`, {
+      method: "POST"
+    });
+  }
+
+  async publishReview(id: number): Promise<{ message: string; review: Review }> {
+    return this.request<{ message: string; review: Review }>(`/admin/reviews/${id}/publish`, {
+      method: "POST"
+    });
+  }
+
   async getAdminExtensions(params?: AdminTableQuery): Promise<Paginated<StayExtension>> {
     return this.request<Paginated<StayExtension>>(`/admin/extensions${this.tableQuery(params)}`);
   }

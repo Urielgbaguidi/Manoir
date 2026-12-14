@@ -36,7 +36,20 @@ class ReservationController extends Controller
         }
 
         $preferredRoomId = $request->integer('room_id') ?: null;
+
+        // Une demande ou un sejour deja en cours sur cet appartement : le
+        // client gere celui-ci plutot que d'en cumuler un second. Verifie avant
+        // la disponibilite, sinon son propre sejour paye lui serait annonce
+        // comme « appartement indisponible ».
+        if ($preferredRoomId && $response = $this->duplicateRequestResponse((int) Auth::id(), $preferredRoomId)) {
+            return $response;
+        }
+
         $room = $category->availableRoomForDates($request->check_in, $request->check_out, $preferredRoomId);
+
+        if ($room && $response = $this->duplicateRequestResponse((int) Auth::id(), $room->id)) {
+            return $response;
+        }
 
         if (! $room) {
             // Le client choisit desormais un appartement precis : lui repondre
@@ -122,6 +135,25 @@ class ReservationController extends Controller
         ], 201);
     }
 
+    /**
+     * Refus (409) quand le client a deja une reservation vivante sur cet
+     * appartement ; l'identifiant permet au site de l'y renvoyer.
+     */
+    private function duplicateRequestResponse(int $userId, int $roomId): ?JsonResponse
+    {
+        $existing = Reservation::activeForUserAndRoom($userId, $roomId);
+
+        if (! $existing) {
+            return null;
+        }
+
+        return response()->json([
+            'message' => $existing->duplicateRequestMessage(),
+            'existing_reservation_id' => $existing->id,
+            'existing_reservation_status' => $existing->status,
+        ], 409);
+    }
+
     public function myReservations(): JsonResponse
     {
         Reservation::refreshTimeBasedStatuses(Auth::id());
@@ -130,9 +162,11 @@ class ReservationController extends Controller
             // Masquees par le client : elles restent en base et visibles cote
             // administration, mais n'encombrent plus sa liste.
             ->whereNull('client_hidden_at')
-            ->with(['room', 'payments', 'user', 'extensions', 'vouchers'])
+            ->with(['room', 'payments', 'user', 'extensions', 'vouchers', 'review'])
             ->orderByDesc('created_at')
-            ->get();
+            ->get()
+            // Le client voit s'il peut noter son sejour (sejour termine).
+            ->each(fn (Reservation $reservation) => $reservation->setAttribute('can_review', $reservation->canBeReviewed()));
 
         return response()->json($reservations);
     }
@@ -193,10 +227,13 @@ class ReservationController extends Controller
     public function show(string $id): JsonResponse
     {
         $reservation = Reservation::where('user_id', Auth::id())
-            ->with(['room', 'payments', 'notifications', 'user', 'extensions', 'vouchers'])
+            ->with(['room', 'payments', 'notifications', 'user', 'extensions', 'vouchers', 'review'])
             ->findOrFail($id);
 
         $reservation->expireIfPaymentDeadlinePassed();
+        Reservation::completeFinishedStays(Auth::id());
+        $reservation->refresh();
+        $reservation->setAttribute('can_review', $reservation->canBeReviewed());
 
         return response()->json($reservation);
     }

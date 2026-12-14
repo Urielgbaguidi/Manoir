@@ -6,6 +6,7 @@ use App\Mail\ManoirNotificationMail;
 use App\Models\AdminInvitation;
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\Review;
 use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -38,7 +39,7 @@ class RequestMailer
         $reservation->loadMissing(['user', 'room']);
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Nouvelle demande de réservation {$reservation->reference()}",
+            mailSubject: "Nouvelle demande de réservation {$reservation->reference()}, séjour {$this->shortPeriod($reservation)}",
             title: 'Nouvelle demande de réservation',
             paragraphs: ['Une demande de réservation attend votre validation.'],
             details: [
@@ -117,7 +118,7 @@ class RequestMailer
             : null;
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Réservation {$reservation->reference()} annulée par le client",
+            mailSubject: "Réservation {$reservation->reference()} annulée par le client, séjour {$this->shortPeriod($reservation)}",
             title: 'Une réservation a été annulée',
             paragraphs: array_values(array_filter([
                 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
@@ -252,6 +253,33 @@ class RequestMailer
     }
 
     /**
+     * Nouvel avis client : l'administration le lit et peut le masquer s'il
+     * ne doit pas apparaitre sur le site.
+     */
+    public function newReview(Review $review): void
+    {
+        $review->loadMissing(['reservation.user', 'reservation.room']);
+        $reservation = $review->reservation;
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Nouvel avis client, {$review->rating} sur 5, séjour {$this->shortPeriod($reservation)}",
+            title: 'Nouvel avis client',
+            paragraphs: [
+                'Un client a donné son avis sur son séjour. Il est publié sur la page de l\'appartement ; vous pouvez le masquer depuis l\'administration.',
+                '« '.$review->comment.' »',
+            ],
+            details: [
+                'Client' => $this->clientLabel($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+            ],
+            highlight: ['label' => 'Note', 'value' => $review->rating.' sur 5'],
+            actionUrl: $this->frontendUrl('/admin/avis'),
+            actionLabel: 'Voir les avis',
+        ));
+    }
+
+    /**
      * Annulation d'une demande de prolongation par le client : alerte a
      * l'administration, confirmation au client.
      */
@@ -327,7 +355,7 @@ class RequestMailer
         $this->toAdmins(new ManoirNotificationMail(
             mailSubject: $extension
                 ? "Paiement reçu pour la prolongation du séjour {$reservation->reference()}"
-                : "Paiement reçu pour la réservation {$reservation->reference()}",
+                : "Paiement reçu pour la réservation {$reservation->reference()}, séjour {$this->shortPeriod($reservation)}",
             title: $extension ? 'Prolongation payée' : 'Séjour payé',
             paragraphs: [
                 $extension
@@ -474,6 +502,12 @@ class RequestMailer
     private function stayPeriod(Reservation $reservation): string
     {
         return 'du '.$reservation->check_in->format('d/m/Y').' au '.$reservation->check_out->format('d/m/Y');
+    }
+
+    /** « du 14/12/26 au 16/12/26 », pour distinguer deux demandes du meme jour dans l'objet. */
+    private function shortPeriod(Reservation $reservation): string
+    {
+        return 'du '.$reservation->check_in->format('d/m/y').' au '.$reservation->check_out->format('d/m/y');
     }
 
     private function nights(int $nights): string

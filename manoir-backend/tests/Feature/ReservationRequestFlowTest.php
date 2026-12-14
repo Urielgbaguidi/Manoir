@@ -67,6 +67,140 @@ class ReservationRequestFlowTest extends TestCase
             && $mail->details['Type de demande'] === 'Réservation');
     }
 
+    private function reservationExistante(string $status, int $arriveeDans = 5, int $nuits = 2, ?Room $room = null): Reservation
+    {
+        $room ??= $this->room;
+
+        return Reservation::create([
+            'user_id' => $this->client->id,
+            'room_id' => $room->id,
+            'category_type' => $room->type,
+            'check_in' => now()->addDays($arriveeDans)->toDateString(),
+            'check_out' => now()->addDays($arriveeDans + $nuits)->toDateString(),
+            'guests' => 1,
+            'total_price' => 60000,
+            'stay_amount' => 60000,
+            'status' => $status,
+            'payment_deadline' => $status === 'VALIDEE_PAIEMENT_REQUIS' ? now()->addHours(12) : null,
+        ]);
+    }
+
+    public function test_une_seconde_demande_sur_le_meme_appartement_est_refusee_tant_que_la_premiere_vit(): void
+    {
+        Mail::fake();
+
+        foreach (['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'SEJOUR_PAYE', 'CONFIRMEE'] as $status) {
+            $existante = $this->reservationExistante($status);
+
+            $this->actingAsJwt($this->client)
+                ->withIdempotencyKey()
+                ->postJson('/api/reservations', $this->demande(40))
+                ->assertStatus(409)
+                ->assertJsonPath('existing_reservation_id', $existante->id)
+                ->assertJsonPath('existing_reservation_status', $status);
+
+            $existante->delete();
+        }
+
+        $this->assertSame(0, Reservation::count());
+        Mail::assertNothingSent();
+    }
+
+    public function test_le_message_explique_quoi_faire_selon_la_reservation_existante(): void
+    {
+        $this->reservationExistante('SEJOUR_PAYE');
+
+        $message = $this->actingAsJwt($this->client)
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $this->demande(40))
+            ->assertStatus(409)
+            ->json('message');
+
+        $this->assertStringContainsString('Vous avez déjà un séjour réservé dans cet appartement', $message);
+        $this->assertStringContainsString('prolongation', $message);
+    }
+
+    public function test_une_nouvelle_demande_est_possible_apres_un_sejour_termine_annule_ou_expire(): void
+    {
+        Mail::fake();
+
+        foreach (['LIBEREE', 'ANNULEE', 'EXPIREE', 'REFUSEE', 'REMBOURSEE'] as $status) {
+            $this->reservationExistante($status, arriveeDans: -10);
+        }
+
+        $this->actingAsJwt($this->client)
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $this->demande(40))
+            ->assertCreated();
+    }
+
+    public function test_un_sejour_paye_dont_le_depart_est_passe_ne_bloque_plus(): void
+    {
+        Mail::fake();
+        // Passe a LIBEREE automatiquement avant la verification.
+        $this->reservationExistante('SEJOUR_PAYE', arriveeDans: -5, nuits: 3);
+
+        $this->actingAsJwt($this->client)
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $this->demande(40))
+            ->assertCreated();
+    }
+
+    public function test_une_demande_sur_un_autre_appartement_reste_possible(): void
+    {
+        Mail::fake();
+        $autre = Room::where('apartment_number', '!=', $this->room->apartment_number)
+            ->whereNotNull('apartment_number')
+            ->firstOrFail();
+        $this->reservationExistante('SEJOUR_PAYE', room: $autre);
+
+        $this->actingAsJwt($this->client)
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $this->demande(40))
+            ->assertCreated();
+    }
+
+    public function test_un_autre_client_peut_demander_le_meme_appartement(): void
+    {
+        Mail::fake();
+        $this->reservationExistante('EN_ATTENTE');
+
+        $this->actingAsJwt(User::factory()->create())
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $this->demande(40))
+            ->assertCreated();
+    }
+
+    public function test_deux_demandes_du_meme_jour_ont_chacune_leur_mail_et_leur_lien(): void
+    {
+        Mail::fake();
+
+        foreach ([20, 30] as $inDays) {
+            $this->actingAsJwt(User::factory()->create())
+                ->withIdempotencyKey()
+                ->postJson('/api/reservations', $this->demande($inDays))
+                ->assertCreated();
+        }
+
+        [$first, $second] = Reservation::orderBy('id')->get()->all();
+        // Meme jour de demande : meme reference MN+date.
+        $this->assertSame($first->reference(), $second->reference());
+
+        $mails = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->values();
+        $this->assertCount(2, $mails);
+
+        // Chaque bouton « Voir la demande » ouvre SA demande...
+        $this->assertStringEndsWith('id='.$first->id, $mails[0]->actionUrl);
+        $this->assertStringEndsWith('id='.$second->id, $mails[1]->actionUrl);
+
+        // ... et Gmail ne peut pas fusionner les deux mails en une conversation.
+        $this->assertNotSame($mails[0]->mailSubject, $mails[1]->mailSubject);
+        $this->assertNotSame(
+            $mails[0]->headers()->text['X-Entity-Ref-ID'],
+            $mails[1]->headers()->text['X-Entity-Ref-ID']
+        );
+    }
+
     public function test_l_envoi_du_mail_admin_qui_echoue_ne_bloque_pas_la_demande(): void
     {
         Mail::shouldReceive('to')->andThrow(new \RuntimeException('SMTP indisponible'));

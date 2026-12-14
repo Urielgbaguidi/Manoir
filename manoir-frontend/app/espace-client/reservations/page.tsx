@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Plus, X } from "lucide-react";
+import { Eye, Plus, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import DataTable, {
 import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
 import CancelReservationModal from "@/components/reservations/CancelReservationModal";
 import ReservationDetail from "@/components/reservations/ReservationDetail";
+import ReviewModal from "@/components/reservations/ReviewModal";
 import { errorMessage, isRetryableError } from "@/components/reservations/useIdempotentIntent";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
@@ -102,6 +103,7 @@ function ReservationsContent() {
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancellingReservation, setCancellingReservation] = useState<Reservation | null>(null);
+  const [reviewingReservation, setReviewingReservation] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const missingFetched = useRef<string | null>(null);
   const [missingFailed, setMissingFailed] = useState(false);
@@ -364,6 +366,14 @@ function ReservationsContent() {
             icon={Eye}
             href={reservationHref(reservation.id)}
           />
+          {reservation.can_review && (
+            <IconAction
+              label={reservation.review ? "Modifier mon avis" : "Donner mon avis"}
+              icon={Star}
+              tone="warning"
+              onClick={() => setReviewingReservation(reservation)}
+            />
+          )}
           {canCancel(reservation) && (
             <IconAction
               label="Annuler la réservation"
@@ -376,6 +386,17 @@ function ReservationsContent() {
       )
     }
   ];
+
+  const reviewModal = (
+    <ReviewModal
+      reservation={reviewingReservation}
+      onClose={() => setReviewingReservation(null)}
+      onSaved={(review) => {
+        if (reviewingReservation) upsert({ ...reviewingReservation, review });
+        setReviewingReservation(null);
+      }}
+    />
+  );
 
   if (loading) {
     return <PageLoader />;
@@ -433,10 +454,12 @@ function ReservationsContent() {
           extensionsRefreshKey={extensionsRefreshKey}
           onRefresh={() => refreshOne(selected.id)}
           onCancel={() => setCancellingReservation(selected)}
+          onReview={selected.can_review ? () => setReviewingReservation(selected) : undefined}
           // La confirmation est annoncée par le panneau de paiement lui-même.
           onPaid={() => void refreshOne(selected.id)}
         />
         {cancelModal}
+        {reviewModal}
       </div>
     );
   }
@@ -474,6 +497,7 @@ function ReservationsContent() {
       />
 
       {cancelModal}
+      {reviewModal}
     </div>
   );
 }

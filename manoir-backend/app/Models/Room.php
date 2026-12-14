@@ -50,6 +50,11 @@ class Room extends Model
         return $this->hasMany(RoomBlock::class);
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class);
+    }
+
     public function isAvailableForDates(string $checkIn, string $checkOut, ?int $excludeReservationId = null): bool
     {
         if ($this->status !== 'available') {
