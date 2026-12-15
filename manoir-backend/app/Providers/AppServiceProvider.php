@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -31,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureAuthentication();
         $this->configureRateLimiting();
         $this->configurePasswordRules();
+        $this->configureUrls();
 
         Gate::policy(User::class, UserPolicy::class);
     }
@@ -46,6 +48,20 @@ class AppServiceProvider extends ServiceProvider
     private function configurePasswordRules(): void
     {
         Password::defaults(fn (): Password => Password::min(8)->letters()->numbers()->uncompromised());
+    }
+
+    /**
+     * Les liens generes (facture et confirmation d'adresse dans les mails)
+     * partent toujours de APP_URL. Par defaut, Laravel reprend l'adresse de la
+     * requete en cours : un mail envoye pendant un webhook recu par ngrok
+     * contenait donc un lien ngrok.
+     */
+    private function configureUrls(): void
+    {
+        $root = rtrim((string) config('app.url'), '/');
+
+        URL::forceRootUrl($root);
+        URL::forceScheme((string) (parse_url($root, PHP_URL_SCHEME) ?: 'https'));
     }
 
     /**

@@ -1,9 +1,10 @@
 "use client";
 
-import { CheckCircle2, Lock, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/context/ToastContext";
 import { ApiError, api, type PaymentResult } from "@/lib/api";
+import { loadFedaPayCheckout, openFedaPayCheckout } from "@/lib/fedapayCheckout";
 import {
   loadFeexPaySdk,
   prefillFeexPayModal,
@@ -13,6 +14,8 @@ import {
   type FeexPayCallbackResponse,
   type FeexPaySdk
 } from "@/lib/feexpaySdk";
+import { loadKkiapayWidget, openKkiapayPopup } from "@/lib/kkiapayWidget";
+import { leaveForFedaPay, takeAbandonedPayment } from "@/lib/paymentReturn";
 import { formatCurrency } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import VoucherButton from "./VoucherButton";
@@ -20,11 +23,10 @@ import { errorMessage, isRetryableError, useIdempotentIntent } from "./useIdempo
 
 export type PayTarget = { kind: "reservation"; id: number } | { kind: "extension"; id: number };
 
-type PaymentInfo = PaymentResult["payment"];
 type Phase =
   /** Bouton « Payer » prêt : affiché dès que la réservation est validée. */
   | "idle"
-  /** Clic reçu : ouverture de la fenêtre FeexPay. */
+  /** Clic reçu : ouverture de la fenêtre de paiement. */
   | "opening"
   /** Vérification serveur répétée (le client valide sur son téléphone). */
   | "verifying"
@@ -35,16 +37,24 @@ type Phase =
   | "error"
   | "unavailable";
 
-/** Vérification serveur répétée tant que FeexPay n'a pas conclu. */
+/** Vérification serveur répétée tant que le prestataire n'a pas conclu. */
 const POLL_INTERVAL_MS = 4000;
 const POLL_DURATION_MS = 2 * 60 * 1000;
+/** Ensuite, ou quand le client n'a rien lancé : simple suivi en arrière-plan. */
+const WATCH_INTERVAL_MS = 10 * 1000;
+/** Écrans où le client ne fait rien : un succès peut arriver par le webhook. */
+const WATCHED_PHASES: Phase[] = ["idle", "failed", "error"];
 /** Délai maximal d'ouverture de la fenêtre FeexPay (validation de la boutique). */
 const OPEN_TIMEOUT_MS = 15 * 1000;
 
-const SUCCESS_MESSAGE = "Paiement confirmé. Votre Bon de Séjour est disponible.";
-/** Message affiché au client en cas d'échec (sans détail du prestataire). */
-const FAILED_MESSAGE =
-  "Le paiement n'a pas abouti. Aucun montant n'a été validé : vous pouvez réessayer.";
+/** Toasts de résultat (vert, rouge), aussi utilisés par la page de retour. */
+export const PAYMENT_SUCCESS_MESSAGE = "Paiement réussi. Votre Bon de Séjour est disponible.";
+/** Échec, sans détail du prestataire. */
+export const PAYMENT_FAILED_MESSAGE =
+  "Échec du paiement. Aucun montant n'a été validé : vous pouvez réessayer.";
+/** Paiement quitté avant la fin. Le client a pu valider sur son téléphone : on ne dit rien du débit. */
+export const PAYMENT_ABANDONED_MESSAGE =
+  "Échec du paiement : vous avez quitté le paiement avant la fin.";
 
 /** Instance FeexPay unique par page : dernier paiement initialisé. */
 let feexpayOwner: string | null = null;
@@ -108,19 +118,16 @@ function Spinner({ className }: { className?: string }) {
 }
 
 /**
- * Paiement d'un séjour ou d'une prolongation dans la fenêtre officielle
- * FeexPay (SDK JavaScript), pré-remplie avec le compte du client.
+ * Paiement d'un séjour ou d'une prolongation dans la fenêtre officielle du
+ * prestataire actif (PAYMENT_PROVIDER côté serveur) : FedaPay (Checkout.js),
+ * KkiaPay (widget) ou FeexPay (SDK JavaScript), pré-remplie avec le compte du client.
  *
  * Le bouton « Payer » s'affiche immédiatement (le panneau n'est rendu que
  * pour une demande validée). En arrière-plan, la tentative est préparée et le
- * SDK chargé : au clic, la fenêtre FeexPay s'ouvre sans attente.
+ * module chargé : au clic, la fenêtre s'ouvre sans attente.
  *
- * Mobile Money : nom et e-mail du compte, numéro pré-rempli et modifiable.
- * Carte : le client choisit Visa / Mastercard et son pays, puis saisit sa
- * carte sur la page sécurisée FeexPay.
- *
- * Le serveur vérifie toujours le résultat annoncé (en LIVE) : rien n'est
- * deviné côté navigateur. Toast de succès ou d'échec sur la même page.
+ * Le serveur vérifie toujours le résultat annoncé : rien n'est deviné côté
+ * navigateur. Toast de succès ou d'échec sur la même page.
  */
 export default function PaymentPanel({
   target,
@@ -128,7 +135,6 @@ export default function PaymentPanel({
   disabled = false,
   disabledReason,
   suspended = false,
-  onRetryVerification,
   onSuccess
 }: {
   target: PayTarget;
@@ -137,14 +143,13 @@ export default function PaymentPanel({
   disabledReason?: string;
   /** Vérification d'un retour de paiement en cours : le panneau attend. */
   suspended?: boolean;
-  /** Paiement toujours en attente : re-vérifier sans rouvrir un paiement. */
-  onRetryVerification?: () => void;
   onSuccess?: (result: PaymentResult) => void;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
-  const [payment, setPayment] = useState<PaymentInfo | null>(null);
   const [voucher, setVoucher] = useState<PaymentResult["voucher"]>(null);
   const [error, setError] = useState("");
+  /** Paiement préparé, suivi tant que la page reste ouverte. */
+  const [watchedId, setWatchedId] = useState<number | null>(null);
   const { keyFor, reset } = useIdempotentIntent();
   const { showToast } = useToast();
 
@@ -157,6 +162,8 @@ export default function PaymentPanel({
   const preparing = useRef<Promise<PaymentResult | null> | null>(null);
   /** SDK FeexPay initialisé pour la tentative préparée. */
   const feexpayReady = useRef<Promise<FeexPaySdk> | null>(null);
+  /** Retire la fenêtre FedaPay ou KkiaPay ouverte (changement de page). */
+  const closePopup = useRef<(() => void) | null>(null);
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
   const phaseRef = useRef(phase);
@@ -167,37 +174,45 @@ export default function PaymentPanel({
     pollTimer.current = null;
   };
 
+  /** Oublie la tentative préparée : le prochain clic la redemande au serveur. */
+  const forgetPrepared = useCallback(() => {
+    prepared.current = null;
+    feexpayReady.current = null;
+    reset();
+  }, [reset]);
+
+  const showFailure = useCallback(() => {
+    stopPolling();
+    forgetPrepared();
+    setError(PAYMENT_FAILED_MESSAGE);
+    setPhase("failed");
+    showToast(PAYMENT_FAILED_MESSAGE, "error");
+  }, [forgetPrepared, showToast]);
+
   /** Applique la réponse du serveur ; vrai si le paiement est conclu. */
   const settle = useCallback(
     (result: PaymentResult): boolean => {
       if (!mounted.current) return true;
-      setPayment(result.payment);
       if (result.payment.status === "success") {
         stopPolling();
         setVoucher(result.voucher);
         setPhase("success");
-        showToast(SUCCESS_MESSAGE, "success");
+        showToast(PAYMENT_SUCCESS_MESSAGE, "success");
         onSuccessRef.current?.(result);
         return true;
       }
       if (result.payment.status === "failed") {
-        stopPolling();
         // Nouvel essai = nouvelle tentative de paiement.
-        prepared.current = null;
-        feexpayReady.current = null;
-        reset();
-        setError(FAILED_MESSAGE);
-        setPhase("failed");
-        showToast(FAILED_MESSAGE, "error");
+        showFailure();
         return true;
       }
       return false;
     },
-    [reset, showToast]
+    [showFailure, showToast]
   );
 
   /**
-   * Vérification serveur : le serveur interroge FeexPay (LIVE), puis
+   * Vérification serveur : le serveur interroge le prestataire, puis
    * revérifie tant que le paiement est en attente.
    */
   const verify = useCallback(
@@ -223,18 +238,41 @@ export default function PaymentPanel({
           // Coupure ponctuelle : nouvel essai au prochain passage.
         }
         if (!mounted.current) return;
-        if (Date.now() < until) {
-          // FeexPay peut ne pas connaître la transaction tout de suite : la
-          // référence annoncée est renvoyée à chaque vérification.
-          pollTimer.current = window.setTimeout(() => void tick(announced), POLL_INTERVAL_MS);
-        } else {
-          setPhase("waiting");
-        }
+        const late = Date.now() >= until;
+        if (late) setPhase("waiting");
+        // FeexPay peut ne pas connaître la transaction tout de suite : la
+        // référence annoncée est renvoyée à chaque vérification.
+        pollTimer.current = window.setTimeout(
+          () => void tick(announced),
+          late ? WATCH_INTERVAL_MS : POLL_INTERVAL_MS
+        );
       };
 
       await tick(transactionId);
     },
     [settle, showToast]
+  );
+
+  /**
+   * Paiement quitté sans résultat (fenêtre fermée, retour depuis la page
+   * FedaPay) : une vérification, puis retour au bouton « Payer » avec un toast
+   * d'échec.
+   */
+  const handleDismissed = useCallback(
+    async (paymentId: number, transactionId?: string | null) => {
+      forgetPrepared();
+      setPhase("verifying");
+      try {
+        const result = await api.verifyPayment(paymentId, transactionId, "failed");
+        if (result.payment.status === "success" && settle(result)) return;
+      } catch {
+        // Statut inconnu : le suivi ci-dessous ou le prochain clic le dira.
+      }
+      if (!mounted.current) return;
+      setPhase("idle");
+      showToast(PAYMENT_ABANDONED_MESSAGE, "error");
+    },
+    [forgetPrepared, settle, showToast]
   );
 
   /** Résultat annoncé par la fenêtre FeexPay (succès, échec ou en attente). */
@@ -316,16 +354,29 @@ export default function PaymentPanel({
             ? await api.payReservation(target.id, key)
             : await api.payExtension(target.id, key);
 
-        if (!mounted.current || settle(result)) return null;
-        if (!result.feexpay) {
+        if (!mounted.current) return null;
+        // Un essai refusé reste payable : « failed » avec de quoi rouvrir la
+        // fenêtre n'est pas un nouvel échec.
+        const payable = Boolean(result.fedapay || result.kkiapay || result.feexpay);
+        if (!payable && settle(result)) return null;
+        if (!payable) {
           setError("Le paiement n'a pas pu être préparé. Réessayez.");
           setPhase("error");
           return null;
         }
 
         prepared.current = result;
-        // SDK chargé et initialisé en arrière-plan, avant le clic.
-        initFeexPay(result).catch(() => undefined);
+        setWatchedId(result.payment.id);
+        // Module chargé en arrière-plan, avant le clic.
+        if (result.fedapay?.payment_url) {
+          // Page hébergée par FedaPay : rien à charger.
+        } else if (result.fedapay) {
+          loadFedaPayCheckout(result.fedapay.checkout_url).catch(() => undefined);
+        } else if (result.kkiapay) {
+          loadKkiapayWidget(result.kkiapay.widget_url).catch(() => undefined);
+        } else {
+          initFeexPay(result).catch(() => undefined);
+        }
         return result;
       } catch (err) {
         if (!mounted.current) return null;
@@ -350,14 +401,89 @@ export default function PaymentPanel({
     mounted.current = true;
     // Un retour FeexPay est en cours de vérification : on ne prépare pas une
     // nouvelle tentative tant que la page n'a pas conclu.
-    if (!disabled && !suspended) void prepare();
+    if (!disabled && !suspended) {
+      const abandoned = takeAbandonedPayment(containerId);
+      if (abandoned) void handleDismissed(abandoned);
+      else void prepare();
+    }
     return () => {
       mounted.current = false;
       stopPolling();
+      closePopup.current?.();
+      closePopup.current = null;
     };
     // Une préparation par cible : pas à chaque rendu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled, suspended, target.kind, target.id]);
+
+  // Bouton « Précédent » depuis la page FedaPay : le navigateur restaure la page
+  // telle quelle, bouton occupé compris. (S'il la recharge, l'effet ci-dessus
+  // s'en occupe.)
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      const abandoned = takeAbandonedPayment(containerId);
+      if (abandoned) {
+        void handleDismissed(abandoned);
+        return;
+      }
+      if (phaseRef.current !== "opening") return;
+      forgetPrepared();
+      setPhase("idle");
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, [containerId, forgetPrepared, handleDismissed]);
+
+  /*
+   * Le webhook du prestataire peut confirmer le paiement sans le client (coupure
+   * réseau, téléphone validé après être revenu sur le site). La page suit donc le
+   * statut enregistré par notre serveur et passe seule au succès.
+   */
+  useEffect(() => {
+    if (!watchedId || !WATCHED_PHASES.includes(phase)) return;
+
+    const check = async () => {
+      // Fenêtre de paiement ouverte : c'est elle qui annonce le résultat.
+      if (
+        document.hidden ||
+        closePopup.current ||
+        document.querySelector(".feexpay-payment-overlay.active")
+      ) {
+        return;
+      }
+      try {
+        const result = await api.getPaymentStatus(watchedId);
+        if (WATCHED_PHASES.includes(phaseRef.current) && result.payment.status === "success") {
+          settle(result);
+        }
+      } catch {
+        // Nouvel essai au prochain passage.
+      }
+    };
+    const handleVisible = () => void check();
+
+    const timer = window.setInterval(check, WATCH_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", handleVisible);
+    };
+  }, [watchedId, phase, settle]);
+
+  // Connexion revenue : le serveur relit le paiement chez le prestataire, puis
+  // repropose le même s'il n'est pas réglé.
+  useEffect(() => {
+    if (disabled || suspended) return;
+    const handleOnline = () => {
+      if (!WATCHED_PHASES.includes(phaseRef.current) || closePopup.current) return;
+      forgetPrepared();
+      setPhase("idle");
+      void prepare();
+    };
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
+  }, [disabled, suspended, forgetPrepared, prepare]);
 
   /** Ouvre la fenêtre FeexPay dès que le SDK a validé la boutique, puis la pré-remplit. */
   const openFeexPay = async (result: PaymentResult) => {
@@ -392,7 +518,55 @@ export default function PaymentPanel({
     throw new Error("La fenêtre de paiement FeexPay ne répond pas. Réessayez dans un instant.");
   };
 
-  /** Clic sur « Payer » : ouverture de la fenêtre FeexPay. */
+  /**
+   * Ouvre la transaction créée par le serveur : fenêtre FedaPay, ou page
+   * hébergée par FedaPay, qui ramène ensuite sur la réservation.
+   */
+  const openFedaPay = async (result: PaymentResult) => {
+    if (!result.fedapay) return;
+    if (result.fedapay.payment_url) {
+      leaveForFedaPay(containerId, result.payment.id, result.fedapay.payment_url);
+      // Le bouton reste occupé le temps de quitter la page.
+      await sleep(OPEN_TIMEOUT_MS);
+      return;
+    }
+    const paymentId = result.payment.id;
+    const close = await openFedaPayCheckout(result.fedapay, (outcome) => {
+      closePopup.current = null;
+      if (!mounted.current) return;
+      if (outcome === "dismissed") {
+        void handleDismissed(paymentId);
+        return;
+      }
+      // Même un résultat « réussi » est relu par le serveur chez FedaPay.
+      forgetPrepared();
+      void verify(paymentId);
+    });
+    // Page quittée pendant le chargement du module : rien ne doit rester ouvert.
+    if (mounted.current) closePopup.current = close;
+    else close();
+  };
+
+  /** Ouvre le widget KkiaPay, qui crée la transaction. */
+  const openKkiapay = async (result: PaymentResult) => {
+    if (!result.kkiapay) return;
+    const paymentId = result.payment.id;
+    const close = await openKkiapayPopup(result.kkiapay, ({ outcome, transactionId }) => {
+      closePopup.current = null;
+      if (!mounted.current) return;
+      if (outcome === "dismissed" || !transactionId) {
+        void handleDismissed(paymentId, transactionId);
+        return;
+      }
+      // Même un résultat « réussi » est relu par le serveur chez KkiaPay.
+      forgetPrepared();
+      void verify(paymentId, transactionId);
+    });
+    if (mounted.current) closePopup.current = close;
+    else close();
+  };
+
+  /** Clic sur « Payer » : ouverture de la fenêtre du prestataire. */
   const handlePayClick = async () => {
     if (phase === "opening" || phase === "verifying") return;
     setError("");
@@ -400,8 +574,10 @@ export default function PaymentPanel({
 
     try {
       const result = prepared.current ?? (await prepare());
-      if (!result?.feexpay || !mounted.current) return;
-      await openFeexPay(result);
+      if (!result || !mounted.current) return;
+      if (result.fedapay) await openFedaPay(result);
+      else if (result.kkiapay) await openKkiapay(result);
+      else await openFeexPay(result);
       if (mounted.current && phaseRef.current === "opening") setPhase("idle");
     } catch (err) {
       if (!mounted.current) return;
@@ -412,9 +588,7 @@ export default function PaymentPanel({
 
   /** Nouvel essai après un échec : nouvelle tentative de paiement. */
   const handleRetry = () => {
-    reset();
-    prepared.current = null;
-    feexpayReady.current = null;
+    forgetPrepared();
     setPhase("idle");
     void handlePayClick();
   };
@@ -426,21 +600,6 @@ export default function PaymentPanel({
           <Spinner />
           Vérification de votre paiement…
         </p>
-        {onRetryVerification && (
-          <>
-            <p className="text-cream/60">
-              Le paiement n&apos;est pas encore confirmé. S&apos;il est validé de votre côté
-              (téléphone), vérifiez à nouveau dans un instant.
-            </p>
-            <button
-              type="button"
-              onClick={onRetryVerification}
-              className="inline-flex items-center gap-2 rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-cream/80 hover:border-gold/60"
-            >
-              <RefreshCw size={14} /> Vérifier à nouveau
-            </button>
-          </>
-        )}
       </div>
     );
   }
@@ -515,25 +674,11 @@ export default function PaymentPanel({
       {/* Conteneur du SDK FeexPay (message d'erreur de boutique éventuel). */}
       <div id={containerId} className="hidden" aria-hidden />
 
-      <p className="flex items-start gap-2 text-xs leading-5 text-cream/55">
-        <Lock size={14} className="mt-0.5 shrink-0" />
-        Paiement sécurisé par FeexPay : Mobile Money ou carte bancaire.
-      </p>
-
-      {phase === "waiting" && payment && (
-        <div className="space-y-3 text-sm text-cream/70">
-          <p>
-            Le paiement n&apos;est pas encore confirmé. S&apos;il est validé de votre côté
-            (téléphone), vérifiez à nouveau dans un instant.
-          </p>
-          <button
-            type="button"
-            onClick={() => void verify(payment.id)}
-            className="inline-flex items-center gap-2 rounded-full border border-gold/30 px-5 py-2.5 text-xs font-semibold text-cream/80 hover:border-gold/60"
-          >
-            <RefreshCw size={14} /> Vérifier à nouveau
-          </button>
-        </div>
+      {phase === "waiting" && (
+        <p className="text-sm text-cream/70">
+          Votre paiement n&apos;est pas encore confirmé. Cette page se met à jour dès qu&apos;il
+          l&apos;est.
+        </p>
       )}
 
       {(phase === "failed" || phase === "error") && (

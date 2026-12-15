@@ -29,12 +29,12 @@ const reservationSteps = [
   },
   {
     title: "Paiement du sejour",
-    text: "Une fois la demande validee, le paiement s'ouvre dans l'espace client, avec une heure limite. Le client regle le sejour complet en ligne, par Mobile Money ou par carte bancaire, via FeexPay.",
+    text: "Une fois la demande validee, le paiement s'ouvre dans l'espace client, avec une heure limite. Le client regle le sejour complet en ligne, par Mobile Money ou par carte bancaire.",
     icon: CreditCard
   },
   {
     title: "Confirme et Bon de Sejour",
-    text: "Des que le paiement est confirme par FeexPay, la reservation est confirmee et le Bon de Sejour est disponible au telechargement. Il est a presenter a l'arrivee.",
+    text: "Des que le paiement est confirme, la reservation est confirmee et le Bon de Sejour est disponible au telechargement. Il est a presenter a l'arrivee.",
     icon: CheckCircle2
   }
 ];
@@ -206,12 +206,12 @@ export default function HowToReservePage() {
             <div className="mt-7 space-y-5 text-sm leading-7 text-cream/70">
               <p>
                 Le sejour se paie en une fois, apres validation de la demande : nombre de nuits
-                multiplie par le prix par nuit. Mobile Money ou carte bancaire, via la plateforme
-                securisee FeexPay.
+                multiplie par le prix par nuit. Mobile Money ou carte bancaire, sur une
+                plateforme de paiement securisee.
               </p>
               <p>
-                Le paiement est toujours verifie aupres de FeexPay avant d'etre confirme. Le Bon de
-                Sejour est ensuite disponible dans l'espace client.
+                Le paiement est toujours verifie aupres du prestataire de paiement avant d'etre
+                confirme. Le Bon de Sejour est ensuite disponible dans l'espace client.
               </p>
             </div>
             <div className="mt-7 divide-y divide-gold/10 rounded-2xl border border-gold/15 bg-white/5">

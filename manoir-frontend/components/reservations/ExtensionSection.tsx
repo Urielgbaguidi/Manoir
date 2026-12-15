@@ -34,7 +34,6 @@ export default function ExtensionSection({
   reservation,
   onReservationChanged,
   verifyingPayment = false,
-  onRetryVerification,
   refreshKey
 }: {
   reservation: Reservation;
@@ -42,8 +41,6 @@ export default function ExtensionSection({
   onReservationChanged: () => void;
   /** Un retour FeexPay est en cours de vérification : le paiement attend. */
   verifyingPayment?: boolean;
-  /** Revérifie le paiement revenu de FeexPay (toujours en attente). */
-  onRetryVerification?: () => void;
   /** Change après un retour FeexPay : recharge les prolongations. */
   refreshKey?: number;
 }) {
@@ -229,7 +226,6 @@ export default function ExtensionSection({
               reservation={reservation}
               extension={extension}
               verifyingPayment={verifyingPayment}
-              onRetryVerification={onRetryVerification}
               onPaid={() => {
                 load();
                 onReservationChanged();
@@ -255,7 +251,11 @@ export default function ExtensionSection({
         }
       >
         <ModalActions>
-          <ModalButton variant="secondary" disabled={cancelling} onClick={() => setCancelTarget(null)}>
+          <ModalButton
+            variant="secondary"
+            disabled={cancelling}
+            onClick={() => setCancelTarget(null)}
+          >
             Retour
           </ModalButton>
           <ModalButton variant="danger" disabled={cancelling} onClick={confirmCancel}>
@@ -271,7 +271,6 @@ function ExtensionItem({
   reservation,
   extension,
   verifyingPayment,
-  onRetryVerification,
   onPaid,
   onExpired,
   onCancel
@@ -279,7 +278,6 @@ function ExtensionItem({
   reservation: Reservation;
   extension: StayExtension;
   verifyingPayment: boolean;
-  onRetryVerification?: () => void;
   onPaid: () => void;
   onExpired: () => void;
   /** Demande d'annulation (prolongation non payée). */
@@ -344,21 +342,21 @@ function ExtensionItem({
             target={{ kind: "extension", id: extension.id }}
             amount={extension.amount}
             suspended={verifyingPayment}
-            onRetryVerification={onRetryVerification}
             onSuccess={onPaid}
           />
         </div>
       )}
 
-      {(extension.status === "EN_ATTENTE" || (awaitingPayment && !deadlinePassed)) && !verifyingPayment && (
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-semibold text-terracotta-light underline-offset-4 transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
-        >
-          Annuler la demande
-        </button>
-      )}
+      {(extension.status === "EN_ATTENTE" || (awaitingPayment && !deadlinePassed)) &&
+        !verifyingPayment && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-xs font-semibold text-terracotta-light underline-offset-4 transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
+          >
+            Annuler la demande
+          </button>
+        )}
 
       {extension.status === "PAYEE" && voucher && (
         <VoucherButton

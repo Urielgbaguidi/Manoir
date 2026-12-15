@@ -227,9 +227,27 @@ Les champs `extension_status`, `extension_previous_check_out`, `extension_reques
 
 Le backend cree les paiements et met a jour les reservations via les routes de paiement.
 
-Le prestataire de paiement est FeexPay (fenetre du SDK JavaScript officiel, cle uniquement dans `.env`) :
+Trois prestataires sont integres, chacun avec sa fenetre officielle. `PAYMENT_PROVIDER` (`fedapay`, `kkiapay` ou `feexpay`) choisit celui des nouveaux paiements ; un paiement deja ouvert reste suivi chez le prestataire qui l'a cree. Les cles restent dans `.env`.
 
-- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) prepare la tentative et renvoie la configuration du SDK ainsi que le compte du client (nom, e-mail, telephone) qui pre-remplit la fenetre FeexPay ;
+### FedaPay (Checkout.js ou page hebergee)
+
+- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) cree la transaction chez FedaPay avec la cle secrete, donc avec un montant fixe par le serveur, et renvoie sous `fedapay` la cle publique et l'identifiant de la transaction ;
+- `FEDAPAY_CHECKOUT_MODE=popup` ouvre Checkout.js sur le site ; `page` envoie le client sur la page de paiement FedaPay (`fedapay.payment_url`), puis le ramene sur sa reservation ;
+- `POST /api/payments/{id}/verify` relit le statut chez FedaPay, en sandbox comme en live ;
+- `POST /api/webhooks/fedapay` recoit les evenements `transaction.*`. La signature (`X-FEDAPAY-SIGNATURE`) est controlee avec `FEDAPAY_WEBHOOK_SECRET`, puis le statut est relu chez FedaPay.
+
+Les cles doivent correspondre a `FEDAPAY_ENVIRONMENT` (`pk_sandbox_` / `sk_sandbox_`, ou `pk_live_` / `sk_live_`), sinon le paiement en ligne reste ferme. Apres un changement de `.env` : `php artisan config:clear`.
+
+### KkiaPay (widget JavaScript)
+
+- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) renvoie sous `kkiapay` la cle publique, le montant, notre reference et le compte du client ;
+- le widget cree la transaction, puis `POST /api/payments/{id}/verify` (`transaction_id`) relit son statut, son montant et sa reference chez KkiaPay, en sandbox comme en live ;
+- `POST /api/webhooks/kkiapay` controle `x-kkiapay-secret` avec `KKIAPAY_WEBHOOK_SECRET`, puis relit la transaction chez KkiaPay ;
+- apres un echec, le client peut retenter dans la meme fenetre : le paiement passe en echec (`status` = `failed`, `provider_status` = `DECLINED`) mais un second essai accepte le confirme encore.
+
+### FeexPay (SDK JavaScript)
+
+- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) prepare la tentative et renvoie sous `feexpay` la configuration du SDK ainsi que le compte du client (nom, e-mail, telephone) qui pre-remplit la fenetre FeexPay ;
 - `POST /api/payments/{id}/verify` (`transaction_id` annonce par la fenetre) interroge FeexPay, seule source fiable du statut en LIVE.
 
 Aucun fichier de secret de paiement ne doit etre ajoute au depot.

@@ -14,14 +14,15 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Paiements en ligne cote client (fenetre FeexPay).
+ * Paiements en ligne cote client (FedaPay, KkiaPay ou FeexPay, selon
+ * PAYMENT_PROVIDER).
  *
- * 1. `initiate*` prepare la tentative et renvoie la configuration du SDK
- *    FeexPay (cle issue du `.env`) et le compte du client pour pre-remplir ;
- * 2. le client paie dans la fenetre FeexPay ;
- * 3. `verify` interroge FeexPay (LIVE) : seule source fiable du statut.
- * Le webhook FeexPay (FeexPayWebhookController) met aussi le statut a jour
- * cote serveur, notamment si le client ne revient pas sur le site.
+ * 1. `initiate*` prepare la tentative et renvoie de quoi ouvrir la fenetre du
+ *    prestataire, sous la cle qui porte son nom ;
+ * 2. le client paie dans cette fenetre ;
+ * 3. `verify` interroge le prestataire : seule source fiable du statut.
+ * Les webhooks mettent aussi le statut a jour cote serveur, notamment si le
+ * client ne revient pas sur le site.
  */
 class PaymentController extends Controller
 {
@@ -31,12 +32,12 @@ class PaymentController extends Controller
     public function __construct(private readonly PaymentService $payments) {}
 
     /**
-     * Disponibilite du paiement en ligne (cles FeexPay renseignees ou non).
+     * Disponibilite du paiement en ligne (cles du prestataire renseignees ou non).
      */
     public function channels(): JsonResponse
     {
         return response()->json([
-            'provider' => 'feexpay',
+            'provider' => $this->payments->providerName(),
             'mode' => $this->payments->isSandbox() ? 'SANDBOX' : 'LIVE',
             'available' => $this->payments->isAvailable(),
             'channels' => [],
@@ -62,10 +63,11 @@ class PaymentController extends Controller
     }
 
     /**
-     * Verification aupres de FeexPay. `transaction_id` est la reference
-     * annoncee par la fenetre FeexPay : en LIVE, elle n'est retenue que si
-     * FeexPay confirme la transaction (statut, montant, reference du
-     * paiement). Sans reference, la transaction deja connue est reverifiee.
+     * Verification aupres du prestataire. `transaction_id` (KkiaPay et
+     * FeexPay) est la reference annoncee par la fenetre : elle n'est retenue que
+     * si le prestataire la confirme (sauf sandbox FeexPay). Sans reference, la transaction deja connue
+     * est reverifiee (toujours le cas avec FedaPay) ; `outcome` = `failed`
+     * signale alors que le client a annule ou quitte le paiement.
      */
     public function verify(VerifyPaymentRequest $request, string $paymentId): JsonResponse
     {
@@ -75,7 +77,7 @@ class PaymentController extends Controller
         return $this->respond(
             fn () => $transactionId
                 ? $this->payments->confirm($payment, $transactionId, $request->validated('outcome'))
-                : $this->payments->refresh($payment),
+                : $this->payments->verifyReturn($payment, $request->validated('outcome') === 'failed'),
             200
         );
     }
@@ -104,12 +106,10 @@ class PaymentController extends Controller
     private function respond(callable $action, int $successStatus = 201, bool $withCheckout = false): JsonResponse
     {
         try {
-            $payment = $action();
+            return response()->json($this->present($action(), $withCheckout), $successStatus);
         } catch (PaymentException $exception) {
             return $this->failure($exception);
         }
-
-        return response()->json($this->present($payment, $withCheckout), $successStatus);
     }
 
     /**
@@ -137,18 +137,23 @@ class PaymentController extends Controller
             default => 'Finalisez le paiement dans la fenetre de paiement.',
         };
 
+        // De quoi ouvrir la fenetre du prestataire, remis uniquement a la
+        // preparation d'un paiement encore ouvert (y compris apres un refus).
+        $checkout = $withCheckout && ! $payment->isFinal()
+            ? $this->payments->checkoutConfig($payment)
+            : null;
+
         return [
-            // Configuration du SDK FeexPay et compte du client, remis
-            // uniquement a la preparation d'un paiement encore ouvert.
-            'feexpay' => $withCheckout && $payment->status === Payment::STATUS_PENDING && $payment->provider === 'feexpay'
-                ? $this->payments->checkoutConfig($payment)
-                : null,
+            'fedapay' => $payment->provider === 'fedapay' ? $checkout : null,
+            'kkiapay' => $payment->provider === 'kkiapay' ? $checkout : null,
+            'feexpay' => $payment->provider === 'feexpay' ? $checkout : null,
             'message' => $message,
             'payment' => [
                 'id' => $payment->id,
                 'reservation_id' => $payment->reservation_id,
                 'stay_extension_id' => $payment->stay_extension_id,
                 'status' => $payment->status,
+                'provider' => $payment->provider,
                 'provider_status' => $payment->provider_status,
                 'payment_method' => $payment->payment_method,
                 'channel' => $payment->channel,

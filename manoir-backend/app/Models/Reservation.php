@@ -240,7 +240,7 @@ class Reservation extends Model
         }
 
         $hasPaymentInProgress = $this->payments()
-            ->where('status', Payment::STATUS_PENDING)
+            ->open()
             ->where('created_at', '>', now()->subMinutes(30))
             ->exists();
 
@@ -262,7 +262,7 @@ class Reservation extends Model
             // Un paiement lance juste avant l'echeance (validation Mobile
             // Money en cours) ne doit pas voir sa reservation expirer sous lui.
             ->whereDoesntHave('payments', fn ($payments) => $payments
-                ->where('status', Payment::STATUS_PENDING)
+                ->open()
                 ->where('created_at', '>', now()->subMinutes(30)));
 
         if ($userId) {

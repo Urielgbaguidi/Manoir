@@ -31,7 +31,7 @@ class CheckPaymentExpirations extends Command
             })
             // Paiement en cours de validation : on laisse le prestataire conclure.
             ->whereDoesntHave('payments', fn ($payments) => $payments
-                ->where('status', 'pending')
+                ->open()
                 ->where('created_at', '>', now()->subMinutes(30)))
             ->with(['user', 'room'])
             ->get();

@@ -288,17 +288,20 @@ const channelLabels: Record<string, string> = {
   coris: "Coris Money",
   airtel: "Airtel Money",
   vodafone: "Vodafone Cash",
-  card: "Carte bancaire"
+  card: "Carte bancaire",
+  // Paiement d'essai FedaPay (sandbox) : aucun opérateur réel.
+  momo_test: "Mobile Money (test)"
 };
 
 /**
  * Canal de paiement réellement utilisé (MTN, Moov, carte…), tel que
- * renvoyé par l'API. « — » tant qu'il n'est pas connu (paiement non abouti).
+ * renvoyé par l'API. « — » tant que rien n'est payé.
  */
 export function paymentMethodLabel(payment: Payment): string {
   if (payment.channel && channelLabels[payment.channel]) return channelLabels[payment.channel];
   if (payment.payment_method === "card") return "Carte bancaire";
-  return "—";
+  // Payé, mais le prestataire n'a pas précisé le moyen.
+  return payment.status === "success" ? "Paiement en ligne" : "—";
 }
 
 /* --------------------------------- Bons de Séjour --------------------------------- */

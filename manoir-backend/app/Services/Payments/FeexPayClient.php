@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Log;
  * - SANDBOX : le SDK officiel simule le paiement sans appeler FeexPay ; le
  *   resultat qu'il annonce est alors retenu (mode de test uniquement).
  */
-class FeexPayClient
+class FeexPayClient implements PaymentGateway
 {
     /** Cle de `callback_info` qui porte la reference de notre paiement. */
     public const PAYMENT_REFERENCE_KEY = 'manoir_payment';
@@ -49,6 +49,22 @@ class FeexPayClient
     public function trustsWidgetResult(): bool
     {
         return $this->isSandbox();
+    }
+
+    /** Le SDK FeexPay cree lui-meme la transaction, dans le navigateur. */
+    public function opensTransactionServerSide(): bool
+    {
+        return false;
+    }
+
+    public function attemptLifetimeMinutes(): int
+    {
+        return 60;
+    }
+
+    public function openTransaction(Payment $payment): ?string
+    {
+        return null;
     }
 
     /**

@@ -35,6 +35,16 @@
         <env name="JWT_AUDIENCE" value="http://localhost:3000"/>
         <env name="FRONTEND_URL" value="http://localhost:3000"/>
         <env name="GOOGLE_CLIENT_ID" value="test-client-id.apps.googleusercontent.com"/>
+        <env name="PAYMENT_PROVIDER" value="feexpay"/>
+        <env name="FEDAPAY_ENVIRONMENT" value="sandbox"/>
+        <env name="FEDAPAY_PUBLIC_KEY" value="pk_sandbox_phpunit"/>
+        <env name="FEDAPAY_SECRET_KEY" value="sk_sandbox_phpunit"/>
+        <env name="FEDAPAY_WEBHOOK_SECRET" value="wh_sandbox_phpunit"/>
+        <env name="KKIAPAY_SANDBOX" value="true"/>
+        <env name="KKIAPAY_PUBLIC_KEY" value="public_phpunit"/>
+        <env name="KKIAPAY_PRIVATE_KEY" value="tpk_phpunit"/>
+        <env name="KKIAPAY_SECRET" value="tsk_phpunit"/>
+        <env name="KKIAPAY_WEBHOOK_SECRET" value="kkia_webhook_phpunit"/>
         <env name="FEEXPAY_MODE" value="SANDBOX"/>
         <env name="FEEXPAY_API_KEY" value="test_key_phpunit"/>
         <env name="FEEXPAY_SHOP_ID" value="shop_phpunit"/>

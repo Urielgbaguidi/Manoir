@@ -8,7 +8,7 @@ namespace App\Services\Payments;
  * Champs documentes : reference, amount, phoneNumber, status (PENDING,
  * SUCCESSFUL, FAILED), callback_info, reason, description, date.
  */
-final readonly class FeexPayTransaction
+final readonly class FeexPayTransaction implements ProviderTransaction
 {
     /**
      * @param  array<string, mixed>  $body
