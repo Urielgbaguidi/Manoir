@@ -128,7 +128,6 @@ export default function AdminDashboardPage() {
         (r) => stayed.includes(r.status) && sameDay(parseDay(r.check_out), today)
       ),
       pendingRequests: countWhere((r) => r.status === "EN_ATTENTE"),
-      refunds: countWhere((r) => r.status === "ANNULEE"),
       awaitingPayment: countWhere((r) => r.status === "VALIDEE_PAIEMENT_REQUIS")
     };
   }, [reservations]);
@@ -210,7 +209,6 @@ export default function AdminDashboardPage() {
       label: "prolongation(s) à valider",
       href: "/admin/reservations?type=extension"
     },
-    { count: insights.refunds, label: "remboursement(s) à confirmer", href: "/admin/reservations" },
     {
       count: insights.awaitingPayment,
       label: "séjour(s) validé(s) en attente de paiement",

@@ -87,12 +87,12 @@ class ReservationNotificationService
                     'ANNULEE' => self::sendOnce(
                         $reservation,
                         'reservation_cancelled',
-                        "Votre réservation #{$reservation->id} est annulée. Le montant prévu pour le remboursement est de ".number_format((int) ($reservation->cancellation_refund_amount ?? 0), 0, ',', ' ').' FCFA.'
+                        $reservation->cancellationNotice()
                     ),
                     'REMBOURSEE' => self::sendOnce(
                         $reservation,
                         'refund_completed',
-                        'Le remboursement de '.number_format((int) ($reservation->cancellation_refund_amount ?? 0), 0, ',', ' ')." FCFA pour la réservation #{$reservation->id} a été confirmé."
+                        "Le remboursement de votre réservation {$reservation->reference()} a été effectué."
                     ),
                     'LIBEREE' => self::sendOnce(
                         $reservation,

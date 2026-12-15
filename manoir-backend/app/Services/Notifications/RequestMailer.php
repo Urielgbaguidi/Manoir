@@ -56,6 +56,32 @@ class RequestMailer
         ));
     }
 
+    /**
+     * Le client a modifie sa demande encore en attente : l'administration
+     * voit les nouvelles dates avant de la valider.
+     */
+    public function reservationRequestUpdated(Reservation $reservation): void
+    {
+        $reservation->loadMissing(['user', 'room']);
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Demande de réservation {$reservation->reference()} modifiée, séjour {$this->shortPeriod($reservation)}",
+            title: 'Demande de réservation modifiée',
+            paragraphs: ['Le client a modifié sa demande, toujours en attente de votre validation. Voici les nouvelles informations.'],
+            details: [
+                'Type de demande' => 'Réservation modifiée',
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+                'Voyageurs' => (string) $reservation->guests,
+            ],
+            highlight: ['label' => 'Nouveau montant du séjour', 'value' => $this->money((int) $reservation->stay_amount)],
+            actionUrl: $this->adminUrl('reservation', $reservation->id),
+            actionLabel: 'Voir la demande',
+        ));
+    }
+
     public function newExtensionRequest(StayExtension $extension): void
     {
         $extension->loadMissing(['reservation.user', 'reservation.room']);
@@ -113,16 +139,20 @@ class RequestMailer
     {
         $reservation->loadMissing(['user', 'room']);
         $refund = (int) ($reservation->cancellation_refund_amount ?? 0);
+        $wasPaid = $reservation->wasPaid();
+        $reason = $reservation->cancellation_reason;
         $refundHighlight = $refund > 0
             ? ['label' => 'Montant à rembourser', 'value' => $this->money($refund)]
             : null;
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Réservation {$reservation->reference()} annulée par le client, séjour {$this->shortPeriod($reservation)}",
-            title: 'Une réservation a été annulée',
+            mailSubject: ($wasPaid ? 'Séjour payé ' : 'Réservation ')."{$reservation->reference()} annulé".($wasPaid ? '' : 'e')." par le client, séjour {$this->shortPeriod($reservation)}",
+            title: $wasPaid ? 'Un séjour payé a été annulé' : 'Une réservation a été annulée',
             paragraphs: array_values(array_filter([
-                'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
-                $refund > 0 ? 'Un remboursement est à effectuer.' : null,
+                $wasPaid
+                    ? 'Le client a annulé un séjour déjà payé. L\'appartement est de nouveau disponible sur ces dates. La suite est à voir directement avec le client.'
+                    : 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
+                $reason ? 'Motif du client : '.$reason : null,
             ])),
             details: [
                 'Réservation' => $reservation->reference(),
@@ -131,7 +161,9 @@ class RequestMailer
                 'Appartement' => $this->apartmentLabel($reservation),
                 'Séjour' => $this->stayPeriod($reservation),
             ],
-            highlight: $refundHighlight,
+            highlight: $refundHighlight ?? ($wasPaid
+                ? ['label' => 'Montant payé par le client', 'value' => $this->money((int) $reservation->stay_amount)]
+                : null),
             actionUrl: $this->adminUrl('reservation', $reservation->id),
             actionLabel: 'Voir la réservation',
         ));
@@ -140,12 +172,13 @@ class RequestMailer
             mailSubject: "Votre réservation {$reservation->reference()} est annulée",
             title: 'Votre réservation est annulée',
             greeting: 'Bonjour '.$reservation->user->name.',',
-            paragraphs: [
+            paragraphs: array_values(array_filter([
                 'Nous confirmons l\'annulation de votre réservation '.$reservation->reference().' '.$this->stayPeriod($reservation).'.',
-                $refund > 0
-                    ? 'Le remboursement sera effectué sous 48 à 72 heures.'
+                $reason ? 'Votre motif : '.$reason : null,
+                $wasPaid
+                    ? 'Votre motif a été transmis à l\'équipe du Manoir, qui vous contactera pour la suite.'
                     : 'Aucun paiement n\'avait été effectué, l\'annulation est donc sans frais.',
-            ],
+            ])),
             highlight: $refundHighlight,
             actionUrl: $this->frontendUrl('/rooms'),
             actionLabel: 'Réserver à nouveau',

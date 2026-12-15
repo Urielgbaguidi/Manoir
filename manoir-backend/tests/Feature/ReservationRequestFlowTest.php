@@ -171,6 +171,119 @@ class ReservationRequestFlowTest extends TestCase
             ->assertCreated();
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function modification(int $arriveeDans = 30, int $nuits = 3, int $voyageurs = 1): array
+    {
+        return [
+            'check_in' => now()->addDays($arriveeDans)->toDateString(),
+            'check_out' => now()->addDays($arriveeDans + $nuits)->toDateString(),
+            'guests' => $voyageurs,
+            'special_requests' => 'Arrivée tardive vers 22 h',
+        ];
+    }
+
+    public function test_une_demande_en_attente_peut_etre_modifiee_et_l_administration_est_prevenue(): void
+    {
+        Mail::fake();
+        $reservation = $this->reservationExistante('EN_ATTENTE');
+
+        $this->actingAsJwt($this->client)
+            ->putJson("/api/reservations/{$reservation->id}", $this->modification())
+            ->assertOk()
+            ->assertJsonPath('reservation.guests', 1);
+
+        $reservation->refresh();
+        $this->assertSame(now()->addDays(30)->toDateString(), $reservation->check_in->toDateString());
+        $this->assertSame(now()->addDays(33)->toDateString(), $reservation->check_out->toDateString());
+        $this->assertSame('Arrivée tardive vers 22 h', $reservation->special_requests);
+        // Prix recalcule sur la nouvelle duree.
+        $this->assertSame(3 * (int) $this->room->base_price, (int) $reservation->stay_amount);
+        $this->assertSame('EN_ATTENTE', $reservation->status);
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && $mail->title === 'Demande de réservation modifiée');
+    }
+
+    public function test_une_demande_deja_traitee_ne_peut_plus_etre_modifiee(): void
+    {
+        foreach (['VALIDEE_PAIEMENT_REQUIS', 'SEJOUR_PAYE', 'REFUSEE', 'ANNULEE'] as $status) {
+            $reservation = $this->reservationExistante($status);
+
+            $this->actingAsJwt($this->client)
+                ->putJson("/api/reservations/{$reservation->id}", $this->modification())
+                ->assertStatus(422);
+
+            $this->assertSame(now()->addDays(5)->toDateString(), $reservation->fresh()->check_in->toDateString());
+        }
+    }
+
+    public function test_le_nombre_de_voyageurs_est_controle_cote_serveur(): void
+    {
+        Mail::fake();
+        $existante = $this->reservationExistante('EN_ATTENTE', room: Room::where('apartment_number', 2)->firstOrFail());
+
+        // Requete forgee : le navigateur n'est jamais cru.
+        foreach ([0, -1, 11, '1.5', 'abc', null, ''] as $valeur) {
+            $this->actingAsJwt($this->client)
+                ->withIdempotencyKey()
+                ->postJson('/api/reservations', ['guests' => $valeur] + $this->demande())
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('guests');
+
+            $this->actingAsJwt($this->client)
+                ->putJson("/api/reservations/{$existante->id}", ['guests' => $valeur] + $this->modification())
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('guests');
+        }
+
+        $sansVoyageurs = $this->demande();
+        unset($sansVoyageurs['guests']);
+        $this->actingAsJwt($this->client)->withIdempotencyKey()
+            ->postJson('/api/reservations', $sansVoyageurs)
+            ->assertJsonValidationErrors('guests');
+
+        $this->assertSame(1, Reservation::count());
+
+        $this->actingAsJwt($this->client)->withIdempotencyKey()
+            ->postJson('/api/reservations', ['guests' => 10] + $this->demande())
+            ->assertCreated()
+            ->assertJsonPath('reservation.guests', 10);
+    }
+
+    public function test_la_modification_refuse_des_dates_deja_prises_ou_trop_de_voyageurs(): void
+    {
+        $reservation = $this->reservationExistante('EN_ATTENTE');
+        Reservation::create([
+            'user_id' => User::factory()->create()->id,
+            'room_id' => $this->room->id,
+            'category_type' => $this->room->type,
+            'check_in' => now()->addDays(30)->toDateString(),
+            'check_out' => now()->addDays(34)->toDateString(),
+            'guests' => 1, 'total_price' => 1, 'stay_amount' => 1, 'status' => 'SEJOUR_PAYE',
+        ]);
+
+        $this->actingAsJwt($this->client)
+            ->putJson("/api/reservations/{$reservation->id}", $this->modification())
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'L\'appartement n\'est pas disponible sur ces nouvelles dates. Essayez d\'autres dates.');
+
+        $this->actingAsJwt($this->client)
+            ->putJson("/api/reservations/{$reservation->id}", $this->modification(arriveeDans: 50, voyageurs: 20))
+            ->assertStatus(422);
+
+        $this->assertSame(now()->addDays(5)->toDateString(), $reservation->fresh()->check_in->toDateString());
+    }
+
+    public function test_un_client_ne_peut_pas_modifier_la_demande_d_un_autre(): void
+    {
+        $reservation = $this->reservationExistante('EN_ATTENTE');
+
+        $this->actingAsJwt(User::factory()->create())
+            ->putJson("/api/reservations/{$reservation->id}", $this->modification())
+            ->assertNotFound();
+    }
+
     public function test_deux_demandes_du_meme_jour_ont_chacune_leur_mail_et_leur_lien(): void
     {
         Mail::fake();

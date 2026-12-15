@@ -31,6 +31,7 @@ class Reservation extends Model
         'paid_at',
         'stay_paid_at',
         'cancelled_at',
+        'cancellation_reason',
         'refunded_at',
         'released_at',
         'released_by_admin_id',
@@ -113,6 +114,32 @@ class Reservation extends Model
     public function review(): HasOne
     {
         return $this->hasOne(Review::class);
+    }
+
+    /**
+     * De l'argent a-t-il ete encaisse pour cette reservation ? Reste vrai
+     * apres une annulation : c'est ce qui appelle un remboursement.
+     */
+    public function wasPaid(): bool
+    {
+        return $this->stay_paid_at !== null
+            || $this->paid_at !== null
+            || (int) $this->cancellation_refund_amount > 0;
+    }
+
+    /**
+     * Message du client apres l'annulation. Aucun montant ni delai n'est
+     * promis pour un sejour paye : l'equipe gere la suite hors du site.
+     */
+    public function cancellationNotice(): string
+    {
+        $refund = (int) $this->cancellation_refund_amount;
+
+        return match (true) {
+            $refund > 0 => "Votre réservation {$this->reference()} est annulée. Le remboursement prévu est de ".number_format($refund, 0, ',', ' ').' FCFA.',
+            $this->wasPaid() => "Votre réservation {$this->reference()} est annulée. Votre motif a été transmis à l’équipe du Manoir, qui vous contactera pour la suite.",
+            default => "Votre réservation {$this->reference()} est annulée. Aucun paiement n’avait été effectué.",
+        };
     }
 
     /**

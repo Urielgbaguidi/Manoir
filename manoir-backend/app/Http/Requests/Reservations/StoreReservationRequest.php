@@ -30,8 +30,21 @@ class StoreReservationRequest extends FormRequest
             'check_in' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
             'check_out' => ['required', 'date_format:Y-m-d', 'after:check_in'],
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
-            'guests' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'guests' => ['required', 'integer', 'min:1', 'max:'.config('booking.max_guests', 10)],
             'special_requests' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'guests.required' => 'Indiquez le nombre de voyageurs.',
+            'guests.integer' => 'Le nombre de voyageurs doit être un nombre entier.',
+            'guests.min' => 'Il faut au moins 1 voyageur.',
+            'guests.max' => 'Le nombre de voyageurs ne peut pas dépasser :max.',
         ];
     }
 }

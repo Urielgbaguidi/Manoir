@@ -134,7 +134,6 @@ GET    /api/admin/occupied-rooms
 POST   /api/admin/reservations/{id}/approve
 POST   /api/admin/reservations/{id}/reject
 POST   /api/admin/reservations/{id}/release-room
-POST   /api/admin/reservations/{id}/mark-refunded
 POST   /api/admin/reservations/{id}/extension/approve
 POST   /api/admin/reservations/{id}/extension/reject
 POST   /api/admin/reservations/check-conflicts

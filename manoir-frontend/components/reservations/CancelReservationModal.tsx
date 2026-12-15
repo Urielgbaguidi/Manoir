@@ -1,49 +1,17 @@
 "use client";
 
 import { TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import type { Reservation } from "@/lib/api";
 import {
-  formatCurrency,
   formatStayPeriod,
-  parseDay,
+  isPaidStatus,
   reservationRef,
-  reservationTitle,
-  todayIso
+  reservationTitle
 } from "@/lib/reservationDisplay";
 
-const daysBetween = (from?: string, to?: string) => {
-  const start = parseDay(from);
-  const end = parseDay(to);
-  if (!start || !end) return 0;
-  return Math.max(0, Math.round((end.getTime() - start.getTime()) / 86_400_000));
-};
-
-/** Estimation affichée avant confirmation ; le serveur refait le calcul. */
-function cancellationPreview(reservation: Reservation) {
-  if (reservation.status !== "CONFIRMEE") {
-    return null;
-  }
-
-  const depositAmount = Number(reservation.deposit_amount ?? reservation.total_price ?? 0);
-  const today = todayIso();
-  const consumedDays = daysBetween(reservation.created_at, today);
-
-  if (today >= reservation.check_in.slice(0, 10)) {
-    return { depositAmount, consumedDays, retainedAmount: depositAmount, refundAmount: 0 };
-  }
-
-  const retainedAmount = Math.min(
-    depositAmount,
-    consumedDays * Number(reservation.deposit_daily_rate ?? 0)
-  );
-  return {
-    depositAmount,
-    consumedDays,
-    retainedAmount,
-    refundAmount: Math.max(0, depositAmount - retainedAmount)
-  };
-}
+const MIN_REASON = 5;
 
 export default function CancelReservationModal({
   reservation,
@@ -55,9 +23,30 @@ export default function CancelReservationModal({
   reservation: Reservation | null;
   cancelling: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  /** `reason` : motif du client, demandé pour un séjour déjà payé. */
+  onConfirm: (reason?: string) => void;
 }) {
-  const preview = reservation ? cancellationPreview(reservation) : null;
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState("");
+  const needsReason = reservation ? isPaidStatus(reservation.status) : false;
+
+  useEffect(() => {
+    setReason("");
+    setReasonError("");
+  }, [reservation?.id]);
+
+  const confirm = () => {
+    if (!needsReason) {
+      onConfirm();
+      return;
+    }
+    const text = reason.trim();
+    if (text.length < MIN_REASON) {
+      setReasonError("Indiquez le motif de votre annulation en quelques mots.");
+      return;
+    }
+    onConfirm(text);
+  };
 
   return (
     <Modal
@@ -84,60 +73,57 @@ export default function CancelReservationModal({
             </p>
           </div>
 
-          {preview ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Amount label="Acompte payé" value={formatCurrency(preview.depositAmount)} />
-              <Amount label="Jours consommés" value={String(preview.consumedDays)} />
-              <Amount label="Montant retenu" value={formatCurrency(preview.retainedAmount)} />
-              <Amount
-                label="Montant remboursé"
-                value={formatCurrency(preview.refundAmount)}
-                highlight
-              />
-            </div>
+          {needsReason ? (
+            <p className="rounded-xl border border-gold/25 bg-gold/[0.08] p-4 text-sm leading-6 text-cream/75">
+              Ce séjour est déjà payé. Votre motif est transmis à l&apos;équipe du Manoir, qui vous
+              contactera pour la suite.
+            </p>
           ) : (
             <p className="rounded-xl border border-olive/25 bg-olive/10 p-4 text-sm text-cream/75">
               Aucun paiement n&apos;a été effectué : l&apos;annulation est sans frais.
             </p>
           )}
 
+          {needsReason && (
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-[#2C2416]">
+                Motif de l&apos;annulation (obligatoire)
+              </span>
+              <textarea
+                rows={4}
+                maxLength={1000}
+                value={reason}
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  if (reasonError) setReasonError("");
+                }}
+                aria-required
+                aria-invalid={!!reasonError}
+                placeholder="Ex. : mon voyage est reporté"
+                data-gramm="false"
+                data-gramm_editor="false"
+                data-enable-grammarly="false"
+                data-lt-active="false"
+                className="block w-full resize-none rounded-xl border border-[#E3D3C4] bg-white px-4 py-3 text-sm leading-6 text-[#2C2416] caret-[#8B5A2B] outline-none transition placeholder:text-[#9A8B7E] focus:border-[#8B5A2B]/60 focus:ring-4 focus:ring-[#8B5A2B]/15"
+              />
+              {reasonError && (
+                <span role="alert" className="mt-1 block text-xs font-semibold text-[#B5432A]">
+                  {reasonError}
+                </span>
+              )}
+            </label>
+          )}
+
           <ModalActions>
             <ModalButton variant="secondary" disabled={cancelling} onClick={onClose}>
               Retour
             </ModalButton>
-            <ModalButton variant="danger" disabled={cancelling} onClick={onConfirm}>
+            <ModalButton variant="danger" disabled={cancelling} onClick={confirm}>
               {cancelling ? "Annulation…" : "Oui, annuler la réservation"}
             </ModalButton>
           </ModalActions>
         </div>
       )}
     </Modal>
-  );
-}
-
-function Amount({
-  label,
-  value,
-  highlight = false
-}: {
-  label: string;
-  value: string;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      className={
-        highlight
-          ? "rounded-xl border border-olive/25 bg-olive/10 p-4"
-          : "rounded-xl border border-gold/10 bg-white/5 p-4"
-      }
-    >
-      <p className="text-[9px] uppercase tracking-widest text-cream/45">{label}</p>
-      <p
-        className={`mt-1 font-display text-xl font-bold ${highlight ? "text-olive-light" : "text-cream"}`}
-      >
-        {value}
-      </p>
-    </div>
   );
 }

@@ -249,7 +249,8 @@ export default function EspaceClientAccueil() {
             <InfoBlock index={4} title="Prolongation et annulation">
               Pendant un séjour payé, après au moins une nuit sur place, vous pouvez demander une
               prolongation : elle est validée par notre équipe puis réglée en ligne. Une demande pas
-              encore payée peut être annulée sans frais jusqu'au jour de l'arrivée.
+              encore payée peut être annulée sans frais jusqu'au jour de l'arrivée. Un séjour payé
+              s'annule jusqu'à la veille, avec un motif transmis à notre équipe.
             </InfoBlock>
           </div>
         </section>

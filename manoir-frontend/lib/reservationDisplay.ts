@@ -92,6 +92,14 @@ export const ACTIVE_STATUSES: ReservationStatus[] = [
 export const isPaidStatus = (status: ReservationStatus) =>
   status === "SEJOUR_PAYE" || status === "CONFIRMEE";
 
+/**
+ * De l'argent a été encaissé pour cette réservation (reste vrai une fois
+ * annulée) : c'est ce qui appelle un remboursement.
+ */
+export const wasPaid = (reservation: Reservation) =>
+  Boolean(reservation.stay_paid_at || reservation.paid_at) ||
+  Number(reservation.cancellation_refund_amount ?? 0) > 0;
+
 export const formatCurrency = (value = 0) => `${Number(value || 0).toLocaleString("fr-FR")} FCFA`;
 
 export const parseDay = (value?: string | null) => {
@@ -355,7 +363,14 @@ export function availableDocuments(reservation: Reservation): DocumentKind[] {
 
   if (hasDeposit) docs.push("deposit");
   if (hasStayInvoice && !hasVoucher) docs.push("stay");
-  if (reservation.status === "ANNULEE" || reservation.status === "REMBOURSEE")
+  // Séjour payé puis annulé : le montant est convenu avec l'équipe, un bon
+  // d'annulation « 0 FCFA à rembourser » serait trompeur.
+  const refundAgreedWithTeam =
+    wasPaid(reservation) && Number(reservation.cancellation_refund_amount ?? 0) === 0;
+  if (
+    (reservation.status === "ANNULEE" || reservation.status === "REMBOURSEE") &&
+    !refundAgreedWithTeam
+  )
     docs.push("cancellation");
   return docs;
 }

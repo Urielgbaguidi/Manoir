@@ -172,6 +172,8 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     Route::get('/reservations/{id}/payments', [ReservationController::class, 'payments']);
     Route::post('/reservations/{id}/invoice-download', [ReservationController::class, 'markInvoiceDownloaded']);
     Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel']);
+    // Modification d'une demande tant qu'elle est en attente de validation.
+    Route::put('/reservations/{id}', [ReservationController::class, 'update']);
     Route::post('/reservations/{id}/masquer', [ReservationController::class, 'masquer']);
 
     // Avis : uniquement sur un sejour termine, modifiable ensuite.
@@ -224,7 +226,6 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::post('/reservations/check-conflicts', [AdminReservationController::class, 'checkConflicts']);
     Route::post('/reservations/{id}/approve', [AdminReservationController::class, 'approve']);
     Route::post('/reservations/{id}/reject', [AdminReservationController::class, 'reject']);
-    Route::post('/reservations/{id}/mark-refunded', [AdminReservationController::class, 'markRefunded']);
 
     // Demandes de prolongation.
     Route::get('/reviews', [AdminReviewController::class, 'index']);

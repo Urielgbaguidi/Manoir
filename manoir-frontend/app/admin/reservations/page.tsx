@@ -10,7 +10,6 @@ import {
   Eye,
   Mail,
   Phone,
-  RefreshCcw,
   X,
   XCircle,
   type LucideIcon
@@ -31,7 +30,8 @@ import {
   formatDateTime,
   reservationRef,
   reservationRefDay,
-  reservationStatusColor
+  reservationStatusColor,
+  wasPaid
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import { AdminPageHeader } from "@/components/dashboard/admin/AdminShell";
@@ -84,8 +84,7 @@ const statusOptions: Record<RequestType, { key: string; label: string; statuses:
     { key: "PAYEE", label: "Payée", statuses: ["SEJOUR_PAYE", "CONFIRMEE"] },
     { key: "REFUSEE", label: "Refusée", statuses: ["REFUSEE"] },
     { key: "EXPIREE", label: "Expirée", statuses: ["EXPIREE"] },
-    { key: "ANNULEE", label: "Annulée", statuses: ["ANNULEE"] },
-    { key: "REMBOURSEE", label: "Remboursée", statuses: ["REMBOURSEE"] },
+    { key: "ANNULEE", label: "Annulée", statuses: ["ANNULEE", "REMBOURSEE"] },
     { key: "LIBEREE", label: "Séjour terminé", statuses: ["LIBEREE"] }
   ],
   extension: [
@@ -273,7 +272,6 @@ function AdminRequests() {
   /** Demande en cours de validation (`reservation-12`) : bloque le double clic. */
   const [approving, setApproving] = useState<string | null>(null);
   const [details, setDetails] = useState<DetailsTarget | null>(null);
-  const [refundTarget, setRefundTarget] = useState<Reservation | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -475,25 +473,6 @@ function AdminRequests() {
     }
   };
 
-  const markRefunded = async () => {
-    if (!refundTarget) return;
-    setSubmitting(true);
-    try {
-      const response = await api.markReservationRefunded(refundTarget.id);
-      showToast(response.message || "Remboursement marqué comme effectué.", "success");
-      setRefundTarget(null);
-      setDetails(null);
-      loadRequests();
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Le remboursement n'a pas pu être confirmé.",
-        "error"
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const exportPdf = async () => {
     if (table.type !== "reservation" || table.data.data.length === 0 || exportingReport) return;
     setExportingReport(true);
@@ -552,16 +531,6 @@ function AdminRequests() {
             icon: X,
             tone: "danger" as const,
             run: () => openReject({ kind: "reservation", item: reservation })
-          }
-        ]
-      : []),
-    ...(reservation.status === "ANNULEE"
-      ? [
-          {
-            label: "Marquer comme remboursée",
-            icon: RefreshCcw,
-            tone: "success" as const,
-            run: () => setRefundTarget(reservation)
           }
         ]
       : [])
@@ -650,9 +619,9 @@ function AdminRequests() {
       render: (r) => (
         <>
           {formatAmount(reservationAmount(r))}
-          {(r.status === "ANNULEE" || r.status === "REMBOURSEE") && (
-            <span className="block text-xs font-normal text-orange-300">
-              À rembourser : {formatAmount(r.cancellation_refund_amount)}
+          {r.status === "ANNULEE" && wasPaid(r) && (
+            <span className="block text-xs font-normal text-terracotta-light">
+              Payée avant l&apos;annulation
             </span>
           )}
         </>
@@ -945,7 +914,7 @@ function AdminRequests() {
       {/* Fiche detaillee */}
       <Modal
         open={!!details}
-        onClose={() => !pending && !refundTarget && setDetails(null)}
+        onClose={() => !pending && setDetails(null)}
         busy={submitting}
         maxWidth="max-w-2xl"
       >
@@ -1069,45 +1038,6 @@ function AdminRequests() {
           </div>
         )}
       </Modal>
-
-      {/* Confirmation du remboursement */}
-      <Modal
-        open={!!refundTarget}
-        onClose={() => setRefundTarget(null)}
-        busy={submitting}
-        zIndex="z-[120]"
-        icon={RefreshCcw}
-        title="Confirmer le remboursement"
-        description={
-          refundTarget
-            ? `Réservation ${reservationRef(refundTarget)} · ${refundTarget.user?.name || "Client"}`
-            : undefined
-        }
-      >
-        {refundTarget && (
-          <>
-            <p className="text-sm leading-6 text-cream/70">
-              Le remboursement de{" "}
-              <strong className="text-cream">
-                {formatAmount(refundTarget.cancellation_refund_amount)}
-              </strong>{" "}
-              sera marqué comme effectué et le client en sera informé.
-            </p>
-            <ModalActions>
-              <ModalButton
-                variant="secondary"
-                disabled={submitting}
-                onClick={() => setRefundTarget(null)}
-              >
-                Annuler
-              </ModalButton>
-              <ModalButton disabled={submitting} onClick={markRefunded}>
-                {submitting ? "Envoi…" : "Oui, c'est remboursé"}
-              </ModalButton>
-            </ModalActions>
-          </>
-        )}
-      </Modal>
     </div>
   );
 }
@@ -1208,10 +1138,11 @@ function ReservationDetails({
             {formatStamp(reservation.stay_paid_at || reservation.paid_at)}
           </DetailRow>
         )}
-        {(reservation.status === "ANNULEE" || reservation.status === "REMBOURSEE") && (
-          <DetailRow label="À rembourser">
-            {formatAmount(reservation.cancellation_refund_amount)}
-          </DetailRow>
+        {reservation.cancelled_at && (
+          <DetailRow label="Annulée le">{formatStamp(reservation.cancelled_at)}</DetailRow>
+        )}
+        {reservation.status === "ANNULEE" && wasPaid(reservation) && (
+          <DetailRow label="Paiement">Payée avant l&apos;annulation</DetailRow>
         )}
         {reservation.released_at && (
           <DetailRow label="Terminé le">{formatStamp(reservation.released_at)}</DetailRow>
@@ -1227,10 +1158,19 @@ function ReservationDetails({
         </div>
       )}
 
+      {reservation.cancellation_reason && (
+        <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
+          <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
+            Motif d&apos;annulation du client
+          </span>
+          {reservation.cancellation_reason}
+        </div>
+      )}
+
       {reservation.admin_notes && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
           <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
-            Note de l&apos;administration
+            {reservation.status === "REFUSEE" ? "Motif du refus" : <>Note de l&apos;administration</>}
           </span>
           {reservation.admin_notes}
         </div>

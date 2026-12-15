@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Reservations\CancelReservationRequest;
 use App\Http\Requests\Reservations\StoreReservationRequest;
+use App\Http\Requests\Reservations\UpdateReservationRequest;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
@@ -15,6 +17,8 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ReservationController extends Controller
 {
@@ -89,14 +93,8 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        // Nombre de voyageurs reellement controle (<= capacite de l'appartement).
-        $maxGuests = (int) $room->max_occupants;
-        $guests = (int) ($request->integer('guests') ?: $maxGuests);
-        if ($guests < 1 || $guests > $maxGuests) {
-            return response()->json([
-                'message' => "Le nombre de voyageurs doit etre compris entre 1 et {$maxGuests}.",
-            ], 422);
-        }
+        // De 1 a 10, impose par StoreReservationRequest.
+        $guests = $request->integer('guests');
 
         // Les tarifs de l'appartement priment sur ceux de la categorie : chaque
         // appartement est choisi individuellement et affiche son propre prix.
@@ -133,6 +131,84 @@ class ReservationController extends Controller
             'message' => 'Votre demande a bien ete envoyee. Vous serez prevenu par email des sa validation ; aucun paiement n\'est demande avant.',
             'reservation' => $reservation->load('room'),
         ], 201);
+    }
+
+    /**
+     * Modification d'une demande encore EN_ATTENTE (pas encore traitee par
+     * l'administration) : nouvelles dates, voyageurs, demandes speciales.
+     * Le prix est recalcule et l'administration est prevenue.
+     */
+    public function update(UpdateReservationRequest $request, string $id, RequestMailer $mailer): JsonResponse
+    {
+        $reservation = Reservation::where('user_id', Auth::id())
+            ->with(['room', 'user'])
+            ->findOrFail($id);
+
+        if ($reservation->status !== 'EN_ATTENTE') {
+            return response()->json([
+                'message' => 'Seule une demande encore en attente de validation peut être modifiée.',
+            ], 422);
+        }
+
+        $room = $reservation->room;
+
+        if (! $room) {
+            return response()->json(['message' => 'Cette demande ne peut pas être modifiée.'], 422);
+        }
+
+        $checkIn = Carbon::parse($request->validated('check_in'))->startOfDay();
+        $checkOut = Carbon::parse($request->validated('check_out'))->startOfDay();
+        $nights = max(1, (int) $checkIn->diffInDays($checkOut));
+
+        if ($nights > (int) config('booking.max_nights', 90)) {
+            return response()->json([
+                'message' => 'La durée du séjour ne peut excéder '.config('booking.max_nights', 90).' nuits.',
+            ], 422);
+        }
+
+        $guests = $request->integer('guests');
+
+        if (! $room->isAvailableForDates($checkIn->toDateString(), $checkOut->toDateString(), $reservation->id)) {
+            return response()->json([
+                'message' => 'L\'appartement n\'est pas disponible sur ces nouvelles dates. Essayez d\'autres dates.',
+            ], 422);
+        }
+
+        $category = RoomCategory::where('type', $reservation->category_type ?: $room->type)->first();
+        $pricePerNight = (int) ($room->base_price ?: $category?->price_per_night ?: 0);
+        $stayAmount = $nights * $pricePerNight;
+
+        // Statut relu sous verrou : l'administration a pu traiter la demande
+        // entre-temps, et une demande validee ne doit plus changer de dates.
+        $updated = DB::transaction(function () use ($reservation, $request, $checkIn, $checkOut, $guests, $stayAmount): bool {
+            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== 'EN_ATTENTE') {
+                return false;
+            }
+
+            return $locked->update([
+                'check_in' => $checkIn->toDateString(),
+                'check_out' => $checkOut->toDateString(),
+                'guests' => $guests,
+                'special_requests' => $request->validated('special_requests'),
+                'total_price' => $stayAmount,
+                'stay_amount' => $stayAmount,
+            ]);
+        });
+
+        if (! $updated) {
+            return response()->json([
+                'message' => 'Votre demande vient d\'être traitée par l\'équipe du Manoir : elle ne peut plus être modifiée.',
+            ], 422);
+        }
+
+        $mailer->reservationRequestUpdated($reservation->fresh(['user', 'room']));
+
+        return response()->json([
+            'message' => 'Votre demande a été modifiée. L\'équipe du Manoir en est informée.',
+            'reservation' => $reservation->fresh(['room', 'payments', 'user', 'extensions', 'vouchers', 'review']),
+        ]);
     }
 
     /**
@@ -250,7 +326,12 @@ class ReservationController extends Controller
         return response()->json($payments);
     }
 
-    public function cancel(string $id, RequestMailer $mailer): JsonResponse
+    /**
+     * Annulation par le client, avant l'arrivee. Pour un sejour deja paye, il
+     * donne un motif, transmis par mail a l'administration : c'est elle qui
+     * traite le remboursement, le site n'en calcule ni n'en promet aucun.
+     */
+    public function cancel(CancelReservationRequest $request, string $id, RequestMailer $mailer): JsonResponse
     {
         $reservation = Reservation::where('user_id', Auth::id())
             ->with(['room', 'payments', 'user'])
@@ -258,10 +339,26 @@ class ReservationController extends Controller
 
         $reservation->expireIfPaymentDeadlinePassed();
 
-        if (! in_array($reservation->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'CONFIRMEE'], true)) {
+        if (! in_array($reservation->status, Reservation::ACTIVE_STATUSES, true)) {
             return response()->json([
                 'message' => 'Cette reservation ne peut pas etre annulee.',
             ], 422);
+        }
+
+        // Sejour paye : le jour de l'arrivee, il est considere comme commence.
+        if ($reservation->status === 'SEJOUR_PAYE'
+            && $reservation->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())) {
+            return response()->json([
+                'message' => 'Un séjour payé peut être annulé jusqu\'à la veille de l\'arrivée. Contactez l\'équipe du Manoir.',
+            ], 422);
+        }
+
+        $reason = $request->validated('reason');
+
+        if ($reason === null && in_array($reservation->status, ['SEJOUR_PAYE', 'CONFIRMEE'], true)) {
+            throw ValidationException::withMessages([
+                'reason' => 'Indiquez le motif de votre annulation.',
+            ]);
         }
 
         // Une arrivee prevue aujourd'hui reste annulable : le client doit
@@ -273,15 +370,12 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        $calculation = $this->calculateCancellation($reservation);
         $documentNumber = 'ANN-'.now()->format('Y').'-'.str_pad((string) $reservation->id, 5, '0', STR_PAD_LEFT);
 
         $reservation->update([
             'status' => 'ANNULEE',
             'cancelled_at' => now(),
-            'cancellation_consumed_days' => $calculation['consumed_days'],
-            'cancellation_retained_amount' => $calculation['retained_amount'],
-            'cancellation_refund_amount' => $calculation['refund_amount'],
+            'cancellation_reason' => $reason,
             'cancellation_document_number' => $documentNumber,
         ]);
 
@@ -294,7 +388,7 @@ class ReservationController extends Controller
         ReservationNotificationService::sendOnce(
             $reservation,
             'reservation_cancelled',
-            "Votre réservation #{$reservation->id} est annulée. Le remboursement prévu est de ".number_format((int) $calculation['refund_amount'], 0, ',', ' ').' FCFA sous 48h à 72h.'
+            $reservation->cancellationNotice()
         );
 
         // Client prevenu, administration alertee (envoi apres la reponse).
@@ -303,48 +397,7 @@ class ReservationController extends Controller
         return response()->json([
             'message' => 'Reservation annulee avec succes.',
             'reservation' => $reservation,
-            'cancellation' => $calculation,
         ]);
-    }
-
-    private function calculateCancellation(Reservation $reservation): array
-    {
-        $depositAmount = $reservation->status === 'CONFIRMEE'
-            ? (int) ($reservation->deposit_amount ?? $reservation->total_price)
-            : 0;
-        $dailyRate = (int) ($reservation->deposit_daily_rate ?: $reservation->room?->deposit ?: 0);
-        $createdAt = Carbon::parse($reservation->created_at)->startOfDay();
-        $cancelledAt = now()->startOfDay();
-        $checkIn = Carbon::parse($reservation->check_in)->startOfDay();
-
-        if ($reservation->status !== 'CONFIRMEE') {
-            return [
-                'deposit_amount' => 0,
-                'consumed_days' => 0,
-                'retained_amount' => 0,
-                'refund_amount' => 0,
-            ];
-        }
-
-        if ($cancelledAt->greaterThanOrEqualTo($checkIn)) {
-            return [
-                'deposit_amount' => $depositAmount,
-                'consumed_days' => max(0, $createdAt->diffInDays($cancelledAt, false)),
-                'retained_amount' => $depositAmount,
-                'refund_amount' => 0,
-            ];
-        }
-
-        $consumedDays = max(0, $createdAt->diffInDays($cancelledAt, false));
-        $retainedAmount = min($depositAmount, $consumedDays * $dailyRate);
-        $refundAmount = max(0, $depositAmount - $retainedAmount);
-
-        return [
-            'deposit_amount' => $depositAmount,
-            'consumed_days' => $consumedDays,
-            'retained_amount' => $retainedAmount,
-            'refund_amount' => $refundAmount,
-        ];
     }
 
     public function markInvoiceDownloaded(Request $request, string $id): JsonResponse

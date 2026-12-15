@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Plus, Star, X } from "lucide-react";
+import { Eye, Pencil, Plus, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import DataTable, {
 } from "@/components/dashboard/admin/DataTable";
 import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
 import CancelReservationModal from "@/components/reservations/CancelReservationModal";
+import EditReservationModal from "@/components/reservations/EditReservationModal";
 import ReservationDetail from "@/components/reservations/ReservationDetail";
 import ReviewModal from "@/components/reservations/ReviewModal";
 import { errorMessage, isRetryableError } from "@/components/reservations/useIdempotentIntent";
@@ -37,7 +38,7 @@ import {
   reservationStatusColor
 } from "@/lib/reservationDisplay";
 
-/** Le client peut annuler tant que sa demande n'est ni validée ni payée. */
+/** Annulable jusqu'au jour de l'arrivée tant que rien n'est payé. */
 const CANCELLABLE: ReservationStatus[] = ["EN_ATTENTE", "VALIDEE_PAIEMENT_REQUIS"];
 
 const statusBadge = reservationStatusColor;
@@ -104,6 +105,7 @@ function ReservationsContent() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancellingReservation, setCancellingReservation] = useState<Reservation | null>(null);
   const [reviewingReservation, setReviewingReservation] = useState<Reservation | null>(null);
+  const [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const missingFetched = useRef<string | null>(null);
   const [missingFailed, setMissingFailed] = useState(false);
@@ -278,11 +280,14 @@ function ReservationsContent() {
     refreshOne(selectedId).then((found) => setMissingFailed(!found));
   }, [loading, selectedId, selected, refreshOne]);
 
-  const handleConfirmCancellation = async () => {
+  const handleConfirmCancellation = async (reason?: string) => {
     if (!cancellingReservation || cancelling) return;
     setCancelling(true);
     try {
-      const response = await api.cancelReservation(cancellingReservation.id.toString());
+      const response = await api.cancelReservation(
+        cancellingReservation.id.toString(),
+        reason
+      );
       upsert({ ...cancellingReservation, ...response.reservation });
       showToast("Votre réservation a été annulée.", "success");
       setCancellingReservation(null);
@@ -295,9 +300,13 @@ function ReservationsContent() {
 
   // Retirer de l'historique ne supprime rien : la réservation et ses documents
   // restent en base et consultables par l'administration.
-  const canCancel = (reservation: Reservation) =>
-    CANCELLABLE.includes(effectiveStatus(reservation, nowMs)) &&
-    todayIso(nowMs) <= reservation.check_in.slice(0, 10);
+  const canCancel = (reservation: Reservation) => {
+    const status = effectiveStatus(reservation, nowMs);
+    const arrival = reservation.check_in.slice(0, 10);
+    // Séjour payé : jusqu'à la veille de l'arrivée, avec un motif.
+    if (status === "SEJOUR_PAYE") return todayIso(nowMs) < arrival;
+    return CANCELLABLE.includes(status) && todayIso(nowMs) <= arrival;
+  };
 
   const table = useLocalTable(reservations, {
     initialSort: "created",
@@ -366,6 +375,14 @@ function ReservationsContent() {
             icon={Eye}
             href={reservationHref(reservation.id)}
           />
+          {reservation.status === "EN_ATTENTE" && (
+            <IconAction
+              label="Modifier ma demande"
+              icon={Pencil}
+              tone="warning"
+              onClick={() => setEditingReservation(reservation)}
+            />
+          )}
           {reservation.can_review && (
             <IconAction
               label={reservation.review ? "Modifier mon avis" : "Donner mon avis"}
@@ -386,6 +403,17 @@ function ReservationsContent() {
       )
     }
   ];
+
+  const editModal = (
+    <EditReservationModal
+      reservation={editingReservation}
+      onClose={() => setEditingReservation(null)}
+      onSaved={(updated) => {
+        if (editingReservation) upsert({ ...editingReservation, ...updated });
+        setEditingReservation(null);
+      }}
+    />
+  );
 
   const reviewModal = (
     <ReviewModal
@@ -454,11 +482,15 @@ function ReservationsContent() {
           extensionsRefreshKey={extensionsRefreshKey}
           onRefresh={() => refreshOne(selected.id)}
           onCancel={() => setCancellingReservation(selected)}
+          onEdit={
+            selected.status === "EN_ATTENTE" ? () => setEditingReservation(selected) : undefined
+          }
           onReview={selected.can_review ? () => setReviewingReservation(selected) : undefined}
           // La confirmation est annoncée par le panneau de paiement lui-même.
           onPaid={() => void refreshOne(selected.id)}
         />
         {cancelModal}
+        {editModal}
         {reviewModal}
       </div>
     );
@@ -497,6 +529,7 @@ function ReservationsContent() {
       />
 
       {cancelModal}
+      {editModal}
       {reviewModal}
     </div>
   );
