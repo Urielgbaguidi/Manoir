@@ -147,12 +147,11 @@ Les statuts autorises avant l'arrivee sont :
 - `EN_ATTENTE`
 - `VALIDEE_PAIEMENT_REQUIS`
 - `CONFIRMEE`
+- `SEJOUR_PAYE` (jusqu'a la veille de l'arrivee)
 
-Si la caution a deja ete payee, le systeme calcule le montant retenu et le montant a rembourser.
+Pour une reservation deja payee, le client doit donner un motif. Il est envoye par mail a l'administration, qui gere la suite hors du site : aucun remboursement n'est calcule.
 
 Des que la date d'arrivee est atteinte, l'occupation reelle commence. Le bouton d'annulation n'est plus affiche dans l'espace client et l'API refuse aussi l'annulation.
-
-L'administrateur peut marquer le remboursement comme effectue.
 
 ### Administration
 
@@ -164,7 +163,6 @@ L'administration permet de :
 - liberer manuellement un appartement occupe,
 - confirmer ou rejeter une demande,
 - saisir un motif de rejet,
-- marquer un remboursement comme effectue,
 - gerer les categories d'appartements,
 - ajouter ou supprimer des photos et videos,
 - modifier descriptions, prix et cautions,

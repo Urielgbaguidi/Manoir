@@ -52,7 +52,7 @@ const keyRules = [
   },
   {
     title: "Annulation",
-    text: "Une demande pas encore payee peut etre annulee sans frais jusqu'au jour de l'arrivee inclus. Pour un sejour deja paye, contactez l'equipe du Manoir.",
+    text: "Une demande pas encore payee peut etre annulee sans frais jusqu'au jour de l'arrivee inclus. Un sejour deja paye s'annule jusqu'a la veille de l'arrivee, avec un motif transmis a l'equipe du Manoir.",
     icon: XCircle
   },
   {
@@ -79,7 +79,6 @@ const statusRows = [
     "Le delai de paiement est depasse, ou la date d'arrivee est passee sans paiement. Le paiement est ferme et l'appartement est libere."
   ],
   ["ANNULEE", "Le client a annule sa demande avant le debut du sejour."],
-  ["REMBOURSEE", "L'administration a confirme le remboursement."],
   [
     "LIBEREE",
     "L'occupation a ete terminee par l'administration. L'appartement est de nouveau disponible."
@@ -254,8 +253,9 @@ export default function HowToReservePage() {
                 </h2>
                 <p className="mt-3 text-sm leading-7 text-cream/70">
                   Une demande en attente de validation ou de paiement peut etre annulee sans frais
-                  jusqu'au jour de l'arrivee inclus : l'appartement se relibere aussitot. Pour un
-                  sejour deja paye, contactez l'equipe du Manoir.
+                  jusqu'au jour de l'arrivee inclus : l'appartement se relibere aussitot. Un
+                  sejour deja paye s'annule jusqu'a la veille de l'arrivee : vous donnez votre motif
+                  et l'equipe du Manoir vous contacte pour la suite.
                 </p>
               </div>
             </div>

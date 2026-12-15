@@ -29,6 +29,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Nombre maximal de voyageurs par demande
+    |--------------------------------------------------------------------------
+    |
+    | De 1 a ce maximum, quelle que soit la capacite de l'appartement : elle est
+    | affichee au client, et l'administration tranche en validant la demande.
+    | Meme valeur dans le formulaire (frontend, GuestsInput.tsx).
+    |
+    */
+
+    'max_guests' => (int) env('BOOKING_MAX_GUESTS', 10),
+
+    /*
+    |--------------------------------------------------------------------------
     | Duree de blocage apres reservation
     |--------------------------------------------------------------------------
     |

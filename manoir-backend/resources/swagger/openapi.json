@@ -1683,36 +1683,6 @@
                 }
             }
         },
-        "/api/admin/reservations/{id}/mark-refunded": {
-            "post": {
-                "tags": ["Administration"],
-                "summary": "Marquer une annulation comme remboursée",
-                "operationId": "adminMarkRefunded",
-                "security": [{"bearerAuth": []}],
-                "parameters": [
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {"type": "integer"}
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Remboursement enregistré.",
-                        "content": {
-                            "application/json": {
-                                "schema": {"$ref": "#/components/schemas/ReservationActionResponse"}
-                            }
-                        }
-                    },
-                    "401": {"$ref": "#/components/responses/Unauthorized"},
-                    "403": {"$ref": "#/components/responses/Forbidden"},
-                    "404": {"$ref": "#/components/responses/NotFound"},
-                    "422": {"$ref": "#/components/responses/ValidationError"}
-                }
-            }
-        },
         "/api/admin/reservations/{id}/extension/approve": {
             "post": {
                 "tags": ["Administration"],

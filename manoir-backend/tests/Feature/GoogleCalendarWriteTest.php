@@ -175,6 +175,53 @@ class GoogleCalendarWriteTest extends TestCase
         $this->assertNull($this->reservation->google_event_id);
     }
 
+    public function test_une_suppression_refusee_garde_la_reference_pour_retenter(): void
+    {
+        $this->reservation->forceFill(['google_event_id' => 'evt123', 'google_ical_uid' => 'uid123'])->save();
+        Http::fake(['www.googleapis.com/*' => Http::response(['error' => ['message' => 'panne']], 500)]);
+
+        $this->assertFalse(app(GoogleCalendarWriter::class)->retirer($this->reservation));
+
+        // Sans cette reference, l'evenement serait reimporte comme une
+        // occupation exterieure et l'appartement resterait bloque.
+        $this->reservation->refresh();
+        $this->assertSame('evt123', $this->reservation->google_event_id);
+        $this->assertSame('uid123', $this->reservation->google_ical_uid);
+    }
+
+    public function test_un_evenement_deja_supprime_a_la_main_est_oublie(): void
+    {
+        $this->reservation->forceFill(['google_event_id' => 'evt123'])->save();
+        Http::fake(['www.googleapis.com/*' => Http::response(['error' => ['message' => 'Resource has been deleted']], 410)]);
+
+        $this->assertTrue(app(GoogleCalendarWriter::class)->retirer($this->reservation));
+        $this->assertNull($this->reservation->fresh()->google_event_id);
+    }
+
+    public function test_le_rattrapage_retire_les_evenements_des_reservations_annulees(): void
+    {
+        $this->reservation->forceFill(['status' => 'ANNULEE', 'google_event_id' => 'evt123'])->save();
+        $encoreValable = Reservation::create([
+            'user_id' => $this->reservation->user_id,
+            'room_id' => $this->room->id,
+            'category_type' => $this->room->type,
+            'check_in' => '2026-09-20',
+            'check_out' => '2026-09-22',
+            'guests' => 1,
+            'total_price' => 60000,
+            'status' => 'SEJOUR_PAYE',
+        ]);
+        $encoreValable->forceFill(['google_event_id' => 'evt456'])->save();
+        Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
+
+        $this->assertSame(1, app(GoogleCalendarWriter::class)->retirerEnRetard());
+
+        Http::assertSent(fn ($requete) => $requete->method() === 'DELETE' && str_contains($requete->url(), '/events/evt123'));
+        Http::assertNotSent(fn ($requete) => str_contains($requete->url(), '/events/evt456'));
+        $this->assertNull($this->reservation->fresh()->google_event_id);
+        $this->assertSame('evt456', $encoreValable->fresh()->google_event_id);
+    }
+
     public function test_une_panne_de_google_ne_fait_pas_echouer_la_reservation(): void
     {
         Http::fake(['www.googleapis.com/*' => Http::response(['error' => ['message' => 'panne']], 500)]);
@@ -228,7 +275,7 @@ class GoogleCalendarWriteTest extends TestCase
         config(['calendar_sync.apartments' => [1 => 'https://exemple.test/agenda-1.ics']]);
         Http::fake(['exemple.test/*' => Http::response($ics)]);
 
-        app(CalendarSyncService::class, ['parser' => new IcalParser()])->synchroniser();
+        app(CalendarSyncService::class, ['parser' => new IcalParser])->synchroniser();
 
         $blocs = RoomBlock::where('room_id', $this->room->id)->get();
 

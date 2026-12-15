@@ -141,6 +141,8 @@ export interface Reservation {
   paid_at?: string;
   stay_paid_at?: string;
   cancelled_at?: string;
+  /** Motif donné par le client à l'annulation (obligatoire pour un séjour payé). */
+  cancellation_reason?: string | null;
   refunded_at?: string;
   released_at?: string | null;
   released_by_admin_id?: number | null;
@@ -427,14 +429,6 @@ export interface User {
   reservations_count?: number;
   created_at: string;
   updated_at: string;
-}
-
-export interface CancellationDetails {
-  document_number?: string;
-  consumed_days: number;
-  retained_amount: number;
-  refund_amount: number;
-  cancelled_at?: string;
 }
 
 /** Etat d'occupation d'un appartement, calcule depuis l'agenda et les reservations. */
@@ -890,6 +884,17 @@ class ApiClient {
     });
   }
 
+  /** Modifie une demande encore en attente (dates, voyageurs, demandes spéciales). */
+  async updateReservation(
+    reservationId: number,
+    data: { check_in: string; check_out: string; guests: number; special_requests?: string }
+  ): Promise<{ message: string; reservation: Reservation }> {
+    return this.request<{ message: string; reservation: Reservation }>(`/reservations/${reservationId}`, {
+      method: "PUT",
+      body: JSON.stringify(data)
+    });
+  }
+
   /** Annule une demande de prolongation non payée (l'équipe est prévenue par email). */
   async cancelStayExtension(
     extensionId: number
@@ -901,14 +906,16 @@ class ApiClient {
   }
 
   async cancelReservation(
-    reservationId: string
-  ): Promise<{ message: string; reservation: Reservation; cancellation: CancellationDetails }> {
+    reservationId: string,
+    /** Motif, obligatoire pour un séjour déjà payé. */
+    reason?: string
+  ): Promise<{ message: string; reservation: Reservation }> {
     return this.request<{
       message: string;
       reservation: Reservation;
-      cancellation: CancellationDetails;
     }>(`/reservations/${reservationId}/cancel`, {
-      method: "POST"
+      method: "POST",
+      body: JSON.stringify(reason ? { reason } : {})
     });
   }
 
@@ -1317,17 +1324,6 @@ class ApiClient {
       {
         method: "POST",
         body: JSON.stringify(data)
-      }
-    );
-  }
-
-  async markReservationRefunded(
-    id: number
-  ): Promise<{ message: string; reservation: Reservation }> {
-    return this.request<{ message: string; reservation: Reservation }>(
-      `/admin/reservations/${id}/mark-refunded`,
-      {
-        method: "POST"
       }
     );
   }

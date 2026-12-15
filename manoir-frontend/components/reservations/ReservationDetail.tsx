@@ -7,6 +7,7 @@ import {
   FileText,
   Hourglass,
   Mail,
+  Pencil,
   Star,
   Users,
   XCircle
@@ -29,7 +30,8 @@ import {
   statusLabels,
   statusTone,
   stayAmountOf,
-  voucherLabel
+  voucherLabel,
+  wasPaid
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import { StatusStepper } from "./BookingStepper";
@@ -48,6 +50,7 @@ export default function ReservationDetail({
   extensionsRefreshKey,
   onRefresh,
   onCancel,
+  onEdit,
   onReview,
   onPaid
 }: {
@@ -63,6 +66,8 @@ export default function ReservationDetail({
   extensionsRefreshKey?: number;
   onRefresh: () => void;
   onCancel: () => void;
+  /** Demande en attente : ouvre la fenêtre de modification. */
+  onEdit?: () => void;
   /** Séjour terminé : ouvre la fenêtre d'avis. */
   onReview?: () => void;
   onPaid: () => void;
@@ -179,9 +184,18 @@ export default function ReservationDetail({
             {reservation.admin_notes && (
               <div className="rounded-2xl border border-gold/20 bg-gold/[0.06] p-4 text-xs text-cream/75">
                 <span className="mb-1 block text-[9px] uppercase tracking-wider text-gold/70">
-                  Message du Manoir
+                  {status === "REFUSEE" ? "Motif du refus" : "Message du Manoir"}
                 </span>
                 {reservation.admin_notes}
+              </div>
+            )}
+
+            {reservation.cancellation_reason && (
+              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
+                <span className="mb-1 block text-[9px] uppercase tracking-wider text-gold/70">
+                  Votre motif d&apos;annulation
+                </span>
+                {reservation.cancellation_reason}
               </div>
             )}
 
@@ -224,6 +238,16 @@ export default function ReservationDetail({
                   {reservation.review ? "Modifier mon avis" : "Donner mon avis"}
                 </button>
               </div>
+            )}
+
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-5 py-3 text-[10px] font-black uppercase tracking-wider text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+              >
+                <Pencil size={14} /> Modifier ma demande
+              </button>
             )}
 
             {canCancel && (
@@ -368,10 +392,12 @@ function StatusPanel({
 
   const messages: Partial<Record<ReservationStatus, string>> = {
     REFUSEE:
-      "Votre demande n'a pas pu être acceptée. Consultez le message du Manoir et choisissez d'autres dates si vous le souhaitez.",
+      "Votre demande n'a pas pu être acceptée. Consultez le motif du refus et choisissez d'autres dates si vous le souhaitez.",
     EXPIREE:
       "Le délai de paiement est dépassé : l'appartement a été remis à la location. Vous pouvez refaire une demande.",
-    ANNULEE: "Cette réservation a été annulée.",
+    ANNULEE: wasPaid(reservation)
+      ? "Ce séjour a été annulé. L'équipe du Manoir a reçu votre motif et vous contactera pour la suite."
+      : "Cette réservation a été annulée.",
     REMBOURSEE: "Le remboursement de cette réservation a été effectué.",
     LIBEREE: "Votre séjour est terminé. Merci d'avoir choisi Le Manoir."
   };

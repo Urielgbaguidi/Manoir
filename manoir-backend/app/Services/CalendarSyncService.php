@@ -133,6 +133,16 @@ class CalendarSyncService
             Log::error('Rattrapage des ecritures agenda : '.$e->getMessage());
         }
 
+        // Meme rattrapage pour les annulations : un evenement que Google n'a
+        // pas pu supprimer garderait la periode barree dans l'agenda alors que
+        // l'appartement est de nouveau libre sur le site.
+        try {
+            $rapport['retires'] = app(GoogleCalendarWriter::class)->retirerEnRetard();
+        } catch (\Throwable $e) {
+            $rapport['retires'] = 0;
+            Log::error('Rattrapage des suppressions agenda : '.$e->getMessage());
+        }
+
         return $rapport;
     }
 

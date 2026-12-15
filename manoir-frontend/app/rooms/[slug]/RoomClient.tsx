@@ -37,6 +37,11 @@ import { useToast } from "@/context/ToastContext";
 import ImageLightbox from "@/components/ui/ImageLightbox";
 import WhatsAppButton from "@/components/ui/WhatsAppButton";
 import BookingStepper from "@/components/reservations/BookingStepper";
+import GuestsInput, {
+  MAX_GUESTS,
+  MIN_GUESTS,
+  parseGuests
+} from "@/components/reservations/GuestsInput";
 import RoomReviews from "@/components/rooms/RoomReviews";
 import {
   errorMessage,
@@ -256,7 +261,7 @@ export default function RoomCategoryDetailPage() {
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [specialRequests, setSpecialRequests] = useState("");
-  const [guests, setGuests] = useState(2);
+  const [guests, setGuests] = useState("1");
   const [assignedRoom, setAssignedRoom] = useState<Room | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
@@ -328,7 +333,8 @@ export default function RoomCategoryDetailPage() {
   const detailTitle = activeRoom ? roomDisplayName(activeRoom) : (category?.label ?? "Appartement");
   const detailDescription = activeRoom?.description || category?.full_description || "";
   const pricePerNight = activeRoom?.base_price ?? category?.price_per_night ?? 0;
-  const maxGuests = activeRoom?.max_occupants ?? (category?.type === "deux_chambres" ? 4 : 2);
+  // Capacité prévue, affichée à titre indicatif : elle ne bloque pas la demande.
+  const capacity = activeRoom?.max_occupants ?? (category?.type === "deux_chambres" ? 4 : 2);
   const activeRoomBlocked = Boolean(activeRoom && activeRoom.status !== "available");
   const reservationBlocked = Boolean(category?.is_blocked || activeRoomBlocked);
 
@@ -510,7 +516,6 @@ export default function RoomCategoryDetailPage() {
   const nights = useMemo(() => dayDiff(checkIn, checkOut), [checkIn, checkOut]);
   // Estimation : le serveur recalcule le montant et reste seul juge.
   const stayAmount = nights * pricePerNight;
-  const guestCount = Math.max(1, Math.min(guests, maxGuests));
 
   /** Adresse de retour : la fiche, le formulaire ouvert et les dates conservées. */
   const returnPath = () => {
@@ -643,6 +648,12 @@ export default function RoomCategoryDetailPage() {
       if (available !== true) {
         showToast("Aucun appartement libre sur ces dates. Essayez d'autres dates.", "error");
         setFormStep(0);
+        return;
+      }
+
+      const guestCount = parseGuests(guests);
+      if (guestCount === null) {
+        showToast(`Indiquez un nombre de voyageurs entre ${MIN_GUESTS} et ${MAX_GUESTS}.`, "error");
         return;
       }
 
@@ -1186,20 +1197,17 @@ export default function RoomCategoryDetailPage() {
                           >
                             Nombre de voyageurs
                           </label>
-                          <select
+                          <GuestsInput
                             id="guests"
-                            value={guestCount}
-                            onChange={(event) => setGuests(Number(event.target.value))}
-                            className="glass-input w-full cursor-pointer rounded-xl px-4 py-3.5 text-sm outline-none"
-                          >
-                            {Array.from({ length: maxGuests }, (_, index) => index + 1).map(
-                              (count) => (
-                                <option key={count} value={count}>
-                                  {count} voyageur{count > 1 ? "s" : ""}
-                                </option>
-                              )
-                            )}
-                          </select>
+                            value={guests}
+                            onChange={setGuests}
+                            aria-describedby="guests-hint"
+                            className="glass-input w-full rounded-xl px-4 py-3.5 text-sm outline-none"
+                          />
+                          <p id="guests-hint" className="mt-1.5 text-xs text-cream/55">
+                            De {MIN_GUESTS} à {MAX_GUESTS} voyageurs. Appartement prévu pour{" "}
+                            {capacity} personne{capacity > 1 ? "s" : ""}.
+                          </p>
                         </div>
 
                         <div>

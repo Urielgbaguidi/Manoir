@@ -66,7 +66,7 @@ class CancellationReleasesRoomTest extends TestCase
         $this->assertFalse($this->room->fresh()->isAvailableForDates($arrivee, $depart));
 
         $this->actingAs($this->client)
-            ->postJson("/api/reservations/{$reservation->id}/cancel")
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporte'])
             ->assertOk();
 
         $this->assertSame('ANNULEE', $reservation->fresh()->status);
@@ -120,7 +120,7 @@ class CancellationReleasesRoomTest extends TestCase
         );
 
         $this->actingAs($this->client)
-            ->postJson("/api/reservations/{$reservation->id}/cancel")
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporte'])
             ->assertStatus(422);
 
         $this->assertSame('CONFIRMEE', $reservation->fresh()->status);
@@ -145,13 +145,79 @@ class CancellationReleasesRoomTest extends TestCase
         Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
 
         $this->actingAs($this->client)
-            ->postJson("/api/reservations/{$reservation->id}/cancel")
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporte'])
             ->assertOk();
 
         Http::assertSent(fn ($requete) => $requete->method() === 'DELETE'
             && str_contains($requete->url(), '/events/evt123'));
 
         $this->assertNull($reservation->fresh()->google_event_id);
+    }
+
+    private function sejourPaye(int $arriveeDans = 3): Reservation
+    {
+        $reservation = $this->reserver(
+            now()->addDays($arriveeDans)->toDateString(),
+            now()->addDays($arriveeDans + 2)->toDateString(),
+            'SEJOUR_PAYE'
+        );
+        $reservation->update(['paid_at' => now(), 'stay_paid_at' => now()]);
+
+        return $reservation;
+    }
+
+    public function test_annuler_un_sejour_paye_exige_un_motif(): void
+    {
+        $reservation = $this->sejourPaye();
+
+        foreach ([[], ['reason' => '   '], ['reason' => 'non']] as $donnees) {
+            $this->actingAs($this->client)
+                ->postJson("/api/reservations/{$reservation->id}/cancel", $donnees)
+                ->assertStatus(422)
+                ->assertJsonValidationErrors('reason');
+        }
+
+        $this->assertSame('SEJOUR_PAYE', $reservation->fresh()->status);
+        Mail::assertNothingSent();
+    }
+
+    public function test_le_motif_d_un_sejour_paye_est_envoye_a_l_administration_et_le_client_est_prevenu(): void
+    {
+        config(['mail.admin_notification_address' => 'admin@manoir.test']);
+        $reservation = $this->sejourPaye();
+
+        $this->actingAs($this->client)
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Mon vol a été annulé'])
+            ->assertOk();
+
+        $reservation->refresh();
+        $this->assertSame('ANNULEE', $reservation->status);
+        $this->assertSame('Mon vol a été annulé', $reservation->cancellation_reason);
+        $this->assertTrue($this->room->fresh()->isAvailableForDates(
+            $reservation->check_in->toDateString(),
+            $reservation->check_out->toDateString()
+        ));
+
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && $mail->title === 'Un séjour payé a été annulé'
+            && in_array('Motif du client : Mon vol a été annulé', $mail->paragraphs, true)
+            && $mail->highlight['value'] === '30 000 FCFA');
+
+        // Le client est prevenu, sans montant ni delai de remboursement promis.
+        $mailClient = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
+        $this->assertNull($mailClient->highlight);
+        $this->assertStringContainsString('vous contactera pour la suite', implode(' ', $mailClient->paragraphs));
+    }
+
+    public function test_un_sejour_paye_n_est_plus_annulable_le_jour_de_l_arrivee(): void
+    {
+        $reservation = $this->sejourPaye(arriveeDans: 0);
+
+        $this->actingAs($this->client)
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporté'])
+            ->assertStatus(422);
+
+        $this->assertSame('SEJOUR_PAYE', $reservation->fresh()->status);
     }
 
     private function cleFactice(): string

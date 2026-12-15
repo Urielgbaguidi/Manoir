@@ -139,15 +139,50 @@ class GoogleCalendarWriter
             $agenda.'/events/'.rawurlencode($reservation->google_event_id)
         );
 
-        // Une suppression deja faite a la main renvoie 404 ou 410 : le resultat
-        // voulu est atteint, on oublie la reference dans les deux cas.
+        // Echec (Google injoignable, refus) : on GARDE la reference. Sinon
+        // l'evenement resterait dans l'agenda sans lien avec la reservation, la
+        // synchronisation l'importerait comme une occupation exterieure et
+        // l'appartement resterait bloque. retirerEnRetard() retentera.
+        if ($supprime === null) {
+            return false;
+        }
+
         $reservation->forceFill([
             'google_event_id' => null,
             'google_ical_uid' => null,
             'google_synced_at' => now(),
         ])->save();
 
-        return $supprime !== null;
+        return true;
+    }
+
+    /**
+     * Retire les evenements encore presents pour des reservations qui ne
+     * bloquent plus l'appartement (annulees, remboursees...) : rattrapage
+     * d'une suppression qui a echoue au moment de l'annulation.
+     *
+     * @return int nombre d'evenements retires
+     */
+    public function retirerEnRetard(): int
+    {
+        if (! $this->estActif()) {
+            return 0;
+        }
+
+        $retires = 0;
+
+        Reservation::query()
+            ->whereIn('status', ['ANNULEE', 'REMBOURSEE', 'REFUSEE', 'EXPIREE'])
+            ->whereNotNull('google_event_id')
+            ->with('room')
+            ->get()
+            ->each(function (Reservation $reservation) use (&$retires): void {
+                if ($this->retirer($reservation)) {
+                    $retires++;
+                }
+            });
+
+        return $retires;
     }
 
     /**
@@ -260,8 +295,9 @@ class GoogleCalendarWriter
             return null;
         }
 
-        // Une suppression reussie ne renvoie aucun contenu.
-        if ($methode === 'DELETE' && $reponse->successful()) {
+        // Une suppression reussie ne renvoie aucun contenu. Un evenement deja
+        // supprime a la main renvoie 404 ou 410 : le resultat voulu est atteint.
+        if ($methode === 'DELETE' && ($reponse->successful() || in_array($reponse->status(), [404, 410], true))) {
             return [];
         }
 

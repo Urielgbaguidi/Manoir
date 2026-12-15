@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminTableRequest;
-use App\Mail\RefundCompleted;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomCategory;
@@ -13,8 +12,6 @@ use App\Services\ReservationNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class AdminReservationController extends Controller
 {
@@ -249,41 +246,6 @@ class AdminReservationController extends Controller
         return response()->json([
             'message' => 'Demande refusee. Le motif a ete envoye au client.',
             'reservation' => $reservation->fresh(['room', 'user', 'payments']),
-        ]);
-    }
-
-    public function markRefunded(string $id): JsonResponse
-    {
-        $reservation = Reservation::with(['room', 'user', 'payments'])->findOrFail($id);
-
-        if ($reservation->status !== 'ANNULEE') {
-            return response()->json([
-                'message' => 'Cette reservation ne peut pas etre marquee comme remboursee.',
-            ], 422);
-        }
-
-        $reservation->update([
-            'status' => 'REMBOURSEE',
-            'refunded_at' => now(),
-        ]);
-
-        $reservation = $reservation->fresh(['room', 'user', 'payments']);
-
-        try {
-            Mail::to($reservation->user->email)->send(new RefundCompleted($reservation));
-        } catch (\Exception $exception) {
-            Log::warning('Failed to send refund completed email: '.$exception->getMessage());
-        }
-
-        ReservationNotificationService::sendOnce(
-            $reservation,
-            'refund_completed',
-            'Le remboursement de '.number_format((int) ($reservation->cancellation_refund_amount ?? 0), 0, ',', ' ')." FCFA pour la réservation #{$reservation->id} a été confirmé."
-        );
-
-        return response()->json([
-            'message' => 'Remboursement marque comme effectue.',
-            'reservation' => $reservation,
         ]);
     }
 
