@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { api, Payment, Reservation } from "@/lib/api";
+import { paymentMethodLabel } from "@/lib/reservationDisplay";
 import { useAuth } from "@/context/AuthContext";
 
 type DocumentType = "booking" | "deposit" | "stay-voucher" | "stay" | "cancellation";
@@ -75,8 +76,11 @@ const countNights = (checkIn?: string, checkOut?: string) =>
 const formatPaymentMethod = (payment?: Payment) => {
   if (!payment) return "Non renseigné";
 
-  const method = payment.payment_method === "card" ? "Carte bancaire" : "Mobile Money";
-  return payment.provider === "feexpay" ? `${method} (FeexPay)` : method;
+  const method = paymentMethodLabel(payment);
+  const provider = { fedapay: "FedaPay", kkiapay: "KkiaPay", feexpay: "FeexPay" }[
+    payment.provider ?? ""
+  ];
+  return provider ? `${method} (${provider})` : method;
 };
 
 const documentNumber = (reservation: Reservation, type: DocumentType, payment?: Payment) => {
@@ -140,7 +144,8 @@ export default function ReservationInvoicePage() {
   const documentType: DocumentType =
     requestedType && requestedType in documentLabels ? requestedType : "booking";
 
-  const reservationId = searchParams.get("id") || (Array.isArray(params.id) ? params.id[0] : params.id);
+  const reservationId =
+    searchParams.get("id") || (Array.isArray(params.id) ? params.id[0] : params.id);
 
   useEffect(() => {
     if (authLoading) return;

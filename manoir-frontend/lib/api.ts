@@ -61,6 +61,8 @@ export function newIdempotencyKey(): string {
 }
 
 type RequestOptions = RequestInit & {
+  /** Appel de fond : la barre de chargement du site ne bouge pas. */
+  silent?: boolean;
   /** En-tete Idempotency-Key, exige par les routes de creation et de paiement. */
   idempotencyKey?: string;
   /** Ne pas tenter de renouveler la session sur un 401 (routes d'auth). */
@@ -264,12 +266,15 @@ export interface Payment {
   updated_at: string;
 }
 
-/** Reponse des routes de paiement (FeexPay). */
+/** Reponse des routes de paiement. */
 export interface PaymentResult {
   message: string;
   payment: {
     id: number;
     status: "pending" | "success" | "failed";
+    /** Prestataire qui a ouvert ce paiement. */
+    provider: string;
+    /** DECLINED (FedaPay, KkiaPay) : essai refuse, le meme paiement peut etre retente. */
     provider_status: string | null;
     reservation_id?: number;
     stay_extension_id?: number | null;
@@ -281,11 +286,39 @@ export interface PaymentResult {
     failure_reason: string | null;
     paid_at: string | null;
   };
-  /** Fenetre de paiement FeexPay, presente a la preparation d'un paiement ouvert. */
+  /**
+   * Fenetre de paiement, presente a la preparation d'un paiement ouvert : une
+   * seule est remplie, selon le prestataire actif.
+   */
+  fedapay?: FedapayCheckoutConfig | null;
+  kkiapay?: KkiapayCheckoutConfig | null;
   feexpay?: FeexpayCheckoutConfig | null;
   reservation_status?: ReservationStatus;
   extension_status?: StayExtensionStatus | null;
   voucher: { id: number; number: string } | null;
+}
+
+/** Fenetre officielle FedaPay (Checkout.js), ouverte sur la transaction du serveur. */
+export interface FedapayCheckoutConfig {
+  checkout_url: string;
+  /** Cle publique, faite pour le navigateur. La cle secrete reste sur le serveur. */
+  public_key: string;
+  environment: "sandbox" | "live";
+  transaction_id: number;
+  /** Page de paiement hebergee par FedaPay : remplie si elle remplace la fenetre. */
+  payment_url: string | null;
+}
+
+/** Options du widget officiel KkiaPay, avec le compte du client. */
+export interface KkiapayCheckoutConfig {
+  widget_url: string;
+  /** Cle publique, faite pour le navigateur. Les deux autres restent sur le serveur. */
+  public_key: string;
+  sandbox: boolean;
+  amount: number;
+  /** Reference de CE paiement. */
+  reference: string;
+  customer: { name: string; email: string; phone: string };
 }
 
 /**
@@ -508,6 +541,8 @@ class ApiClient {
   }
 
   private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+    if (options.silent) return this.executer<T>(endpoint, options);
+
     signalerActivite(1);
 
     try {
@@ -538,7 +573,7 @@ class ApiClient {
 
   private send(endpoint: string, options: RequestOptions): Promise<Response> {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { idempotencyKey, skipRefresh, ...init } = options;
+    const { idempotencyKey, skipRefresh, silent, ...init } = options;
     return fetch(`${API_BASE_URL}${endpoint}`, {
       ...init,
       headers: this.buildHeaders(options),
@@ -681,10 +716,13 @@ class ApiClient {
     reservationId: number,
     data: { rating: number; comment: string }
   ): Promise<{ message: string; review: Review }> {
-    return this.request<{ message: string; review: Review }>(`/reservations/${reservationId}/review`, {
-      method: "PUT",
-      body: JSON.stringify(data)
-    });
+    return this.request<{ message: string; review: Review }>(
+      `/reservations/${reservationId}/review`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data)
+      }
+    );
   }
 
   async getRoom(slug: string): Promise<Room> {
@@ -771,7 +809,7 @@ class ApiClient {
     return this.request<Reservation>(`/reservations/${id}`);
   }
 
-  /* ----------------------------- Paiements FeexPay ----------------------------- */
+  /* ----------------------------- Paiements en ligne --------------------------- */
 
   async getPaymentChannels(): Promise<{
     mode: string;
@@ -804,10 +842,12 @@ class ApiClient {
   }
 
   /**
-   * Le serveur interroge FeexPay : seule source fiable du statut (LIVE).
-   * `transactionId` : reference annoncee par la fenetre FeexPay ; sans elle,
-   * la transaction deja connue est reverifiee. `outcome` n'est utilise qu'en
-   * SANDBOX, ou le SDK simule le paiement.
+   * Le serveur interroge le prestataire : seule source fiable du statut.
+   * `transactionId` : reference annoncee par la fenetre KkiaPay ou FeexPay (inutile avec
+   * FedaPay, dont la transaction est creee par le serveur) ; sans elle,
+   * la transaction deja connue est reverifiee. `outcome` : « failed » signale
+   * que le client a annule ou quitte le paiement FedaPay ; un « success » n'est
+   * retenu qu'en SANDBOX FeexPay, ou le SDK simule le paiement.
    */
   async verifyPayment(
     paymentId: number | string,
@@ -816,14 +856,19 @@ class ApiClient {
   ): Promise<PaymentResult> {
     return this.request<PaymentResult>(`/payments/${paymentId}/verify`, {
       method: "POST",
-      body: JSON.stringify(
-        transactionId ? { transaction_id: transactionId, ...(outcome ? { outcome } : {}) } : {}
-      )
+      body: JSON.stringify({
+        ...(transactionId ? { transaction_id: transactionId } : {}),
+        ...(outcome ? { outcome } : {})
+      })
     });
   }
 
-  async getPaymentStatus(paymentId: string): Promise<PaymentResult> {
-    return this.request<PaymentResult>(`/payments/${paymentId}/status`);
+  /**
+   * Statut enregistre par notre serveur (mis a jour par le webhook), sans
+   * interroger le prestataire. Appele en boucle : pas de barre de chargement.
+   */
+  async getPaymentStatus(paymentId: number | string): Promise<PaymentResult> {
+    return this.request<PaymentResult>(`/payments/${paymentId}/status`, { silent: true });
   }
 
   async getReservationPayments(reservationId: string): Promise<Payment[]> {
@@ -889,10 +934,13 @@ class ApiClient {
     reservationId: number,
     data: { check_in: string; check_out: string; guests: number; special_requests?: string }
   ): Promise<{ message: string; reservation: Reservation }> {
-    return this.request<{ message: string; reservation: Reservation }>(`/reservations/${reservationId}`, {
-      method: "PUT",
-      body: JSON.stringify(data)
-    });
+    return this.request<{ message: string; reservation: Reservation }>(
+      `/reservations/${reservationId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data)
+      }
+    );
   }
 
   /** Annule une demande de prolongation non payée (l'équipe est prévenue par email). */

@@ -23,6 +23,7 @@ import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNo
 import NotificationBell from "@/components/ui/NotificationBell";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
+import { receiveReturn } from "@/lib/paymentReturn";
 import { isAdminUser } from "@/lib/roles";
 import { contactMailto, initialsOf } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -85,6 +86,9 @@ export default function ClientShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const isAdmin = isAdminUser(user);
+
+  // Retour de la page de paiement : voir lib/paymentReturn.
+  useEffect(() => receiveReturn(), []);
 
   // Préférence d'affichage mémorisée par navigateur (confort uniquement).
   useEffect(() => {

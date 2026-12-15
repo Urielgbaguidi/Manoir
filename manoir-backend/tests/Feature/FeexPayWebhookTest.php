@@ -207,7 +207,7 @@ class FeexPayWebhookTest extends TestCase
         $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
         $this->assertSame('Séjour payé', $mail->title);
         $this->assertSame('30 000 FCFA', $mail->highlight['value']);
-        $this->assertSame('fp-ref-webhook', $mail->details['Référence FeexPay']);
+        $this->assertSame('fp-ref-webhook', $mail->details['Référence de paiement']);
     }
 
     public function test_callback_info_peut_etre_un_objet_json(): void

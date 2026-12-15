@@ -14,12 +14,16 @@ final class PaymentChannel
 {
     /** @var array<string, string> prefixe du prestataire => code stocke */
     private const OPERATORS = [
+        // Seul moyen de paiement du sandbox FedaPay : aucun operateur reel.
+        'momo_test' => 'momo_test',
         'mtn' => 'mtn',
         'moov' => 'moov',
         'celtiis' => 'celtiis',
+        'sbin' => 'celtiis',
         'orange' => 'orange',
         'wave' => 'wave',
         'togocom' => 'togocom',
+        'togocel' => 'togocom',
         'yas' => 'togocom',
         'mixx' => 'togocom',
         'free' => 'free',

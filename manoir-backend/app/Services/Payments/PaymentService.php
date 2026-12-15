@@ -11,8 +11,10 @@ use App\Services\Auth\SecurityLogger;
 use App\Services\GoogleCalendarWriter;
 use App\Services\Notifications\RequestMailer;
 use App\Services\ReservationNotificationService;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -20,46 +22,53 @@ use Illuminate\Support\Str;
 use function Illuminate\Support\defer;
 
 /**
- * Point UNIQUE de gestion des paiements en ligne (FeexPay).
+ * Point UNIQUE de gestion des paiements en ligne.
  *
- * Le client paie dans la fenetre du SDK JavaScript officiel FeexPay,
- * pre-remplie avec les informations de son compte. Le navigateur ne
- * transmet ensuite que la reference de la transaction.
+ * Le client paie dans la fenetre officielle du prestataire (FedaPay ou
+ * FeexPay, voir PaymentGateways). Le navigateur ne decide de rien : il ne
+ * transmet, au plus, que la reference de la transaction.
  *
  * - initiate*()            : prepare une tentative (montant, reference unique,
  *                            cle d'idempotence) et la configuration du SDK ;
- * - confirm() / refresh()  : verifient la transaction aupres de FeexPay ;
+ * - confirm() / refresh()  : verifient la transaction aupres du prestataire ;
  * - applyProviderStatus()  : seule methode qui fait passer un paiement a
  *                            l'etat final. Idempotente : un meme statut
  *                            applique deux fois ne produit qu'un seul Bon de
- *                            Sejour. Le webhook FeexPay passe par
- *                            handleProviderNotification(), qui y mene.
+ *                            Sejour. Les webhooks y menent aussi
+ *                            (handleProviderEvent() pour FedaPay,
+ *                            handleProviderNotification() pour FeexPay).
  *
- * Le statut n'est JAMAIS deduit du navigateur en LIVE. En SANDBOX, le SDK
- * officiel simule le paiement : son resultat est retenu (test uniquement).
+ * Le statut n'est JAMAIS deduit du navigateur. Seule exception : le SDK FeexPay
+ * en SANDBOX, qui simule le paiement (test uniquement).
  */
 class PaymentService
 {
-    /** Une tentative non aboutie est reproposee pendant ce delai (meme reference). */
-    private const REUSE_PENDING_MINUTES = 60;
+    /** Anomalies qui interdisent de reproposer une tentative. */
+    private const MISMATCH_STATUSES = ['AMOUNT_MISMATCH', 'REFERENCE_MISMATCH'];
 
     public function __construct(
-        private readonly FeexPayClient $feexpay,
+        private readonly PaymentGateways $gateways,
         private readonly SecurityLogger $securityLogger,
         private readonly RequestMailer $mailer,
     ) {}
 
     public function isSandbox(): bool
     {
-        return $this->feexpay->isSandbox();
+        return $this->gateways->current()->isSandbox();
+    }
+
+    /** Prestataire des nouveaux paiements (PAYMENT_PROVIDER). */
+    public function providerName(): string
+    {
+        return $this->gateways->current()->name();
     }
 
     /**
-     * Le paiement en ligne peut etre propose (cles FeexPay renseignees).
+     * Le paiement en ligne peut etre propose (cles du prestataire renseignees).
      */
     public function isAvailable(): bool
     {
-        return $this->feexpay->isConfigured();
+        return $this->gateways->current()->isConfigured();
     }
 
     /**
@@ -67,13 +76,13 @@ class PaymentService
      */
     public function initiateForReservation(Reservation $reservation, User $user): Payment
     {
-        $this->ensureProviderReady();
+        $this->ensureProviderReady($this->gateways->current());
 
         if ($paid = $this->settleStartedAttempts($reservation->payments()->whereNull('stay_extension_id'))) {
             return $paid;
         }
 
-        return DB::transaction(function () use ($reservation) {
+        return $this->openAtProvider(DB::transaction(function () use ($reservation) {
             /** @var Reservation $locked */
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             $locked->expireIfPaymentDeadlinePassed();
@@ -108,7 +117,7 @@ class PaymentService
 
             return $this->reusablePendingAttempt($locked->payments()->whereNull('stay_extension_id'), $amount)
                 ?? $this->createAttempt($locked, null, Payment::TYPE_STAY, $amount);
-        });
+        }));
     }
 
     /**
@@ -116,13 +125,13 @@ class PaymentService
      */
     public function initiateForExtension(StayExtension $extension, User $user): Payment
     {
-        $this->ensureProviderReady();
+        $this->ensureProviderReady($this->gateways->current());
 
         if ($paid = $this->settleStartedAttempts($extension->payments())) {
             return $paid;
         }
 
-        return DB::transaction(function () use ($extension) {
+        return $this->openAtProvider(DB::transaction(function () use ($extension) {
             /** @var StayExtension $locked */
             $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
 
@@ -141,17 +150,48 @@ class PaymentService
 
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
                 ?? $this->createAttempt($locked->reservation, $locked, Payment::TYPE_EXTENSION, (int) $locked->amount);
-        });
+        }));
     }
 
     /**
-     * Configuration du SDK FeexPay et informations du compte du client.
+     * Ouvre la transaction chez le prestataire quand c'est au serveur de le
+     * faire. Hors transaction SQL : un appel reseau ne doit pas garder de verrou
+     * sur la reservation. Deux onglets qui preparent le meme paiement ne
+     * creent qu'une seule transaction.
+     *
+     * @throws PaymentException
+     */
+    private function openAtProvider(Payment $payment): Payment
+    {
+        $gateway = $this->gateways->for($payment->provider);
+
+        if (! $gateway?->opensTransactionServerSide() || $payment->isFinal() || $payment->provider_reference) {
+            return $payment;
+        }
+
+        try {
+            return Cache::lock("payment-open:{$payment->id}", 90)->block(30, function () use ($gateway, $payment): Payment {
+                $payment->refresh();
+
+                if (! $payment->provider_reference) {
+                    $payment->forceFill(['provider_reference' => $gateway->openTransaction($payment)])->save();
+                }
+
+                return $payment;
+            });
+        } catch (LockTimeoutException) {
+            throw new PaymentException('Le paiement est deja en cours de preparation. Reessayez dans un instant.', 503);
+        }
+    }
+
+    /**
+     * Ce dont le navigateur a besoin pour ouvrir la fenetre du prestataire.
      *
      * @return array<string, mixed>
      */
     public function checkoutConfig(Payment $payment): array
     {
-        return $this->feexpay->checkoutConfig($payment);
+        return $this->gateways->for($payment->provider)?->checkoutConfig($payment) ?? [];
     }
 
     /**
@@ -169,17 +209,22 @@ class PaymentService
             return $payment;
         }
 
-        if ($payment->provider !== $this->feexpay->name()) {
-            throw new PaymentException('Ce paiement ne peut pas etre confirme.');
+        $gateway = $this->gateways->for($payment->provider)
+            ?? throw new PaymentException('Ce paiement ne peut pas etre confirme.');
+
+        // Transaction ouverte par le serveur : sa reference est deja connue,
+        // celle annoncee par le navigateur est ignoree.
+        if ($gateway->opensTransactionServerSide()) {
+            return $this->verifyReturn($payment, $widgetOutcome === 'failed');
         }
 
-        $this->ensureProviderReady();
+        $this->ensureProviderReady($gateway);
 
-        if ($this->feexpay->trustsWidgetResult()) {
+        if ($gateway->trustsWidgetResult()) {
             return $this->confirmFromWidget($payment, $transactionId, $widgetOutcome);
         }
 
-        $transaction = $this->feexpay->verifyTransaction($transactionId);
+        $transaction = $gateway->verifyTransaction($transactionId);
 
         if (! $transaction->found()) {
             // Transaction inconnue de FeexPay (ou FeexPay injoignable) : le
@@ -212,7 +257,49 @@ class PaymentService
             throw new PaymentException('Cette transaction a deja ete utilisee.', 409);
         }
 
+        $this->reopen($payment);
+
         return $this->applyTransaction($payment->fresh(), $transaction);
+    }
+
+    /**
+     * Le client revient du prestataire. `$abandoned` : il a annule ou quitte le
+     * paiement avant la fin.
+     *
+     * Le bouton « Annuler » de la page FedaPay ramene le client en laissant la
+     * transaction « pending » : sans cette information, le paiement resterait en
+     * attente. L'echec n'est pas definitif, un paiement accepte ensuite le
+     * remplace : l'annonce du navigateur ne peut donc rien faire perdre.
+     *
+     * @throws PaymentException
+     */
+    public function verifyReturn(Payment $payment, bool $abandoned): Payment
+    {
+        if (! $abandoned) {
+            // Nouvel essai apres un refus : le prestataire redonne l'etat.
+            $this->reopen($payment);
+        }
+
+        $payment = $this->refresh($payment->fresh());
+
+        if (! $abandoned
+            || $payment->status !== Payment::STATUS_PENDING
+            || ! $this->gateways->for($payment->provider)?->opensTransactionServerSide()
+            || in_array($payment->provider_status, self::MISMATCH_STATUSES, true)) {
+            return $payment;
+        }
+
+        return $this->applyProviderStatus($payment, Payment::PROVIDER_DECLINED, 'Paiement annule ou quitte par le client.');
+    }
+
+    /** Un essai refuse redevient « en attente ». Sans effet sur un etat definitif. */
+    private function reopen(Payment $payment): void
+    {
+        Payment::whereKey($payment->id)->open()->where('status', Payment::STATUS_FAILED)->update([
+            'status' => Payment::STATUS_PENDING,
+            'provider_status' => 'PENDING',
+            'failure_reason' => null,
+        ]);
     }
 
     /**
@@ -220,19 +307,111 @@ class PaymentService
      */
     public function refresh(Payment $payment): Payment
     {
+        $gateway = $this->gateways->for($payment->provider);
+
         // Paiements finalises, anciens prestataires, ou transaction pas encore annoncee.
-        if ($payment->isFinal() || $payment->provider !== $this->feexpay->name() || ! $payment->provider_reference) {
+        if ($payment->isFinal() || ! $gateway || ! $payment->provider_reference) {
             return $payment;
         }
 
-        $this->ensureProviderReady();
+        $this->ensureProviderReady($gateway);
 
-        if ($this->feexpay->trustsWidgetResult()) {
+        if ($gateway->trustsWidgetResult()) {
             // SANDBOX : FeexPay ne connait pas les transactions simulees par le SDK.
             return $payment;
         }
 
-        $transaction = $this->feexpay->verifyTransaction($payment->provider_reference);
+        return $this->applyVerified($payment, $gateway->verifyTransaction($payment->provider_reference));
+    }
+
+    /**
+     * Evenement recu du prestataire (webhook) : il signale seulement qu'une
+     * transaction a bouge. Son statut est relu a la source avant d'etre
+     * applique. Null si elle ne concerne aucun paiement du site.
+     *
+     * `$paymentReference` : notre reference annoncee par l'evenement. Elle sert
+     * quand la transaction est creee dans le navigateur et que l'evenement
+     * arrive avant le retour du client (ou sans lui).
+     *
+     * @throws PaymentException si le prestataire ne peut pas etre interroge
+     */
+    public function handleProviderEvent(string $provider, string $reference, ?string $paymentReference = null): ?Payment
+    {
+        $payment = Payment::where('provider', $provider)->where('provider_reference', $reference)->first()
+            ?? ($paymentReference ? Payment::where('provider', $provider)->where('transaction_id', $paymentReference)->first() : null);
+        $gateway = $this->gateways->for($provider);
+
+        if (! $payment || ! $gateway) {
+            return null;
+        }
+
+        $isOtherTransaction = $payment->provider_reference !== $reference;
+
+        if ($payment->isFinal() && ! $isOtherTransaction) {
+            return $payment;
+        }
+
+        $this->ensureProviderReady($gateway);
+        $transaction = $gateway->verifyTransaction($reference);
+
+        if (! $transaction->reachedProvider()) {
+            throw new PaymentException('Le prestataire de paiement ne repond pas.', 503);
+        }
+
+        if ($isOtherTransaction && ! $this->attachTransaction($payment, $reference, $transaction)) {
+            return $payment;
+        }
+
+        // Reponse rapide au prestataire : agenda et mails partent ensuite.
+        return $this->applyVerified($payment, $transaction, deferSideEffects: true);
+    }
+
+    /**
+     * Rattache a un paiement une transaction creee dans le navigateur et
+     * signalee par le prestataire. Elle doit porter la reference de CE paiement.
+     */
+    private function attachTransaction(Payment $payment, string $reference, ProviderTransaction $transaction): bool
+    {
+        if (! $transaction->found() || $transaction->paymentReference() !== $payment->transaction_id) {
+            $this->securityLogger->warning('payment.foreign_transaction_rejected', ['payment_id' => $payment->id]);
+
+            return false;
+        }
+
+        $succeeded = $transaction->status() === 'SUCCESSFUL';
+
+        if ($payment->isFinal()) {
+            if ($succeeded) {
+                // Le client a paye deux fois : a l'administration de rembourser.
+                $this->securityLogger->warning('payment.duplicate_transaction', [
+                    'payment_id' => $payment->id,
+                    'transaction' => $reference,
+                ]);
+            }
+
+            return false;
+        }
+
+        // Un nouvel essai ne remplace la transaction suivie que s'il a abouti.
+        if ($payment->provider_reference !== null && ! $succeeded) {
+            return false;
+        }
+
+        try {
+            $payment->forceFill(['provider_reference' => $reference])->save();
+        } catch (UniqueConstraintViolationException) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Applique une transaction relue chez le prestataire, apres avoir verifie
+     * qu'elle porte bien la reference de ce paiement.
+     */
+    private function applyVerified(Payment $payment, ProviderTransaction $transaction, bool $deferSideEffects = false): Payment
+    {
         $payment->forceFill(array_filter([
             'last_checked_at' => now(),
             'channel' => $transaction->channel(),
@@ -251,7 +430,7 @@ class PaymentService
             return $payment->fresh();
         }
 
-        return $this->applyTransaction($payment->fresh(), $transaction);
+        return $this->applyTransaction($payment->fresh(), $transaction, $deferSideEffects);
     }
 
     /**
@@ -437,7 +616,7 @@ class PaymentService
     }
 
     /**
-     * Applique un statut FeexPay (normalise : SUCCESSFUL, FAILED, PENDING).
+     * Applique un statut du prestataire (normalise : SUCCESSFUL, FAILED, PENDING).
      * Idempotent : sans effet sur un paiement deja finalise ; un seul Bon de
      * Sejour par paiement (contraintes d'unicite en base sur le paiement et
      * la reference de transaction).
@@ -454,7 +633,11 @@ class PaymentService
         $providerStatus = $this->normalizeProviderStatus($providerStatus);
 
         if ($providerStatus === 'PENDING') {
-            $payment->forceFill(['provider_status' => 'PENDING'])->save();
+            // Un essai refuse ou annule reste en echec : seul un retour du
+            // client (reopen()) ou un paiement accepte le change.
+            Payment::whereKey($payment->id)
+                ->where('status', Payment::STATUS_PENDING)
+                ->update(['provider_status' => 'PENDING']);
 
             return $payment->fresh();
         }
@@ -552,10 +735,10 @@ class PaymentService
     }
 
     /**
-     * Applique le resultat d'une verification FeexPay. Un succes exige un
-     * montant connu et au moins egal au montant du.
+     * Applique le resultat d'une verification. Un succes exige un montant
+     * connu et au moins egal au montant du.
      */
-    private function applyTransaction(Payment $payment, FeexPayTransaction $transaction): Payment
+    private function applyTransaction(Payment $payment, ProviderTransaction $transaction, bool $deferSideEffects = false): Payment
     {
         $status = $transaction->status();
 
@@ -566,8 +749,10 @@ class PaymentService
         }
 
         return match ($status) {
-            'SUCCESSFUL' => $this->applyProviderStatus($payment, 'SUCCESSFUL', null, ['amount' => $transaction->amount()]),
-            'FAILED' => $this->applyProviderStatus($payment, 'FAILED', $transaction->failureMessage()),
+            'SUCCESSFUL' => $this->applyProviderStatus($payment, 'SUCCESSFUL', null, ['amount' => $transaction->amount()], $deferSideEffects),
+            // DECLINED (refus ou annulation) : en echec, mais un nouvel essai
+            // accepte sur la meme transaction confirmera encore le paiement.
+            'FAILED', Payment::PROVIDER_DECLINED => $this->applyProviderStatus($payment, $status, $transaction->failureMessage()),
             default => $this->applyProviderStatus($payment, 'PENDING'),
         };
     }
@@ -575,41 +760,52 @@ class PaymentService
     /**
      * Tentative encore vierge pour le meme montant : on la repropose plutot
      * que d'en creer une nouvelle (un double clic ou un rechargement ne doit
-     * jamais produire deux paiements). Une tentative deja lancee chez FeexPay
-     * (reference connue) n'est jamais reproposee.
+     * jamais produire deux paiements). Quand c'est le navigateur qui cree la
+     * transaction (FeexPay, KkiaPay), une tentative deja lancee n'est reproposee
+     * que si elle a ete refusee.
      *
      * @param  HasMany<Payment, *>  $payments
      */
     private function reusablePendingAttempt(HasMany $payments, int $amount): ?Payment
     {
+        $gateway = $this->gateways->current();
+
         return (clone $payments)
-            ->where('status', Payment::STATUS_PENDING)
+            ->open()
             ->where('payment_method', 'widget')
-            ->where('provider', $this->feexpay->name())
-            ->whereNull('provider_reference')
+            ->where('provider', $gateway->name())
+            ->when(! $gateway->opensTransactionServerSide(), fn ($query) => $query->where(
+                fn ($query) => $query->whereNull('provider_reference')->orWhere('provider_status', Payment::PROVIDER_DECLINED)
+            ))
+            ->where(fn ($query) => $query->whereNull('provider_status')->orWhereNotIn('provider_status', self::MISMATCH_STATUSES))
             ->where('amount', $amount)
-            ->where('created_at', '>', now()->subMinutes(self::REUSE_PENDING_MINUTES))
+            ->where('created_at', '>', now()->subMinutes($gateway->attemptLifetimeMinutes()))
             ->latest()
             ->first();
     }
 
     /**
-     * Tentatives deja annoncees par le SDK mais encore en attente (validation
-     * sur le telephone du client) : leur statut est verifie avant d'en ouvrir
-     * une autre. Renvoie le paiement s'il a abouti entre-temps.
+     * Tentatives deja lancees mais pas conclues (validation sur le telephone du
+     * client, essai refuse) : leur statut est verifie avant d'en ouvrir une
+     * autre, chez leur propre prestataire. Renvoie le paiement s'il a abouti
+     * entre-temps.
      *
      * @param  HasMany<Payment, *>  $payments
      */
     private function settleStartedAttempts(HasMany $payments): ?Payment
     {
         $started = (clone $payments)
-            ->where('status', Payment::STATUS_PENDING)
-            ->where('provider', $this->feexpay->name())
+            ->open()
             ->whereNotNull('provider_reference')
-            ->where('created_at', '>', now()->subMinutes(self::REUSE_PENDING_MINUTES))
+            ->where('created_at', '>', now()->subDay())
             ->get();
 
         foreach ($started as $attempt) {
+            // Prestataire abandonne depuis, sans cles : rien a verifier.
+            if (! $this->gateways->for($attempt->provider)?->isConfigured()) {
+                continue;
+            }
+
             $refreshed = $this->refresh($attempt);
 
             if ($refreshed->status === Payment::STATUS_SUCCESS) {
@@ -626,9 +822,9 @@ class PaymentService
             'reservation_id' => $reservation->id,
             'stay_extension_id' => $extension?->id,
             'payment_method' => 'widget',
-            'provider' => $this->feexpay->name(),
-            // Reference lisible, unique et sans espace, transmise a FeexPay
-            // (`callback_info`) : elle relie la transaction a ce paiement.
+            'provider' => $this->gateways->current()->name(),
+            // Reference lisible, unique et sans espace, transmise au
+            // prestataire : elle relie la transaction a ce paiement.
             'transaction_id' => 'MANOIR'.$reservation->id.strtoupper(Str::random(10)),
             // Une cle = une tentative de paiement, conservee jusqu'a l'etat final.
             'idempotency_key' => (string) Str::uuid(),
@@ -729,7 +925,7 @@ class PaymentService
     }
 
     /**
-     * Le montant renvoye par FeexPay, s'il est fourni, doit etre celui du
+     * Le montant renvoye par le prestataire, s'il est fourni, doit etre celui du
      * paiement : un statut « reussi » pour un autre montant n'est pas une
      * preuve de paiement.
      *
@@ -746,9 +942,9 @@ class PaymentService
         return (int) round((float) $payload['amount']) >= (int) $payment->amount;
     }
 
-    private function ensureProviderReady(): void
+    private function ensureProviderReady(PaymentGateway $gateway): void
     {
-        if (! $this->feexpay->isConfigured()) {
+        if (! $gateway->isConfigured()) {
             throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Reessayez plus tard.', 503);
         }
     }

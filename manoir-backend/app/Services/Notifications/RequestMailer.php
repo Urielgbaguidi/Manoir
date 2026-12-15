@@ -402,7 +402,7 @@ class RequestMailer
                 'Appartement' => $this->apartmentLabel($reservation),
                 'Séjour' => $this->stayPeriod($reservation),
                 'Nuits supplémentaires' => $extension ? (string) $extension->nights : null,
-                'Référence FeexPay' => $payment->provider_reference ? (string) $payment->provider_reference : null,
+                'Référence de paiement' => $payment->provider_reference ? (string) $payment->provider_reference : null,
             ]),
             highlight: ['label' => 'Montant encaissé', 'value' => $this->money((int) $payment->amount)],
             actionUrl: $extension

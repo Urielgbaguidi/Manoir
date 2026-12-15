@@ -46,7 +46,6 @@ export default function ReservationDetail({
   status,
   canCancel,
   verifyingPayment = false,
-  onRetryPaymentVerification,
   extensionsRefreshKey,
   onRefresh,
   onCancel,
@@ -60,8 +59,6 @@ export default function ReservationDetail({
   canCancel: boolean;
   /** Un retour FeexPay est en cours de vérification : le paiement attend. */
   verifyingPayment?: boolean;
-  /** Revérifie le paiement revenu de FeexPay (toujours en attente). */
-  onRetryPaymentVerification?: () => void;
   /** Change après un retour FeexPay : recharge les prolongations. */
   extensionsRefreshKey?: number;
   onRefresh: () => void;
@@ -113,7 +110,6 @@ export default function ReservationDetail({
               status={status}
               amount={amount}
               verifyingPayment={verifyingPayment}
-              onRetryVerification={onRetryPaymentVerification}
               onRefresh={onRefresh}
               onPaid={onPaid}
             />
@@ -124,7 +120,6 @@ export default function ReservationDetail({
                   reservation={reservation}
                   onReservationChanged={onRefresh}
                   verifyingPayment={verifyingPayment}
-                  onRetryVerification={onRetryPaymentVerification}
                   refreshKey={extensionsRefreshKey}
                 />
               </div>
@@ -222,7 +217,9 @@ export default function ReservationDetail({
                 {reservation.review ? (
                   <>
                     <StarRow rating={reservation.review.rating} />
-                    <p className="mt-2 text-xs leading-5 text-cream/75">{reservation.review.comment}</p>
+                    <p className="mt-2 text-xs leading-5 text-cream/75">
+                      {reservation.review.comment}
+                    </p>
                   </>
                 ) : (
                   <p className="mt-1 text-xs leading-5 text-cream/70">
@@ -287,7 +284,6 @@ function StatusPanel({
   status,
   amount,
   verifyingPayment,
-  onRetryVerification,
   onRefresh,
   onPaid
 }: {
@@ -295,7 +291,6 @@ function StatusPanel({
   status: ReservationStatus;
   amount: number;
   verifyingPayment: boolean;
-  onRetryVerification?: () => void;
   onRefresh: () => void;
   onPaid: () => void;
 }) {
@@ -339,7 +334,6 @@ function StatusPanel({
           target={{ kind: "reservation", id: reservation.id }}
           amount={amount}
           suspended={verifyingPayment}
-          onRetryVerification={onRetryVerification}
           onSuccess={onPaid}
         />
       </div>

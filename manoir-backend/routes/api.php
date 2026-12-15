@@ -13,8 +13,10 @@ use App\Http\Controllers\Api\Admin\AdminUserController;
 use App\Http\Controllers\Api\AdminInvitationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarSyncController;
+use App\Http\Controllers\Api\FedaPayWebhookController;
 use App\Http\Controllers\Api\FeexPayWebhookController;
 use App\Http\Controllers\Api\InvoiceController;
+use App\Http\Controllers\Api\KkiapayWebhookController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentController;
@@ -105,6 +107,14 @@ Route::get('/vouchers/{voucherId}/download', [StayVoucherController::class, 'sig
 // configure, la route repond 404.
 Route::post('/calendar/sync', [CalendarSyncController::class, 'trigger'])
     ->middleware('throttle:calendar-sync');
+
+// Webhook FedaPay : meme principe, signe par `X-FEDAPAY-SIGNATURE`.
+Route::post('/webhooks/fedapay', FedaPayWebhookController::class)
+    ->name('webhooks.fedapay');
+
+// Webhook KkiaPay : secret partage dans `x-kkiapay-secret`.
+Route::post('/webhooks/kkiapay', KkiapayWebhookController::class)
+    ->name('webhooks.kkiapay');
 
 // Webhook FeexPay : POST serveur-a-serveur, authentifie par signature HMAC
 // (`x-feexpay-signature`). Aucune session, aucun CSRF : le secret partage fait

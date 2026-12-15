@@ -24,8 +24,8 @@ type PaymentRow = { payment: Payment; reservation: Reservation };
 
 const paymentStatus: Record<Payment["status"], { label: string; tone: BadgeTone }> = {
   success: { label: "Réussi", tone: "success" },
-  pending: { label: "En cours", tone: "warning" },
-  failed: { label: "Échoué", tone: "error" }
+  pending: { label: "En attente", tone: "warning" },
+  failed: { label: "Échec", tone: "error" }
 };
 
 const paymentDate = (payment: Payment) => payment.paid_at || payment.created_at;

@@ -75,9 +75,13 @@ class InvoiceController extends Controller
     {
         $methods = [
             'mobile_money' => [
+                'fedapay' => 'Mobile Money (FedaPay)',
+                'kkiapay' => 'Mobile Money (KkiaPay)',
                 'feexpay' => 'Mobile Money (FeexPay)',
             ],
             'card' => [
+                'fedapay' => 'Carte bancaire (FedaPay)',
+                'kkiapay' => 'Carte bancaire (KkiaPay)',
                 'feexpay' => 'Carte bancaire (FeexPay)',
             ],
         ];

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -13,6 +14,12 @@ class Payment extends Model
     public const STATUS_SUCCESS = 'success';
 
     public const STATUS_FAILED = 'failed';
+
+    /**
+     * `provider_status` d'un essai refuse ou annule par le client : le paiement
+     * est en echec, mais le prestataire accepte un nouvel essai.
+     */
+    public const PROVIDER_DECLINED = 'DECLINED';
 
     public const TYPE_STAY = 'stay';
 
@@ -71,8 +78,27 @@ class Payment extends Model
         return $this->hasOne(StayVoucher::class);
     }
 
+    /**
+     * Plus rien ne peut changer. Un essai refuse ou annule n'est pas definitif :
+     * le client peut encore payer la meme transaction.
+     */
     public function isFinal(): bool
     {
-        return in_array($this->status, [self::STATUS_SUCCESS, self::STATUS_FAILED], true);
+        return $this->status === self::STATUS_SUCCESS
+            || ($this->status === self::STATUS_FAILED && $this->provider_status !== self::PROVIDER_DECLINED);
+    }
+
+    /**
+     * Paiements qui peuvent encore aboutir (contraire de isFinal()).
+     *
+     * @param  Builder<Payment>  $query
+     */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('status', self::STATUS_PENDING)
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', self::STATUS_FAILED)
+                ->where('provider_status', self::PROVIDER_DECLINED)));
     }
 }
