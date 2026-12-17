@@ -33,6 +33,11 @@ class ReservationInvoicePdfController extends Controller
 
             return app(StayVoucherController::class)->renderPdf($voucher);
         }
+
+        if ($documentType === 'cancellation' && ! in_array($reservation->status, ['ANNULEE', 'REMBOURSEE'], true)) {
+            abort(422, 'Cette réservation n\'est pas annulée.');
+        }
+
         $isInvoice = in_array($documentType, ['deposit', 'stay'], true);
         $paymentType = $documentType === 'stay' ? 'stay' : 'deposit';
         $payment = $isInvoice

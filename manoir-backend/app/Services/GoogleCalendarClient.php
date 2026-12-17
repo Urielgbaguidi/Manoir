@@ -75,7 +75,7 @@ class GoogleCalendarClient
                         'timeMin' => $depuis->toRfc3339String(),
                         'timeMax' => $depuis->addYears(self::ANNEES_LUES)->toRfc3339String(),
                         'maxResults' => 2500,
-                        'fields' => 'nextPageToken,items(id,iCalUID,recurringEventId,status,summary,start,end)',
+                        'fields' => 'nextPageToken,items(id,iCalUID,recurringEventId,status,summary,start,end,extendedProperties/private)',
                         'pageToken' => $aLire[$numero],
                     ])),
                 array_keys($aLire)
@@ -188,10 +188,13 @@ class GoogleCalendarClient
     }
 
     /**
-     * Meme forme que IcalParser.
+     * Meme forme que IcalParser, avec en plus l'identifiant de l'evenement et,
+     * s'il a ete ecrit par CE site, la reservation dont il vient. Un evenement
+     * ecrit par une autre installation (developpement, production) reste une
+     * occupation exterieure : son numero de reservation n'a aucun sens ici.
      *
      * @param  array<string, mixed>  $evenement
-     * @return array{uid: string, summary: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, all_day: bool}|null
+     * @return array{uid: string, summary: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, all_day: bool, id: string|null, reservation_id: int|null}|null
      */
     private function lireEvenement(array $evenement): ?array
     {
@@ -206,6 +209,7 @@ class GoogleCalendarClient
             return null;
         }
 
+        $prive = (array) ($evenement['extendedProperties']['private'] ?? []);
         $jour = fn (string $valeur) => CarbonImmutable::parse($valeur)
             ->setTimezone((string) config('app.timezone'))
             ->startOfDay();
@@ -223,6 +227,10 @@ class GoogleCalendarClient
             'starts_on' => $debutJour,
             'ends_on' => $finJour->lessThanOrEqualTo($debutJour) ? $debutJour->addDay() : $finJour,
             'all_day' => $journeeEntiere,
+            'id' => $evenement['id'] ?? null,
+            'reservation_id' => ($prive['manoir_site'] ?? null) === config('app.url')
+                ? (int) ($prive['manoir_reservation_id'] ?? 0) ?: null
+                : null,
         ];
     }
 

@@ -271,6 +271,53 @@ class GoogleCalendarLiveAvailabilityTest extends TestCase
         $this->assertSame(0, RoomBlock::count());
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    private function ecritParLeSite(string $id, int $reservation, string $site): array
+    {
+        return $this->journees($id, '2026-09-10', '2026-09-13')
+            + ['extendedProperties' => ['private' => ['manoir_reservation_id' => (string) $reservation, 'manoir_site' => $site]]];
+    }
+
+    public function test_une_reservation_supprimee_de_la_base_libere_l_appartement_et_l_agenda(): void
+    {
+        $this->evenements[1] = [
+            $this->ecritParLeSite('supprimee', 9999, config('app.url')),
+            $this->journees('telephone', '2026-09-25', '2026-09-28'),
+        ];
+        $this->demander('2026-09-20', '2026-09-22')->assertCreated();
+
+        $this->assertTrue($this->estLibre('2026-09-10', '2026-09-12'));
+        $this->assertFalse($this->estLibre('2026-09-25', '2026-09-27'));
+
+        app(CalendarSyncService::class)->synchroniser();
+
+        $supprimes = Http::recorded(fn (HttpRequest $request) => $request->method() === 'DELETE')->map(fn ($echange) => $echange[0]->url());
+        $this->assertCount(1, $supprimes);
+        $this->assertStringEndsWith('/events/supprimee', $supprimes->first());
+    }
+
+    public function test_l_evenement_d_une_autre_installation_reste_une_occupation(): void
+    {
+        $this->evenements[1] = [$this->ecritParLeSite('production', 9999, 'https://lemanoir.bj')];
+        $this->demander('2026-09-20', '2026-09-22')->assertCreated();
+
+        $this->assertFalse($this->estLibre('2026-09-10', '2026-09-12'));
+        app(CalendarSyncService::class)->synchroniser();
+
+        Http::assertNotSent(fn (HttpRequest $request) => $request->method() === 'DELETE');
+    }
+
+    public function test_une_base_videe_par_accident_ne_vide_pas_l_agenda(): void
+    {
+        $this->evenements[1] = [$this->ecritParLeSite('sejour', 12, config('app.url'))];
+
+        app(CalendarSyncService::class)->synchroniser();
+
+        Http::assertNotSent(fn (HttpRequest $request) => $request->method() === 'DELETE');
+    }
+
     public function test_l_adresse_ical_ne_remplace_que_un_agenda_non_partage(): void
     {
         config(['calendar_sync.apartments' => [1 => 'https://ical.test/1.ics', 2 => 'https://ical.test/2.ics']]);

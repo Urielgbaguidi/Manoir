@@ -110,6 +110,7 @@ class GoogleCalendarWriteTest extends TestCase
                 // Ancien parcours : acompte de 27 000 sur 90 000.
                 && $corps['summary'] === 'Réservation de l\'appartement 1 du 10/09/2026 au 13/09/2026 (3 nuitées) pour Awa Doe : 27 000 FCFA payé / 30%'
                 && $corps['colorId'] === '4'
+                && $corps['extendedProperties']['private'] === ['manoir_reservation_id' => (string) $this->reservation->id, 'manoir_site' => config('app.url')]
                 && str_contains($corps['description'], '+229 01 02 03 04');
         });
 
