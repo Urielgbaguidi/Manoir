@@ -4,29 +4,24 @@ namespace App\Services;
 
 use App\Models\Reservation;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 /**
  * Report des reservations du site dans les agendas Google du Manoir.
  *
  * Sens inverse de CalendarSyncService, qui lui importe l'agenda vers le site.
- * L'authentification passe par un compte de service : on signe un jeton JWT
- * avec sa cle privee, Google le troque contre un jeton d'acces. Pas de
- * bibliotheque tierce, il ne s'agit que de deux appels HTTP.
- *
  * Regle absolue : une panne de Google ne doit jamais faire echouer une
  * reservation payee. Toutes les erreurs sont donc journalisees, jamais
  * propagees.
  */
 class GoogleCalendarWriter
 {
-    private const CLE_JETON = 'google-calendar:access-token';
+    /**
+     * Couleur Google de chaque appartement, proche de celles de l'equipe :
+     * rose, orange, jaune, vert, bleu, violet, lavande, gris.
+     */
+    private const COULEURS = [1 => '4', 2 => '6', 3 => '5', 4 => '10', 5 => '9', 6 => '3', 7 => '1', 8 => '8'];
 
-    private const URL_JETON = 'https://oauth2.googleapis.com/token';
-
-    private const URL_API = 'https://www.googleapis.com/calendar/v3/calendars';
+    public function __construct(private GoogleCalendarClient $client) {}
 
     /**
      * L'ecriture est-elle configuree ? Sans cle de compte de service, le site
@@ -34,13 +29,7 @@ class GoogleCalendarWriter
      */
     public function estActif(): bool
     {
-        if (! config('calendar_sync.write.enabled', true)) {
-            return false;
-        }
-
-        $fichier = config('calendar_sync.write.credentials');
-
-        return is_string($fichier) && is_file($fichier);
+        return config('calendar_sync.write.enabled', true) && $this->client->estConfigure();
     }
 
     /**
@@ -63,15 +52,17 @@ class GoogleCalendarWriter
         $existant = $reservation->google_event_id;
 
         $reponse = $existant
-            ? $this->appeler('PUT', $agenda.'/events/'.rawurlencode($existant), $charge)
-            : $this->appeler('POST', $agenda.'/events', $charge);
+            ? $this->client->appeler('PUT', $agenda.'/events/'.rawurlencode($existant), $charge)
+            : $this->client->appeler('POST', $agenda.'/events', $charge);
 
         // Evenement supprime a la main dans l'agenda entre-temps : on le recree
-        // plutot que de laisser la reservation sans trace.
-        if ($existant && $reponse === null) {
+        // plutot que de laisser la reservation sans trace. Une simple panne
+        // (null) garde la reference : recreer laisserait l'ancien evenement en
+        // double, pris ensuite pour une occupation exterieure.
+        if ($existant && $reponse === []) {
             $reservation->forceFill(['google_event_id' => null, 'google_ical_uid' => null])->save();
 
-            $reponse = $this->appeler('POST', $agenda.'/events', $charge);
+            $reponse = $this->client->appeler('POST', $agenda.'/events', $charge);
         }
 
         if ($reponse === null) {
@@ -88,7 +79,8 @@ class GoogleCalendarWriter
     }
 
     /**
-     * Publie les sejours payes qui n'ont pas encore d'evenement.
+     * Publie les sejours payes qui n'ont pas encore d'evenement, ou dont
+     * l'evenement n'a pas suivi une prolongation.
      *
      * L'ecriture immediate peut echouer : reseau lent, Google injoignable,
      * delai depasse. Sans rattrapage, la reservation resterait invisible dans
@@ -105,7 +97,7 @@ class GoogleCalendarWriter
 
         $oubliees = Reservation::query()
             ->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
-            ->whereNull('google_event_id')
+            ->where(fn ($query) => $query->whereNull('google_event_id')->orWhereNull('google_synced_at'))
             // Le passe n'a plus besoin d'apparaitre : il ne bloque plus rien.
             ->whereDate('check_out', '>=', now()->toDateString())
             ->with(['room', 'user'])
@@ -134,7 +126,7 @@ class GoogleCalendarWriter
             return false;
         }
 
-        $supprime = $this->appeler(
+        $supprime = $this->client->appeler(
             'DELETE',
             $agenda.'/events/'.rawurlencode($reservation->google_event_id)
         );
@@ -204,6 +196,31 @@ class GoogleCalendarWriter
     }
 
     /**
+     * Titre proche de ceux que l'equipe ecrit a la main : « Réservation de
+     * l'appartement 3 du 15/12/2026 au 20/12/2026 (5 nuitées) pour Awa Doe :
+     * 150 000 FCFA payé / 100% ».
+     */
+    private function titre(Reservation $reservation, CarbonImmutable $arrivee, CarbonImmutable $depart): string
+    {
+        $nuits = max(1, (int) $arrivee->diffInDays($depart));
+        $total = (int) ($reservation->stay_amount ?: $reservation->total_price);
+        // CONFIRMEE : ancien parcours, seul l'acompte est verse.
+        $paye = $reservation->status === 'CONFIRMEE' ? (int) $reservation->deposit_amount : $total;
+
+        return sprintf(
+            'Réservation de l\'appartement %d du %s au %s (%d nuitée%s) pour %s : %s FCFA payé / %d%%',
+            $reservation->room?->apartment_number,
+            $arrivee->format('d/m/Y'),
+            $depart->format('d/m/Y'),
+            $nuits,
+            $nuits > 1 ? 's' : '',
+            $reservation->user?->name ?: 'Client',
+            number_format($paye, 0, ',', ' '),
+            $total > 0 ? round($paye / $total * 100) : 0
+        );
+    }
+
+    /**
      * Corps de l'evenement, dans la convention de dates de la maison.
      *
      * @return array<string, mixed>
@@ -225,17 +242,7 @@ class GoogleCalendarWriter
             $fin = $arrivee->addDay();
         }
 
-        $nuits = max(1, (int) $arrivee->diffInDays($depart));
         $client = $reservation->user;
-        $prefixe = config('calendar_sync.write.prefix', 'Site');
-
-        $titre = sprintf(
-            '%s - %s - %d nuitee%s',
-            $prefixe,
-            $client?->name ?: 'Client',
-            $nuits,
-            $nuits > 1 ? 's' : ''
-        );
 
         $details = array_filter([
             'Reservation #'.$reservation->id.' (site web)',
@@ -248,7 +255,8 @@ class GoogleCalendarWriter
         ]);
 
         return [
-            'summary' => mb_substr($titre, 0, 200),
+            'summary' => mb_substr($this->titre($reservation, $arrivee, $depart), 0, 200),
+            'colorId' => self::COULEURS[$reservation->room?->apartment_number] ?? null,
             'description' => implode("\n", $details),
             'start' => ['date' => $arrivee->toDateString()],
             'end' => ['date' => $fin->toDateString()],
@@ -260,146 +268,5 @@ class GoogleCalendarWriter
                 ],
             ],
         ];
-    }
-
-    /**
-     * Appel de l'API. Renvoie le corps decode, ou null en cas d'echec.
-     *
-     * @param  array<string, mixed>|null  $corps
-     * @return array<string, mixed>|null
-     */
-    private function appeler(string $methode, string $chemin, ?array $corps = null): ?array
-    {
-        $jeton = $this->jeton();
-
-        if ($jeton === null) {
-            return null;
-        }
-
-        $url = self::URL_API.'/'.$chemin;
-
-        try {
-            $requete = Http::withToken($jeton)
-                ->timeout((int) config('calendar_sync.write.timeout', 10))
-                ->acceptJson();
-
-            $reponse = match ($methode) {
-                'POST' => $requete->post($url, $corps ?? []),
-                'PUT' => $requete->put($url, $corps ?? []),
-                'DELETE' => $requete->delete($url),
-                default => $requete->get($url),
-            };
-        } catch (\Throwable $e) {
-            Log::warning('Agenda Google injoignable.', ['erreur' => $e->getMessage()]);
-
-            return null;
-        }
-
-        // Une suppression reussie ne renvoie aucun contenu. Un evenement deja
-        // supprime a la main renvoie 404 ou 410 : le resultat voulu est atteint.
-        if ($methode === 'DELETE' && ($reponse->successful() || in_array($reponse->status(), [404, 410], true))) {
-            return [];
-        }
-
-        if ($reponse->failed()) {
-            Log::warning('Ecriture refusee par Google Agenda.', [
-                'methode' => $methode,
-                'code' => $reponse->status(),
-                'message' => $reponse->json('error.message'),
-            ]);
-
-            return null;
-        }
-
-        return $reponse->json();
-    }
-
-    /**
-     * Jeton d'acces OAuth, obtenu en signant un JWT avec la cle du compte de
-     * service. Garde en cache : Google le donne pour une heure.
-     */
-    private function jeton(): ?string
-    {
-        $cache = Cache::get(self::CLE_JETON);
-
-        if (is_string($cache) && $cache !== '') {
-            return $cache;
-        }
-
-        $cle = $this->cle();
-
-        if ($cle === null) {
-            return null;
-        }
-
-        $base64 = fn (string $donnees) => rtrim(strtr(base64_encode($donnees), '+/', '-_'), '=');
-        $emis = time();
-
-        $entete = $base64(json_encode(['alg' => 'RS256', 'typ' => 'JWT']));
-        $charge = $base64(json_encode([
-            'iss' => $cle['client_email'],
-            'scope' => 'https://www.googleapis.com/auth/calendar',
-            'aud' => self::URL_JETON,
-            'iat' => $emis,
-            'exp' => $emis + 3600,
-        ]));
-
-        if (! openssl_sign($entete.'.'.$charge, $signature, $cle['private_key'], 'sha256')) {
-            Log::error('Signature du jeton Google impossible : cle privee illisible.');
-
-            return null;
-        }
-
-        try {
-            $reponse = Http::asForm()
-                ->timeout((int) config('calendar_sync.write.timeout', 10))
-                ->post(self::URL_JETON, [
-                    'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                    'assertion' => $entete.'.'.$charge.'.'.$base64($signature),
-                ]);
-        } catch (\Throwable $e) {
-            Log::warning('Jeton Google inaccessible.', ['erreur' => $e->getMessage()]);
-
-            return null;
-        }
-
-        $jeton = $reponse->json('access_token');
-
-        if (! is_string($jeton) || $jeton === '') {
-            Log::error('Google a refuse le compte de service.', [
-                'message' => $reponse->json('error_description'),
-            ]);
-
-            return null;
-        }
-
-        // Une minute de marge : mieux vaut redemander un jeton que d'essuyer un
-        // refus au moment ou un client vient de payer.
-        $duree = max(60, (int) $reponse->json('expires_in', 3600) - 60);
-        Cache::put(self::CLE_JETON, $jeton, $duree);
-
-        return $jeton;
-    }
-
-    /**
-     * @return array{client_email: string, private_key: string}|null
-     */
-    private function cle(): ?array
-    {
-        $fichier = config('calendar_sync.write.credentials');
-
-        if (! is_string($fichier) || ! is_file($fichier)) {
-            return null;
-        }
-
-        $cle = json_decode((string) file_get_contents($fichier), true);
-
-        if (! is_array($cle) || empty($cle['client_email']) || empty($cle['private_key'])) {
-            Log::error('Cle de compte de service Google illisible.', ['fichier' => $fichier]);
-
-            return null;
-        }
-
-        return $cle;
     }
 }

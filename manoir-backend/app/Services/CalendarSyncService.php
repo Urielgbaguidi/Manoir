@@ -6,6 +6,7 @@ use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomBlock;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -15,13 +16,111 @@ use Illuminate\Support\Facades\Log;
 /**
  * Importe les agendas Google (un par appartement) dans `room_blocks`, pour que
  * les reservations prises hors du site rendent l'appartement indisponible.
+ *
+ * Deux sources :
+ * - l'API Google Agenda (compte de service), relue en direct avant chaque
+ *   reponse sur une disponibilite : voir actualiser() ;
+ * - a defaut, l'adresse iCal secrete, que Google met en cache : elle n'est
+ *   relue qu'en arriere-plan.
  */
 class CalendarSyncService
 {
     /** Horodatage de la derniere synchronisation complete. */
     private const CLE_DERNIERE_SYNCHRO = 'calendar-sync:last-full';
 
-    public function __construct(private IcalParser $parser) {}
+    /** Delai avant de relire un agenda en panne pour une simple consultation. */
+    private const PAUSE_APRES_ECHEC = 30;
+
+    public function __construct(private IcalParser $parser, private GoogleCalendarClient $google) {}
+
+    /**
+     * Relit les agendas dans l'API Google AVANT de repondre sur une
+     * disponibilite. Les donnees lues il y a moins de `$ageMax` secondes sont
+     * gardees ; 0 exige une lecture faite pendant cette requete.
+     *
+     * Ne leve jamais d'erreur : si Google ne repond pas, le site se fie a la
+     * derniere lecture connue plutot que de fermer les reservations.
+     */
+    public function actualiser(int $ageMax = 0): void
+    {
+        $seuil = microtime(true) - $ageMax;
+
+        try {
+            if ($this->agendasPerimes($seuil, $ageMax) === []) {
+                return;
+            }
+
+            // Plusieurs visiteurs au meme instant : le premier lit Google, les
+            // suivants attendent et profitent de sa lecture.
+            Cache::lock('calendar-live', 60)->block(8, function () use ($seuil, $ageMax): void {
+                $agendas = $this->agendasPerimes($seuil, $ageMax);
+
+                if ($agendas !== []) {
+                    $this->importerDepuisApi($agendas, (int) config('calendar_sync.live.timeout', 6));
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Lecture directe des agendas impossible : '.$e->getMessage());
+        }
+    }
+
+    /**
+     * Agendas lisibles par l'API, par numero d'appartement.
+     *
+     * @return array<int, string>
+     */
+    private function agendasDirects(): array
+    {
+        return $this->google->estConfigure() ? (array) config('calendar_sync.write.calendars', []) : [];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function agendasPerimes(float $seuil, int $ageMax): array
+    {
+        return array_filter(
+            $this->agendasDirects(),
+            fn (int $numero) => (float) Cache::get("calendar-live:last:{$numero}", 0) < $seuil
+                && ($ageMax === 0 || ! Cache::has("calendar-live:failed:{$numero}")),
+            ARRAY_FILTER_USE_KEY
+        );
+    }
+
+    /**
+     * @param  array<int, string>  $agendas
+     * @return array<int, array{crees: int, majs: int, supprimes: int, ignores: int}|\Throwable>
+     */
+    private function importerDepuisApi(array $agendas, int $delai): array
+    {
+        // Heure du debut : un evenement ajoute pendant la lecture peut manquer.
+        $lu = microtime(true);
+        $depuis = $this->debutFenetre();
+        $resultats = [];
+
+        foreach ($this->google->evenements($agendas, $depuis, $delai) as $numero => $evenements) {
+            try {
+                if ($evenements instanceof \Throwable) {
+                    throw $evenements;
+                }
+
+                $resultats[$numero] = $this->importerAppartement($numero, $evenements, $depuis);
+                Cache::put("calendar-live:last:{$numero}", $lu, now()->addDays(7));
+                Cache::forget("calendar-live:failed:{$numero}");
+            } catch (\Throwable $e) {
+                $resultats[$numero] = $e;
+                Cache::put("calendar-live:failed:{$numero}", true, self::PAUSE_APRES_ECHEC);
+                Log::error("Lecture directe de l'agenda appartement {$numero} : ".$e->getMessage());
+            }
+        }
+
+        return $resultats;
+    }
+
+    private function debutFenetre(): CarbonImmutable
+    {
+        return CarbonImmutable::today()->subDays((int) config('calendar_sync.past_days', 7));
+    }
 
     /**
      * Resynchronise TOUS les agendas quand les donnees ont vieilli, sans faire
@@ -37,7 +136,7 @@ class CalendarSyncService
      */
     public function synchroniserSiObsolete(): void
     {
-        if (config('calendar_sync.apartments', []) === []) {
+        if (config('calendar_sync.apartments', []) === [] && $this->agendasDirects() === []) {
             return;
         }
 
@@ -90,8 +189,28 @@ class CalendarSyncService
             'erreurs' => [],
         ];
 
-        $depuis = CarbonImmutable::today()->subDays((int) config('calendar_sync.past_days', 7));
+        $depuis = $this->debutFenetre();
         $appartements = config('calendar_sync.apartments', []);
+
+        foreach ($this->synchroniserParApi() as $numero => $resultat) {
+            // Agenda pas encore partage avec le compte de service : l'adresse
+            // iCal, si elle existe, prend le relais. Pour une simple panne, non :
+            // son contenu en retard effacerait des occupations recentes.
+            if ($resultat instanceof \Throwable && $resultat->getCode() === 404 && isset($appartements[$numero])) {
+                continue;
+            }
+
+            unset($appartements[$numero]);
+
+            if ($resultat instanceof \Throwable) {
+                $rapport['erreurs'][$numero] = $resultat->getMessage();
+
+                continue;
+            }
+
+            $this->marquerSynchronise($numero);
+            $this->ajouterAuRapport($rapport, $numero, $resultat, 'API');
+        }
 
         // Les huit agendas sont telecharges EN PARALLELE. Enchaines, ils
         // prenaient neuf secondes ; ensemble, le temps se resume au plus lent.
@@ -109,12 +228,9 @@ class CalendarSyncService
                     throw new \RuntimeException('Aucune reponse de cet agenda.');
                 }
 
-                $resultat = $this->importerAppartement((int) $numero, $contenu, $depuis);
+                $resultat = $this->importerAppartement((int) $numero, $this->parser->parse($contenu), $depuis);
                 $this->marquerSynchronise((int) $numero);
-                $rapport['appartements'][$numero] = $resultat;
-                $rapport['crees'] += $resultat['crees'];
-                $rapport['majs'] += $resultat['majs'];
-                $rapport['supprimes'] += $resultat['supprimes'];
+                $this->ajouterAuRapport($rapport, (int) $numero, $resultat, 'iCal');
             } catch (\Throwable $e) {
                 $rapport['erreurs'][$numero] = $e->getMessage();
                 Log::error("Synchronisation agenda appartement {$numero} : ".$e->getMessage());
@@ -144,6 +260,42 @@ class CalendarSyncService
         }
 
         return $rapport;
+    }
+
+    /**
+     * Meme verrou que la lecture directe : une lecture plus ancienne ne doit
+     * pas ecraser une plus recente.
+     *
+     * @return array<int, array{crees: int, majs: int, supprimes: int, ignores: int}|\Throwable>
+     */
+    private function synchroniserParApi(): array
+    {
+        $agendas = $this->agendasDirects();
+
+        if ($agendas === []) {
+            return [];
+        }
+
+        try {
+            return Cache::lock('calendar-live', 60)->block(
+                30,
+                fn () => $this->importerDepuisApi($agendas, (int) config('calendar_sync.timeout', 30))
+            );
+        } catch (LockTimeoutException) {
+            return array_map(fn () => new \RuntimeException('Une autre lecture des agendas est en cours.'), $agendas);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $rapport
+     * @param  array{crees: int, majs: int, supprimes: int, ignores: int}  $resultat
+     */
+    private function ajouterAuRapport(array &$rapport, int $numero, array $resultat, string $source): void
+    {
+        $rapport['appartements'][$numero] = [...$resultat, 'source' => $source];
+        $rapport['crees'] += $resultat['crees'];
+        $rapport['majs'] += $resultat['majs'];
+        $rapport['supprimes'] += $resultat['supprimes'];
     }
 
     /**
@@ -193,19 +345,28 @@ class CalendarSyncService
     }
 
     /**
-     * Transforme le contenu iCal deja telecharge en blocages de disponibilite.
+     * Transforme les evenements deja lus en blocages de disponibilite. En une
+     * seule transaction : personne ne voit l'appartement libre entre-temps.
      *
+     * @param  array<int, array{uid: string, summary: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, all_day: bool}>  $evenements
      * @return array{crees: int, majs: int, supprimes: int, ignores: int}
      */
-    private function importerAppartement(int $numero, string $ics, CarbonImmutable $depuis): array
+    private function importerAppartement(int $numero, array $evenements, CarbonImmutable $depuis): array
+    {
+        return DB::transaction(fn () => $this->remplacerBlocages($numero, $evenements, $depuis));
+    }
+
+    /**
+     * @param  array<int, array{uid: string, summary: string, starts_on: CarbonImmutable, ends_on: CarbonImmutable, all_day: bool}>  $evenements
+     * @return array{crees: int, majs: int, supprimes: int, ignores: int}
+     */
+    private function remplacerBlocages(int $numero, array $evenements, CarbonImmutable $depuis): array
     {
         $room = Room::where('apartment_number', $numero)->first();
 
         if (! $room) {
             throw new \RuntimeException("Aucun appartement n{$numero} en base.");
         }
-
-        $evenements = $this->parser->parse($ics);
 
         // Evenements que le site a lui-meme ecrits dans l'agenda. Les reimporter
         // comme occupations exterieures bloquerait l'appartement deux fois pour
@@ -214,6 +375,14 @@ class CalendarSyncService
         $lesNotres = Reservation::whereNotNull('google_ical_uid')
             ->where('room_id', $room->id)
             ->pluck('google_ical_uid')
+            ->flip();
+
+        // Un meme evenement peut figurer dans plusieurs agendas (tout le
+        // batiment reserve) : chaque appartement doit garder son blocage.
+        $ailleurs = RoomBlock::where('source', RoomBlock::SOURCE_GOOGLE)
+            ->where('room_id', '!=', $room->id)
+            ->whereIn('external_id', array_column($evenements, 'uid'))
+            ->pluck('external_id')
             ->flip();
 
         $crees = $majs = $ignores = 0;
@@ -227,8 +396,9 @@ class CalendarSyncService
             }
 
             // Le jour de depart est marque occupe dans l'agenda, alors que le
-            // site libere cette nuit-la : on retire donc un jour.
-            $fin = config('calendar_sync.checkout_day_is_marked_occupied', true)
+            // site libere cette nuit-la : on retire donc un jour. Un evenement
+            // avec des heures finit deja le jour du depart.
+            $fin = $evenement['all_day'] && config('calendar_sync.checkout_day_is_marked_occupied', true)
                 ? $evenement['ends_on']->subDay()
                 : $evenement['ends_on'];
 
@@ -245,11 +415,12 @@ class CalendarSyncService
                 continue;
             }
 
-            $uidsVus[] = $evenement['uid'];
+            $identifiant = $ailleurs->has($evenement['uid']) ? $evenement['uid'].'#'.$numero : $evenement['uid'];
+            $uidsVus[] = $identifiant;
 
             $bloc = RoomBlock::firstOrNew([
                 'source' => RoomBlock::SOURCE_GOOGLE,
-                'external_id' => $evenement['uid'],
+                'external_id' => $identifiant,
             ]);
 
             $existait = $bloc->exists;

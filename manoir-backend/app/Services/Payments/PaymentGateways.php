@@ -11,9 +11,10 @@ class PaymentGateways
     /** @var array<string, PaymentGateway> */
     private array $gateways;
 
-    public function __construct(FedaPayClient $fedapay, KkiapayClient $kkiapay, FeexPayClient $feexpay)
+    public function __construct(MonerooClient $moneroo, FedaPayClient $fedapay, KkiapayClient $kkiapay, FeexPayClient $feexpay)
     {
         $this->gateways = [
+            $moneroo->name() => $moneroo,
             $fedapay->name() => $fedapay,
             $kkiapay->name() => $kkiapay,
             $feexpay->name() => $feexpay,
@@ -23,7 +24,7 @@ class PaymentGateways
     public function current(): PaymentGateway
     {
         return $this->gateways[(string) config('payments.provider')]
-            ?? throw new PaymentProviderNotConfiguredException('PAYMENT_PROVIDER doit valoir fedapay, kkiapay ou feexpay.');
+            ?? throw new PaymentProviderNotConfiguredException('PAYMENT_PROVIDER doit valoir moneroo, fedapay, kkiapay ou feexpay.');
     }
 
     /** Null pour un ancien prestataire, qui n'est plus suivi. */

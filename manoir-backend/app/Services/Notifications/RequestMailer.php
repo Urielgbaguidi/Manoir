@@ -91,19 +91,47 @@ class RequestMailer
             mailSubject: "Demande de prolongation pour le séjour {$reservation->reference()}",
             title: 'Nouvelle demande de prolongation',
             paragraphs: ['Un client en séjour souhaite prolonger. La demande attend votre validation.'],
-            details: [
-                'Type de demande' => 'Prolongation de séjour',
-                'Client' => $this->clientLabel($reservation->user),
-                'Téléphone' => $this->phone($reservation->user),
-                'Appartement' => $this->apartmentLabel($reservation),
-                'Départ actuel' => $extension->previous_check_out->format('d/m/Y'),
-                'Départ demandé' => $extension->requested_check_out->format('d/m/Y'),
-                'Nuits supplémentaires' => (string) $extension->nights,
-            ],
+            details: ['Type de demande' => 'Prolongation de séjour', ...$this->extensionDetails($extension)],
             highlight: ['label' => 'Montant de la prolongation', 'value' => $this->money((int) $extension->amount)],
             actionUrl: $this->adminUrl('extension', $extension->id),
             actionLabel: 'Voir la demande',
         ));
+    }
+
+    /**
+     * Le client a change la date demandee avant validation : l'administration
+     * voit la nouvelle date avant de la valider.
+     */
+    public function extensionRequestUpdated(StayExtension $extension): void
+    {
+        $extension->loadMissing(['reservation.user', 'reservation.room']);
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Demande de prolongation modifiée pour le séjour {$extension->reservation->reference()}",
+            title: 'Demande de prolongation modifiée',
+            paragraphs: ['Le client a changé la date demandée. La demande attend toujours votre validation.'],
+            details: ['Type de demande' => 'Prolongation modifiée', ...$this->extensionDetails($extension)],
+            highlight: ['label' => 'Nouveau montant de la prolongation', 'value' => $this->money((int) $extension->amount)],
+            actionUrl: $this->adminUrl('extension', $extension->id),
+            actionLabel: 'Voir la demande',
+        ));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function extensionDetails(StayExtension $extension): array
+    {
+        $reservation = $extension->reservation;
+
+        return [
+            'Client' => $this->clientLabel($reservation->user),
+            'Téléphone' => $this->phone($reservation->user),
+            'Appartement' => $this->apartmentLabel($reservation),
+            'Départ actuel' => $extension->previous_check_out->format('d/m/Y'),
+            'Départ demandé' => $extension->requested_check_out->format('d/m/Y'),
+            'Nuits supplémentaires' => (string) $extension->nights,
+        ];
     }
 
     public function reservationApproved(Reservation $reservation): void

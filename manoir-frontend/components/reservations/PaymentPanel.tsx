@@ -15,7 +15,7 @@ import {
   type FeexPaySdk
 } from "@/lib/feexpaySdk";
 import { loadKkiapayWidget, openKkiapayPopup } from "@/lib/kkiapayWidget";
-import { leaveForFedaPay, takeAbandonedPayment } from "@/lib/paymentReturn";
+import { leaveForPaymentPage, takeAbandonedPayment } from "@/lib/paymentReturn";
 import { formatCurrency } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import VoucherButton from "./VoucherButton";
@@ -117,10 +117,15 @@ function Spinner({ className }: { className?: string }) {
   );
 }
 
+/** Page de paiement hébergée par le prestataire, ou `null` s'il ouvre une fenêtre. */
+const hostedPaymentUrl = (result: PaymentResult): string | null =>
+  result.moneroo?.payment_url ?? result.fedapay?.payment_url ?? null;
+
 /**
- * Paiement d'un séjour ou d'une prolongation dans la fenêtre officielle du
- * prestataire actif (PAYMENT_PROVIDER côté serveur) : FedaPay (Checkout.js),
- * KkiaPay (widget) ou FeexPay (SDK JavaScript), pré-remplie avec le compte du client.
+ * Paiement d'un séjour ou d'une prolongation chez le prestataire actif
+ * (PAYMENT_PROVIDER côté serveur) : page Moneroo, ou fenêtre officielle FedaPay
+ * (Checkout.js), KkiaPay (widget) ou FeexPay (SDK JavaScript), pré-remplie avec
+ * le compte du client.
  *
  * Le bouton « Payer » s'affiche immédiatement (le panneau n'est rendu que
  * pour une demande validée). En arrière-plan, la tentative est préparée et le
@@ -255,7 +260,7 @@ export default function PaymentPanel({
 
   /**
    * Paiement quitté sans résultat (fenêtre fermée, retour depuis la page
-   * FedaPay) : une vérification, puis retour au bouton « Payer » avec un toast
+   * de paiement) : une vérification, puis retour au bouton « Payer » avec un toast
    * d'échec.
    */
   const handleDismissed = useCallback(
@@ -357,7 +362,9 @@ export default function PaymentPanel({
         if (!mounted.current) return null;
         // Un essai refusé reste payable : « failed » avec de quoi rouvrir la
         // fenêtre n'est pas un nouvel échec.
-        const payable = Boolean(result.fedapay || result.kkiapay || result.feexpay);
+        const payable = Boolean(
+          result.moneroo || result.fedapay || result.kkiapay || result.feexpay
+        );
         if (!payable && settle(result)) return null;
         if (!payable) {
           setError("Le paiement n'a pas pu être préparé. Réessayez.");
@@ -368,8 +375,8 @@ export default function PaymentPanel({
         prepared.current = result;
         setWatchedId(result.payment.id);
         // Module chargé en arrière-plan, avant le clic.
-        if (result.fedapay?.payment_url) {
-          // Page hébergée par FedaPay : rien à charger.
+        if (hostedPaymentUrl(result)) {
+          // Page hébergée par le prestataire : rien à charger.
         } else if (result.fedapay) {
           loadFedaPayCheckout(result.fedapay.checkout_url).catch(() => undefined);
         } else if (result.kkiapay) {
@@ -416,7 +423,7 @@ export default function PaymentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled, suspended, target.kind, target.id]);
 
-  // Bouton « Précédent » depuis la page FedaPay : le navigateur restaure la page
+  // Bouton « Précédent » depuis la page de paiement : le navigateur restaure la page
   // telle quelle, bouton occupé compris. (S'il la recharge, l'effet ci-dessus
   // s'en occupe.)
   useEffect(() => {
@@ -518,18 +525,16 @@ export default function PaymentPanel({
     throw new Error("La fenêtre de paiement FeexPay ne répond pas. Réessayez dans un instant.");
   };
 
-  /**
-   * Ouvre la transaction créée par le serveur : fenêtre FedaPay, ou page
-   * hébergée par FedaPay, qui ramène ensuite sur la réservation.
-   */
+  /** Part sur la page de paiement du prestataire, qui ramène sur la réservation. */
+  const openHostedPage = async (result: PaymentResult, url: string) => {
+    leaveForPaymentPage(containerId, result.payment.id, url);
+    // Le bouton reste occupé le temps de quitter la page.
+    await sleep(OPEN_TIMEOUT_MS);
+  };
+
+  /** Ouvre la fenêtre FedaPay sur la transaction créée par le serveur. */
   const openFedaPay = async (result: PaymentResult) => {
     if (!result.fedapay) return;
-    if (result.fedapay.payment_url) {
-      leaveForFedaPay(containerId, result.payment.id, result.fedapay.payment_url);
-      // Le bouton reste occupé le temps de quitter la page.
-      await sleep(OPEN_TIMEOUT_MS);
-      return;
-    }
     const paymentId = result.payment.id;
     const close = await openFedaPayCheckout(result.fedapay, (outcome) => {
       closePopup.current = null;
@@ -575,7 +580,9 @@ export default function PaymentPanel({
     try {
       const result = prepared.current ?? (await prepare());
       if (!result || !mounted.current) return;
-      if (result.fedapay) await openFedaPay(result);
+      const paymentUrl = hostedPaymentUrl(result);
+      if (paymentUrl) await openHostedPage(result, paymentUrl);
+      else if (result.fedapay) await openFedaPay(result);
       else if (result.kkiapay) await openKkiapay(result);
       else await openFeexPay(result);
       if (mounted.current && phaseRef.current === "opening") setPhase("idle");

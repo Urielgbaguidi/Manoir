@@ -36,6 +36,10 @@
         <env name="FRONTEND_URL" value="http://localhost:3000"/>
         <env name="GOOGLE_CLIENT_ID" value="test-client-id.apps.googleusercontent.com"/>
         <env name="PAYMENT_PROVIDER" value="feexpay"/>
+        <env name="MONEROO_SANDBOX" value="true"/>
+        <env name="MONEROO_SECRET_KEY" value="moneroo_phpunit"/>
+        <env name="MONEROO_CURRENCY" value="XOF"/>
+        <env name="MONEROO_WEBHOOK_SECRET" value="moneroo_webhook_phpunit"/>
         <env name="FEDAPAY_ENVIRONMENT" value="sandbox"/>
         <env name="FEDAPAY_PUBLIC_KEY" value="pk_sandbox_phpunit"/>
         <env name="FEDAPAY_SECRET_KEY" value="sk_sandbox_phpunit"/>

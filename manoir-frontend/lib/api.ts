@@ -274,7 +274,7 @@ export interface PaymentResult {
     status: "pending" | "success" | "failed";
     /** Prestataire qui a ouvert ce paiement. */
     provider: string;
-    /** DECLINED (FedaPay, KkiaPay) : essai refuse, le meme paiement peut etre retente. */
+    /** DECLINED (Moneroo, FedaPay, KkiaPay) : essai refuse, le meme paiement peut etre retente. */
     provider_status: string | null;
     reservation_id?: number;
     stay_extension_id?: number | null;
@@ -290,12 +290,18 @@ export interface PaymentResult {
    * Fenetre de paiement, presente a la preparation d'un paiement ouvert : une
    * seule est remplie, selon le prestataire actif.
    */
+  moneroo?: MonerooCheckoutConfig | null;
   fedapay?: FedapayCheckoutConfig | null;
   kkiapay?: KkiapayCheckoutConfig | null;
   feexpay?: FeexpayCheckoutConfig | null;
   reservation_status?: ReservationStatus;
   extension_status?: StayExtensionStatus | null;
   voucher: { id: number; number: string } | null;
+}
+
+/** Page de paiement hebergee par Moneroo. */
+export interface MonerooCheckoutConfig {
+  payment_url: string;
 }
 
 /** Fenetre officielle FedaPay (Checkout.js), ouverte sur la transaction du serveur. */
@@ -844,9 +850,9 @@ class ApiClient {
   /**
    * Le serveur interroge le prestataire : seule source fiable du statut.
    * `transactionId` : reference annoncee par la fenetre KkiaPay ou FeexPay (inutile avec
-   * FedaPay, dont la transaction est creee par le serveur) ; sans elle,
+   * Moneroo et FedaPay, dont la transaction est creee par le serveur) ; sans elle,
    * la transaction deja connue est reverifiee. `outcome` : « failed » signale
-   * que le client a annule ou quitte le paiement FedaPay ; un « success » n'est
+   * que le client a annule ou quitte la page de paiement ; un « success » n'est
    * retenu qu'en SANDBOX FeexPay, ou le SDK simule le paiement.
    */
   async verifyPayment(
@@ -940,6 +946,17 @@ class ApiClient {
         method: "PUT",
         body: JSON.stringify(data)
       }
+    );
+  }
+
+  /** Change la date d'une demande de prolongation encore en attente. */
+  async updateStayExtension(
+    extensionId: number,
+    newCheckOut: string
+  ): Promise<{ message: string; extension: StayExtension }> {
+    return this.request<{ message: string; extension: StayExtension }>(
+      `/extensions/${extensionId}`,
+      { method: "PUT", body: JSON.stringify({ new_check_out: newCheckOut }) }
     );
   }
 

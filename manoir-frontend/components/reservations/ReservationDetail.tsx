@@ -10,10 +10,12 @@ import {
   Pencil,
   Star,
   Users,
+  X,
   XCircle
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { IconAction } from "@/components/dashboard/admin/DataTable";
 import type { Reservation, ReservationStatus } from "@/lib/api";
 import {
   availableDocuments,
@@ -26,11 +28,10 @@ import {
   isPaidStatus,
   reservationRef,
   reservationTitle,
-  reservationVouchers,
   statusLabels,
   statusTone,
   stayAmountOf,
-  voucherLabel,
+  stayPeriods,
   wasPaid
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
@@ -69,8 +70,19 @@ export default function ReservationDetail({
   onReview?: () => void;
   onPaid: () => void;
 }) {
-  const nights = countNights(reservation.check_in, reservation.check_out);
   const amount = stayAmountOf(reservation);
+  const showExtensions = isPaidStatus(status) && Boolean(reservation.room_id);
+  // Une prolongation payée devient le séjour affiché.
+  const stay = showExtensions
+    ? stayPeriods(reservation).at(-1)!
+    : {
+        checkIn: reservation.check_in,
+        checkOut: reservation.check_out,
+        nights: countNights(reservation.check_in, reservation.check_out),
+        amount,
+        extension: null
+      };
+  const { nights } = stay;
 
   return (
     <div className="space-y-6">
@@ -82,23 +94,43 @@ export default function ReservationDetail({
       </Link>
 
       <article className="glass-warm glass-edge space-y-8 rounded-3xl p-5 sm:p-8">
-        <header className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] uppercase tracking-widest text-cream/45">
-              Réservation {reservationRef(reservation)}
-            </p>
-            <h2 className="mt-1 font-display text-2xl font-bold uppercase tracking-wide text-cream sm:text-3xl">
-              {reservationTitle(reservation)}
-            </h2>
+        <header>
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <p className="text-[10px] uppercase tracking-widest text-cream/45">
+                Réservation {reservationRef(reservation)}
+              </p>
+              <span
+                className={cn(
+                  "rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider",
+                  statusTone(status)
+                )}
+              >
+                {statusLabels[status]}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {onEdit && (
+                <IconAction
+                  label="Modifier ma demande"
+                  icon={Pencil}
+                  tone="warning"
+                  onClick={onEdit}
+                />
+              )}
+              {canCancel && (
+                <IconAction
+                  label="Annuler ma réservation"
+                  icon={X}
+                  tone="danger"
+                  onClick={onCancel}
+                />
+              )}
+            </div>
           </div>
-          <span
-            className={cn(
-              "rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider",
-              statusTone(status)
-            )}
-          >
-            {statusLabels[status]}
-          </span>
+          <h2 className="mt-2 font-display text-2xl font-bold uppercase tracking-wide text-cream sm:text-3xl">
+            {reservationTitle(reservation)}
+          </h2>
         </header>
 
         <StatusStepper status={status} />
@@ -114,7 +146,7 @@ export default function ReservationDetail({
               onPaid={onPaid}
             />
 
-            {isPaidStatus(status) && reservation.room_id && (
+            {showExtensions && (
               <div className="border-t border-gold/10 pt-6">
                 <ExtensionSection
                   reservation={reservation}
@@ -130,7 +162,7 @@ export default function ReservationDetail({
             <InfoRow
               icon={<Calendar size={16} />}
               label="Arrivée"
-              value={formatDay(reservation.check_in, {
+              value={formatDay(stay.checkIn, {
                 weekday: "short",
                 day: "numeric",
                 month: "long",
@@ -140,7 +172,7 @@ export default function ReservationDetail({
             <InfoRow
               icon={<Calendar size={16} />}
               label="Départ"
-              value={formatDay(reservation.check_out, {
+              value={formatDay(stay.checkOut, {
                 weekday: "short",
                 day: "numeric",
                 month: "long",
@@ -158,8 +190,13 @@ export default function ReservationDetail({
                 Montant du séjour
               </p>
               <p className="mt-1 font-display text-2xl font-bold text-cream">
-                {formatCurrency(amount)}
+                {formatCurrency(stay.amount)}
               </p>
+              {stay.extension && (
+                <p className="mt-1 text-[11px] leading-4 text-cream/55">
+                  Total depuis le {formatDay(reservation.check_in)} : {formatCurrency(amount)}
+                </p>
+              )}
               {status === "CONFIRMEE" && reservation.deposit_amount ? (
                 <p className="mt-1 text-[11px] text-cream/50">
                   Acompte versé : {formatCurrency(reservation.deposit_amount)}
@@ -235,26 +272,6 @@ export default function ReservationDetail({
                   {reservation.review ? "Modifier mon avis" : "Donner mon avis"}
                 </button>
               </div>
-            )}
-
-            {onEdit && (
-              <button
-                type="button"
-                onClick={onEdit}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-5 py-3 text-[10px] font-black uppercase tracking-wider text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-              >
-                <Pencil size={14} /> Modifier ma demande
-              </button>
-            )}
-
-            {canCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-terracotta/40 px-5 py-3 text-[10px] font-black uppercase tracking-wider text-terracotta-light transition hover:bg-terracotta hover:text-white"
-              >
-                <XCircle size={14} /> Annuler ma réservation
-              </button>
             )}
           </aside>
         </div>
@@ -341,17 +358,18 @@ function StatusPanel({
   }
 
   if (isPaidStatus(status)) {
-    const vouchers = reservationVouchers(reservation);
-    const main = vouchers.find((voucher) => !voucher.stay_extension_id);
-    const others = vouchers.filter((voucher) => voucher !== main);
+    const current = stayPeriods(reservation).at(-1)!;
+    const main = current.voucher;
 
     return (
       <Panel icon={<CheckCircle2 size={20} />} title="Séjour confirmé" tone="olive">
         {main ? (
           <div className="space-y-3">
             <p>
-              Paiement reçu le {formatDateTime(main.issued_at)}. Présentez votre Bon de Séjour à
-              votre arrivée.
+              Paiement reçu le {formatDateTime(main.issued_at)}.{" "}
+              {current.extension
+                ? `Votre séjour continue jusqu'au ${formatDay(current.checkOut)}.`
+                : "Présentez votre Bon de Séjour à votre arrivée."}
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <VoucherButton voucherId={main.id} />
@@ -367,18 +385,6 @@ function StatusPanel({
             Paiement reçu. Votre Bon de Séjour est en cours de préparation : actualisez la page dans
             un instant.
           </p>
-        )}
-        {others.length > 0 && (
-          <div className="mt-4 space-y-2 border-t border-olive/20 pt-4">
-            {others.map((voucher) => (
-              <div key={voucher.id} className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-cream/65">
-                  {voucherLabel(voucher)} · {formatCurrency(voucher.amount)}
-                </span>
-                <VoucherButton voucherId={voucher.id} label="Télécharger" variant="outline" />
-              </div>
-            ))}
-          </div>
         )}
       </Panel>
     );

@@ -61,16 +61,37 @@ const RETURN_SLOW_INTERVAL_MS = 10 * 1000;
 
 const PAYMENT_PENDING_MESSAGE = "Paiement en attente de confirmation.";
 
-/** `status` ajouté par FedaPay à l'adresse de retour quand le client a payé. */
-const FEDAPAY_PAID = ["approved", "transferred"];
+/** Prestataires dont le bouton « Payer » rouvre la même transaction. */
+const RESUMABLE_PROVIDERS = ["moneroo", "fedapay"];
 
-/** Paiement relu dans l'URL après un retour de FeexPay ou de la page FedaPay. */
+/**
+ * Message d'échec quand la page de paiement ramène un client qui n'a pas payé,
+ * ou `null` si le serveur doit attendre la réponse du prestataire.
+ */
+function unpaidReturnMessage(params: URLSearchParams): string | null {
+  // Moneroo ajoute `paymentId` et `paymentStatus` : « initiated » si le client
+  // n'a rien fait, « pending » si l'opérateur n'a pas encore répondu.
+  if (params.has("paymentId")) {
+    const status = params.get("paymentStatus") ?? params.get("status") ?? "";
+    if (["success", "pending"].includes(status)) return null;
+    return status === "failed" ? PAYMENT_FAILED_MESSAGE : PAYMENT_ABANDONED_MESSAGE;
+  }
+  // Le bouton « Annuler » de FedaPay ramène avec `status=pending` : tout autre
+  // statut que payé est un échec.
+  const status = params.get("status") ?? "";
+  if (["approved", "transferred"].includes(status)) return null;
+  return ["declined", "canceled"].includes(status)
+    ? PAYMENT_FAILED_MESSAGE
+    : PAYMENT_ABANDONED_MESSAGE;
+}
+
+/** Paiement relu dans l'URL après un retour du prestataire. */
 type ReturnedPayment = {
   paymentId: number;
   reference: string | null;
   outcome?: "success" | "failed";
   /**
-   * Message d'échec si le client revient de FedaPay sans avoir payé. Sert à ne
+   * Message d'échec si le client revient sans avoir payé. Sert à ne
    * pas le faire attendre : un succès, lui, vient toujours du serveur.
    */
   unpaidMessage: string | null;
@@ -172,9 +193,10 @@ function ReservationsContent() {
    * Vérifie un paiement revenu du prestataire (carte bancaire ou Mobile Money).
    *
    * Le serveur est la seule source fiable. Tant que le prestataire n'a pas
-   * conclu, on réinterroge. Au-delà du délai, FedaPay rend le bouton « Payer »
-   * (il rouvre la même transaction, donc pas de second paiement) ; pour les
-   * autres, le panneau reste bloqué et la vérification continue, plus espacée.
+   * conclu, on réinterroge. Au-delà du délai, Moneroo et FedaPay rendent le
+   * bouton « Payer » (il rouvre la même transaction, donc pas de second
+   * paiement) ; pour les autres, le panneau reste bloqué et la vérification
+   * continue, plus espacée.
    */
   const verifyReturn = useCallback(
     async (info: ReturnedPayment) => {
@@ -196,7 +218,7 @@ function ReservationsContent() {
           if (!isRetryableError(error)) break;
         }
         const late = Date.now() >= deadline;
-        if (late && (!result || result.payment.provider === "fedapay")) break;
+        if (late && (!result || RESUMABLE_PROVIDERS.includes(result.payment.provider))) break;
         if (late && !pendingAnnounced) {
           pendingAnnounced = true;
           showToast(PAYMENT_PENDING_MESSAGE, "info");
@@ -234,7 +256,7 @@ function ReservationsContent() {
     [showToast, refreshOne, loadReservations]
   );
 
-  /** Lit un retour de FeexPay (`payment_result`, `ref`) ou de FedaPay (`status`). */
+  /** Lit un retour de FeexPay (`payment_result`, `ref`), de Moneroo ou de FedaPay. */
   const processReturn = useCallback(
     (params: URLSearchParams) => {
       const paymentId = returnedPaymentId(params);
@@ -246,15 +268,8 @@ function ReservationsContent() {
       const samePending = pending?.paymentId === paymentId ? pending : null;
       const resultParam = params.get("payment_result");
 
-      // Seul FeexPay annonce `payment_result`. Le bouton « Annuler » de FedaPay
-      // ramène ici avec `status=pending` : tout autre statut que payé est un échec.
-      const fedaPayStatus = params.get("status") ?? "";
-      let unpaidMessage: string | null = null;
-      if (!resultParam && !FEDAPAY_PAID.includes(fedaPayStatus)) {
-        unpaidMessage = ["declined", "canceled"].includes(fedaPayStatus)
-          ? PAYMENT_FAILED_MESSAGE
-          : PAYMENT_ABANDONED_MESSAGE;
-      }
+      // Seul FeexPay annonce `payment_result`.
+      const unpaidMessage = resultParam ? null : unpaidReturnMessage(params);
       const announced =
         resultParam === "success" || resultParam === "failed" ? resultParam : samePending?.outcome;
 

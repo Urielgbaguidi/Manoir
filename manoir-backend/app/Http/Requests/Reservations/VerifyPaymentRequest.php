@@ -33,7 +33,7 @@ class VerifyPaymentRequest extends FormRequest
     {
         return [
             'transaction_id' => ['nullable', 'string', 'max:100', 'regex:/^[A-Za-z0-9_\-]+$/'],
-            // « failed » : le client a annule ou quitte le paiement FedaPay. Un
+            // « failed » : le client a annule ou quitte la page de paiement. Un
             // « success » n'est retenu qu'avec le SDK FeexPay en SANDBOX.
             'outcome' => ['nullable', Rule::in(['success', 'failed'])],
         ];

@@ -1,5 +1,9 @@
 <?php
 
+// Agendas crees par `php artisan calendar:create`.
+$fichierAgendas = storage_path('google-calendars.json');
+$agendasCrees = is_file($fichierAgendas) ? (array) json_decode((string) file_get_contents($fichierAgendas), true) : [];
+
 return [
 
     /*
@@ -98,6 +102,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Lecture directe (API Google Agenda)
+    |--------------------------------------------------------------------------
+    |
+    | Avec un compte de service et les ID d'agenda (section `write` plus bas),
+    | le site relit Google Agenda avant de repondre sur une disponibilite.
+    | `max_age` : age accepte, en secondes, pour afficher les appartements. Une
+    | demande, une validation ou un paiement relit toujours l'agenda.
+    |
+    */
+
+    'live' => [
+        'max_age' => (int) env('GOOGLE_CALENDAR_LIVE_SECONDS', 60),
+
+        // Le client attend : au-dela, la derniere lecture connue est utilisee.
+        'timeout' => 6,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Declencheur externe
     |--------------------------------------------------------------------------
     |
@@ -111,7 +134,7 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Ecriture dans l'agenda (site -> Google)
+    | Compte de service : lecture directe et ecriture (site -> Google)
     |--------------------------------------------------------------------------
     |
     | Quand un client paie son acompte, la reservation devient une occupation
@@ -129,24 +152,23 @@ return [
     'write' => [
         'enabled' => (bool) env('GOOGLE_CALENDAR_WRITE', true),
 
-        'credentials' => env('GOOGLE_CALENDAR_CREDENTIALS', storage_path('google-calendar.json')),
+        'credentials' => env('GOOGLE_CALENDAR_CREDENTIALS') ?: storage_path('google-calendar.json'),
 
-        // Agendas ou ecrire, un par appartement. Ce sont les memes identifiants
-        // que ceux utilises en lecture.
+        // Identifiants ranges par `calendar:create`.
+        'calendars_file' => $fichierAgendas,
+
+        // Un agenda par appartement, en lecture comme en ecriture. Le `.env`
+        // passe avant les agendas crees par la commande.
         'calendars' => array_filter([
-            1 => env('GOOGLE_CALENDAR_ID_1'),
-            2 => env('GOOGLE_CALENDAR_ID_2'),
-            3 => env('GOOGLE_CALENDAR_ID_3'),
-            4 => env('GOOGLE_CALENDAR_ID_4'),
-            5 => env('GOOGLE_CALENDAR_ID_5'),
-            6 => env('GOOGLE_CALENDAR_ID_6'),
-            7 => env('GOOGLE_CALENDAR_ID_7'),
-            8 => env('GOOGLE_CALENDAR_ID_8'),
+            1 => env('GOOGLE_CALENDAR_ID_1') ?: ($agendasCrees[1] ?? null),
+            2 => env('GOOGLE_CALENDAR_ID_2') ?: ($agendasCrees[2] ?? null),
+            3 => env('GOOGLE_CALENDAR_ID_3') ?: ($agendasCrees[3] ?? null),
+            4 => env('GOOGLE_CALENDAR_ID_4') ?: ($agendasCrees[4] ?? null),
+            5 => env('GOOGLE_CALENDAR_ID_5') ?: ($agendasCrees[5] ?? null),
+            6 => env('GOOGLE_CALENDAR_ID_6') ?: ($agendasCrees[6] ?? null),
+            7 => env('GOOGLE_CALENDAR_ID_7') ?: ($agendasCrees[7] ?? null),
+            8 => env('GOOGLE_CALENDAR_ID_8') ?: ($agendasCrees[8] ?? null),
         ]),
-
-        // Prefixe du titre : permet de distinguer d'un coup d'oeil, dans
-        // l'agenda, ce qui vient du site de ce qui a ete saisi a la main.
-        'prefix' => env('GOOGLE_CALENDAR_WRITE_PREFIX', 'Site'),
 
         // Meme patience qu'en lecture. A 10 s, l'ecriture expirait avant que
         // Google ne reponde et la reservation payee restait absente de
