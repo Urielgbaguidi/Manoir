@@ -16,6 +16,8 @@ final class PaymentChannel
     private const OPERATORS = [
         // Seul moyen de paiement du sandbox FedaPay : aucun operateur reel.
         'momo_test' => 'momo_test',
+        // Passerelle d'essai du sandbox Moneroo : idem.
+        'moneroo_payment_demo' => 'moneroo_test',
         'mtn' => 'mtn',
         'moov' => 'moov',
         'celtiis' => 'celtiis',
@@ -35,6 +37,7 @@ final class PaymentChannel
         'carte' => 'card',
         'visa' => 'card',
         'mastercard' => 'card',
+        'crypto' => 'crypto',
     ];
 
     public static function normalize(mixed $raw): ?string

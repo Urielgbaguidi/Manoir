@@ -1,28 +1,36 @@
 /**
- * Aller et retour vers la page de paiement hébergée par FedaPay.
+ * Aller et retour vers la page de paiement hébergée par le prestataire (Moneroo, FedaPay).
  *
- * FedaPay ramène le client par une nouvelle page : sans précaution,
- * l'historique devient « réservation, FedaPay, réservation ». La flèche de
- * retour du navigateur repasse alors par FedaPay, qui renvoie aussitôt sur le
+ * Il ramène le client par une nouvelle page : sans précaution,
+ * l'historique devient « réservation, prestataire, réservation ». La flèche de
+ * retour du navigateur repasse alors par sa page, qui renvoie aussitôt sur le
  * site, et le message du paiement s'affiche encore. Au retour, on recule donc
  * jusqu'à la page de départ, qui affiche le résultat : la flèche mène ensuite à
  * la page d'avant, comme si le client n'était jamais parti.
  */
 
-/** Départ vers FedaPay, pas encore suivi d'un retour. */
-const DEPARTURE_KEY = "manoir:fedapay-page";
+/** Départ vers la page de paiement, pas encore suivi d'un retour. */
+const DEPARTURE_KEY = "manoir:payment-page";
 /** Position de la page de départ dans l'historique. */
-const ORIGIN_KEY = "manoir:fedapay-origin";
+const ORIGIN_KEY = "manoir:payment-origin";
 /** Retour à traiter par la page de départ. */
 const RETURN_KEY = "manoir:payment-return";
 /** Dernier retour déjà annoncé au client. */
 const ANNOUNCED_KEY = "manoir:payment-announced";
 
-/** Paramètres ajoutés à l'adresse par le site, FeexPay ou FedaPay. */
-const RETURN_PARAMS = ["payment", "ref", "payment_result", "id", "status"];
+/** Paramètres ajoutés à l'adresse par le site ou par le prestataire. */
+const RETURN_PARAMS = [
+  "payment",
+  "ref",
+  "payment_result",
+  "id",
+  "status",
+  "paymentId",
+  "paymentStatus"
+];
 /** Un retour plus ancien n'a pas été lu par la bonne page : il est oublié. */
 const RETURN_MAX_AGE_MS = 60 * 1000;
-/** Page de retour de FedaPay et de FeexPay. */
+/** Page de retour des prestataires. */
 const RETURN_PATH = "/espace-client/reservations";
 /** Temps laissé au navigateur pour reculer vers la page de départ. */
 const GOING_BACK_MS = 2000;
@@ -68,10 +76,10 @@ export function returnedPaymentId(params: URLSearchParams): number | null {
   return paymentId > 0 ? paymentId : null;
 }
 
-/** Part sur la page FedaPay. `target` : séjour ou prolongation à régler. */
-export function leaveForFedaPay(target: string, paymentId: number, url: string): void {
+/** Part sur la page du prestataire. `target` : séjour ou prolongation à régler. */
+export function leaveForPaymentPage(target: string, paymentId: number, url: string): void {
   // Cette entrée efface les pages « suivantes » : la longueur de l'historique
-  // donne alors la position exacte. FedaPay prend ensuite sa place.
+  // donne alors la position exacte. La page de paiement prend ensuite sa place.
   window.history.pushState(window.history.state, "", window.location.href);
   write(DEPARTURE_KEY, `${target}:${paymentId}`);
   write(ORIGIN_KEY, String(window.history.length - 1));
@@ -79,7 +87,7 @@ export function leaveForFedaPay(target: string, paymentId: number, url: string):
 }
 
 /**
- * Paiement de `target` laissé sur la page FedaPay, ou `null`. S'il est encore
+ * Paiement de `target` laissé sur la page du prestataire, ou `null`. S'il est encore
  * noté quand la réservation s'affiche, le client est revenu sans passer par le
  * lien de retour (bouton « Précédent »).
  */
@@ -108,6 +116,8 @@ export function receiveReturn(): void {
   const signature = [
     returnedPaymentId(params),
     params.get("status"),
+    params.get("paymentId"),
+    params.get("paymentStatus"),
     params.get("payment_result"),
     params.get("ref")
   ].join(":");

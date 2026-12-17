@@ -110,6 +110,7 @@ class CalendarAutoRefreshTest extends TestCase
     {
         $this->declencherEtTerminer();
 
-        $this->assertSame(1, RoomBlock::count());
+        // Le meme evenement est dans les trois agendas : chacun est bloque.
+        $this->assertSame(3, RoomBlock::distinct()->count('room_id'));
     }
 }

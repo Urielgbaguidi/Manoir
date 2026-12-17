@@ -14,8 +14,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * Paiements en ligne cote client (FedaPay, KkiaPay ou FeexPay, selon
- * PAYMENT_PROVIDER).
+ * Paiements en ligne cote client (Moneroo, FedaPay, KkiaPay ou FeexPay,
+ * selon PAYMENT_PROVIDER).
  *
  * 1. `initiate*` prepare la tentative et renvoie de quoi ouvrir la fenetre du
  *    prestataire, sous la cle qui porte son nom ;
@@ -66,7 +66,7 @@ class PaymentController extends Controller
      * Verification aupres du prestataire. `transaction_id` (KkiaPay et
      * FeexPay) est la reference annoncee par la fenetre : elle n'est retenue que
      * si le prestataire la confirme (sauf sandbox FeexPay). Sans reference, la transaction deja connue
-     * est reverifiee (toujours le cas avec FedaPay) ; `outcome` = `failed`
+     * est reverifiee (toujours le cas avec Moneroo et FedaPay) ; `outcome` = `failed`
      * signale alors que le client a annule ou quitte le paiement.
      */
     public function verify(VerifyPaymentRequest $request, string $paymentId): JsonResponse
@@ -144,6 +144,7 @@ class PaymentController extends Controller
             : null;
 
         return [
+            'moneroo' => $payment->provider === 'moneroo' ? $checkout : null,
             'fedapay' => $payment->provider === 'fedapay' ? $checkout : null,
             'kkiapay' => $payment->provider === 'kkiapay' ? $checkout : null,
             'feexpay' => $payment->provider === 'feexpay' ? $checkout : null,

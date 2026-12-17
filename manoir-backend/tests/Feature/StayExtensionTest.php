@@ -223,6 +223,97 @@ class StayExtensionTest extends TestCase
         $this->demander($reservation, 3)->assertCreated();
     }
 
+    public function test_apres_une_prolongation_payee_il_faut_attendre_le_lendemain_pour_la_suivante(): void
+    {
+        $reservation = $this->sejour();
+        StayExtension::factory()->forReservation($reservation)->create([
+            'status' => StayExtension::STATUS_PAID, 'paid_at' => now(),
+        ]);
+
+        $this->demander($reservation)
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Votre séjour vient d\'être prolongé. Vous pourrez demander une nouvelle prolongation à partir du '.now()->addDay()->format('d/m/Y').'.');
+
+        $this->travelTo(now()->addDay()->startOfDay());
+        $this->demander($reservation)->assertCreated();
+    }
+
+    public function test_une_prolongation_annulee_ou_refusee_peut_etre_redemandee_le_jour_meme(): void
+    {
+        $reservation = $this->sejour();
+        foreach ([StayExtension::STATUS_CANCELLED, StayExtension::STATUS_REJECTED] as $status) {
+            StayExtension::factory()->forReservation($reservation)->create(['status' => $status, 'processed_at' => now()]);
+        }
+
+        $this->demander($reservation)->assertCreated();
+    }
+
+    private function modifier(StayExtension $extension, string $date, ?User $client = null): TestResponse
+    {
+        return $this->actingAsJwt($client ?? $this->client)
+            ->putJson("/api/extensions/{$extension->id}", ['new_check_out' => $date]);
+    }
+
+    public function test_le_client_modifie_sa_demande_en_attente_et_l_administration_est_prevenue(): void
+    {
+        $reservation = $this->sejour();
+        $this->demander($reservation)->assertCreated();
+        $extension = StayExtension::sole();
+        $date = $reservation->check_out->copy()->addDays(4)->toDateString();
+
+        $this->modifier($extension, $date)
+            ->assertOk()
+            ->assertJsonPath('extension.nights', 4)
+            ->assertJsonPath('extension.status', StayExtension::STATUS_PENDING);
+
+        $extension = StayExtension::sole();
+        $this->assertSame($date, $extension->requested_check_out->toDateString());
+        $this->assertSame(4 * (int) $this->room->base_price, $extension->amount);
+
+        // Renvoyer la meme date ne renvoie pas de mail.
+        $this->modifier($extension, $date)->assertOk();
+        Mail::assertSent(ManoirNotificationMail::class, 2);
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && $mail->title === 'Demande de prolongation modifiée');
+    }
+
+    public function test_une_demande_deja_traitee_ne_peut_plus_etre_modifiee(): void
+    {
+        $reservation = $this->sejour();
+        $date = $reservation->check_out->copy()->addDays(4)->toDateString();
+
+        foreach (array_diff(StayExtension::STATUSES, [StayExtension::STATUS_PENDING]) as $status) {
+            $extension = StayExtension::factory()->forReservation($reservation)->create(['status' => $status]);
+
+            $this->modifier($extension, $date)->assertStatus(422);
+
+            $this->assertEquals($extension->fresh()->requested_check_out, $extension->requested_check_out);
+        }
+    }
+
+    public function test_la_modification_respecte_les_memes_regles_que_la_demande(): void
+    {
+        $reservation = $this->sejour();
+        $this->demander($reservation)->assertCreated();
+        $extension = StayExtension::sole();
+        Reservation::create([
+            'user_id' => User::factory()->create()->id,
+            'room_id' => $this->room->id,
+            'category_type' => $this->room->type,
+            'check_in' => $reservation->check_out->copy()->addDays(3)->toDateString(),
+            'check_out' => $reservation->check_out->copy()->addDays(6)->toDateString(),
+            'guests' => 1, 'total_price' => 1, 'stay_amount' => 1, 'status' => 'SEJOUR_PAYE',
+        ]);
+        $jour = fn (int $n) => $reservation->check_out->copy()->addDays($n)->toDateString();
+
+        $this->modifier($extension, $jour(4))->assertStatus(422); // nuit deja louee
+        $this->modifier($extension, $jour(0))->assertStatus(422); // depart actuel
+        $this->modifier($extension, $jour(3), User::factory()->create())->assertNotFound();
+        $this->assertSame(2, $extension->fresh()->nights);
+
+        $this->modifier($extension, $jour(3))->assertOk();
+    }
+
     public function test_une_prolongation_validee_mais_non_payee_peut_etre_annulee(): void
     {
         $reservation = $this->sejour();

@@ -216,6 +216,8 @@ Le client envoie une nouvelle date de depart via `POST /api/reservations/{id}/ex
 
 Le backend verifie que le meme appartement reste disponible entre l'ancienne date de depart et la nouvelle date demandee.
 
+Tant que la demande est en attente, le client peut changer la date via `PUT /api/extensions/{id}` : memes controles, prix recalcule, administration prevenue par mail.
+
 Cote administrateur :
 
 - `POST /api/admin/reservations/{id}/extension/approve` accepte la prolongation, met a jour `check_out` et recalcule `stay_amount`.
@@ -223,11 +225,31 @@ Cote administrateur :
 
 Les champs `extension_status`, `extension_previous_check_out`, `extension_requested_check_out`, `extension_requested_at`, `extension_processed_at` et `extension_admin_notes` conservent l'historique de la demande.
 
+## Disponibilites et Google Agenda
+
+Un appartement est indisponible si son agenda Google contient un evenement sur ces dates, ou si une reservation du site le retient.
+
+- Avec un compte de service (`GOOGLE_CALENDAR_CREDENTIALS`) et les ID d'agenda (`GOOGLE_CALENDAR_ID_1` a `8`), le site relit l'API Google Agenda avant de repondre : toujours pour une demande, une validation, une prolongation ou un paiement ; au plus toutes les 60 secondes pour le catalogue.
+- Si Google ne repond pas, la derniere lecture connue est utilisee.
+- Les sejours payes sont ecrits dans l'agenda de l'appartement, puis retires en cas d'annulation.
+- `php artisan calendar:create adresse@gmail.com` cree les agendas manquants et les partage avec cette adresse. Relancee (ou lancee sur un autre serveur avec la meme cle), elle retrouve les agendas deja crees.
+- `php artisan calendar:sync` verifie la connexion de chaque agenda.
+
 ## Paiement actuel
 
 Le backend cree les paiements et met a jour les reservations via les routes de paiement.
 
-Trois prestataires sont integres, chacun avec sa fenetre officielle. `PAYMENT_PROVIDER` (`fedapay`, `kkiapay` ou `feexpay`) choisit celui des nouveaux paiements ; un paiement deja ouvert reste suivi chez le prestataire qui l'a cree. Les cles restent dans `.env`.
+Quatre prestataires sont integres, chacun avec sa page ou sa fenetre officielle. `PAYMENT_PROVIDER` (`moneroo`, `fedapay`, `kkiapay` ou `feexpay`) choisit celui des nouveaux paiements ; un paiement deja ouvert reste suivi chez le prestataire qui l'a cree. Les cles restent dans `.env`.
+
+### Moneroo (page hebergee)
+
+- `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) cree le paiement chez Moneroo avec la cle secrete et renvoie le lien de sa page (`moneroo.payment_url`). Aucune cle n'est envoyee au navigateur ;
+- le client paie sur cette page, puis revient sur sa reservation ;
+- `POST /api/payments/{id}/verify` relit le statut chez Moneroo, en sandbox comme en live ;
+- `POST /api/webhooks/moneroo` controle la signature (`X-Moneroo-Signature`) avec `MONEROO_WEBHOOK_SECRET`, puis relit le statut chez Moneroo ;
+- un paiement interrompu est repris sur la meme page ; apres un echec ou une annulation, definitifs chez Moneroo, l'essai suivant ouvre un nouveau paiement.
+
+Moneroo s'appuie sur des operateurs a connecter dans son tableau de bord (FedaPay, KkiaPay, FeexPay...). Sa passerelle de test integree n'accepte que le dollar : connecter un operateur en sandbox pour tester en FCFA, ou mettre `MONEROO_CURRENCY=USD` (pris en compte en sandbox seulement). `MONEROO_SANDBOX` doit correspondre a la cle, sinon le paiement reste ferme.
 
 ### FedaPay (Checkout.js ou page hebergee)
 

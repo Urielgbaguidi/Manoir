@@ -32,6 +32,14 @@ abstract class TestCase extends BaseTestCase
         $this->withCredentials();
 
         $this->fakePwnedPasswordsApi();
+
+        // Les vrais agendas du `.env` ne servent jamais en test.
+        config([
+            'calendar_sync.apartments' => [],
+            'calendar_sync.general' => null,
+            'calendar_sync.write.credentials' => null,
+            'calendar_sync.write.calendars' => [],
+        ]);
     }
 
     /**

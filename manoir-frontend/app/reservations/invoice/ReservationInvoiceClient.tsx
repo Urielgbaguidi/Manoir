@@ -77,9 +77,12 @@ const formatPaymentMethod = (payment?: Payment) => {
   if (!payment) return "Non renseigné";
 
   const method = paymentMethodLabel(payment);
-  const provider = { fedapay: "FedaPay", kkiapay: "KkiaPay", feexpay: "FeexPay" }[
-    payment.provider ?? ""
-  ];
+  const provider = {
+    moneroo: "Moneroo",
+    fedapay: "FedaPay",
+    kkiapay: "KkiaPay",
+    feexpay: "FeexPay"
+  }[payment.provider ?? ""];
   return provider ? `${method} (${provider})` : method;
 };
 

@@ -24,8 +24,8 @@ use function Illuminate\Support\defer;
 /**
  * Point UNIQUE de gestion des paiements en ligne.
  *
- * Le client paie dans la fenetre officielle du prestataire (FedaPay ou
- * FeexPay, voir PaymentGateways). Le navigateur ne decide de rien : il ne
+ * Le client paie dans la fenetre ou sur la page officielle du prestataire
+ * (voir PaymentGateways). Le navigateur ne decide de rien : il ne
  * transmet, au plus, que la reference de la transaction.
  *
  * - initiate*()            : prepare une tentative (montant, reference unique,
@@ -35,7 +35,7 @@ use function Illuminate\Support\defer;
  *                            l'etat final. Idempotente : un meme statut
  *                            applique deux fois ne produit qu'un seul Bon de
  *                            Sejour. Les webhooks y menent aussi
- *                            (handleProviderEvent() pour FedaPay,
+ *                            (handleProviderEvent() pour Moneroo et FedaPay,
  *                            handleProviderNotification() pour FeexPay).
  *
  * Le statut n'est JAMAIS deduit du navigateur. Seule exception : le SDK FeexPay
@@ -146,6 +146,16 @@ class PaymentService
                     StayExtension::STATUS_EXPIRED => 'Le delai de paiement de cette prolongation a expire.',
                     default => 'Cette prolongation ne peut pas etre payee.',
                 });
+            }
+
+            // L'equipe a pu louer ces nuits au telephone depuis la validation.
+            $reservation = $locked->reservation;
+            if ($reservation->room && ! $reservation->room->isAvailableForDates(
+                $locked->previous_check_out->toDateString(),
+                $locked->requested_check_out->toDateString(),
+                $reservation->id
+            )) {
+                throw new PaymentException('L\'appartement n\'est plus disponible sur ces nuits. Aucun paiement n\'a ete engage.');
             }
 
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
@@ -872,11 +882,13 @@ class PaymentService
             ]);
 
             // Les nuits payees rejoignent le sejour.
-            $reservation->update([
+            $reservation->forceFill([
                 'check_out' => $extension->requested_check_out,
                 'stay_amount' => (int) $reservation->stay_amount + (int) $extension->amount,
                 'total_price' => (int) $reservation->total_price + (int) $extension->amount,
-            ]);
+                // L'evenement Google porte encore l'ancien depart.
+                'google_synced_at' => null,
+            ])->save();
 
             return;
         }

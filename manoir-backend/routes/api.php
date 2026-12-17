@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\FedaPayWebhookController;
 use App\Http\Controllers\Api\FeexPayWebhookController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\KkiapayWebhookController;
+use App\Http\Controllers\Api\MonerooWebhookController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentController;
@@ -85,15 +86,18 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-// Catalogue. `calendar.fresh` resynchronise les agendas Google quand ils ont
-// vieilli, apres l'envoi de la reponse.
+// Catalogue. `calendar.fresh` relit Google Agenda avant de repondre ; le nombre
+// est l'age maximal, en secondes, d'une lecture deja faite.
 Route::middleware('calendar.fresh')->group(function () {
     Route::get('/rooms', [RoomController::class, 'index']);
     Route::get('/rooms/{slug}', [RoomController::class, 'show']);
     Route::get('/rooms/{slug}/reviews', [ReviewController::class, 'index']);
-    Route::post('/rooms/{slug}/check-availability', [RoomController::class, 'checkAvailability']);
     Route::get('/room-categories', [RoomCategoryController::class, 'index']);
     Route::get('/room-categories/{category}', [RoomCategoryController::class, 'show']);
+});
+
+Route::middleware('calendar.fresh:10')->group(function () {
+    Route::post('/rooms/{slug}/check-availability', [RoomController::class, 'checkAvailability']);
     Route::post('/room-categories/{category}/check-availability', [RoomCategoryController::class, 'checkAvailability']);
 });
 
@@ -107,6 +111,10 @@ Route::get('/vouchers/{voucherId}/download', [StayVoucherController::class, 'sig
 // configure, la route repond 404.
 Route::post('/calendar/sync', [CalendarSyncController::class, 'trigger'])
     ->middleware('throttle:calendar-sync');
+
+// Webhook Moneroo : signe par `X-Moneroo-Signature`.
+Route::post('/webhooks/moneroo', MonerooWebhookController::class)
+    ->name('webhooks.moneroo');
 
 // Webhook FedaPay : meme principe, signe par `X-FEDAPAY-SIGNATURE`.
 Route::post('/webhooks/fedapay', FedaPayWebhookController::class)
@@ -174,7 +182,7 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified'])->group(function ()
 
 Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete'])->group(function () use ($idempotent) {
     // Demandes de reservation : gratuites, soumises a validation.
-    Route::post('/reservations', [ReservationController::class, 'store'])->middleware($idempotent);
+    Route::post('/reservations', [ReservationController::class, 'store'])->middleware([$idempotent, 'calendar.fresh:0']);
     Route::get('/reservations', [ReservationController::class, 'myReservations']);
     Route::post('/reservations/vider-historique', [ReservationController::class, 'viderHistorique']);
     Route::get('/reservations/{id}', [ReservationController::class, 'show']);
@@ -183,7 +191,7 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     Route::post('/reservations/{id}/invoice-download', [ReservationController::class, 'markInvoiceDownloaded']);
     Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel']);
     // Modification d'une demande tant qu'elle est en attente de validation.
-    Route::put('/reservations/{id}', [ReservationController::class, 'update']);
+    Route::put('/reservations/{id}', [ReservationController::class, 'update'])->middleware('calendar.fresh:0');
     Route::post('/reservations/{id}/masquer', [ReservationController::class, 'masquer']);
 
     // Avis : uniquement sur un sejour termine, modifiable ensuite.
@@ -191,13 +199,15 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
 
     // Prolongations de sejour.
     Route::get('/reservations/{id}/extensions', [StayExtensionController::class, 'index']);
-    Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware($idempotent);
+    Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware([$idempotent, 'calendar.fresh:0']);
+    // Modification de la date tant que la demande est en attente de validation.
+    Route::put('/extensions/{id}', [StayExtensionController::class, 'update'])->middleware('calendar.fresh:0');
     Route::post('/extensions/{id}/cancel', [StayExtensionController::class, 'cancel']);
 
     // Paiements en ligne : ouverts uniquement apres validation par l'admin.
     Route::middleware('throttle:payments')->group(function () use ($idempotent) {
-        Route::post('/reservations/{id}/payments', [PaymentController::class, 'initiateForReservation'])->middleware($idempotent);
-        Route::post('/extensions/{id}/payments', [PaymentController::class, 'initiateForExtension'])->middleware($idempotent);
+        Route::post('/reservations/{id}/payments', [PaymentController::class, 'initiateForReservation'])->middleware([$idempotent, 'calendar.fresh:0']);
+        Route::post('/extensions/{id}/payments', [PaymentController::class, 'initiateForExtension'])->middleware([$idempotent, 'calendar.fresh:0']);
     });
     // Verification du resultat annonce par la fenetre FeexPay, puis suivi tant
     // que le client valide sur son telephone : limite dediee.
@@ -233,8 +243,8 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::get('/reservations', [AdminReservationController::class, 'index']);
     Route::post('/reservations/report', [AdminReservationReportController::class, 'download']);
     Route::get('/occupied-rooms', [AdminReservationController::class, 'occupiedRooms']);
-    Route::post('/reservations/check-conflicts', [AdminReservationController::class, 'checkConflicts']);
-    Route::post('/reservations/{id}/approve', [AdminReservationController::class, 'approve']);
+    Route::post('/reservations/check-conflicts', [AdminReservationController::class, 'checkConflicts'])->middleware('calendar.fresh:0');
+    Route::post('/reservations/{id}/approve', [AdminReservationController::class, 'approve'])->middleware('calendar.fresh:0');
     Route::post('/reservations/{id}/reject', [AdminReservationController::class, 'reject']);
 
     // Demandes de prolongation.
@@ -243,7 +253,7 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::post('/reviews/{id}/publish', [AdminReviewController::class, 'publish']);
 
     Route::get('/extensions', [AdminStayExtensionController::class, 'index']);
-    Route::post('/extensions/{id}/approve', [AdminStayExtensionController::class, 'approve']);
+    Route::post('/extensions/{id}/approve', [AdminStayExtensionController::class, 'approve'])->middleware('calendar.fresh:0');
     Route::post('/extensions/{id}/reject', [AdminStayExtensionController::class, 'reject']);
 
     // Appartements et categories.

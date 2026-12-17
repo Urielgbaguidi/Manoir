@@ -5,7 +5,7 @@ namespace App\Services\Payments;
 use App\Models\Payment;
 
 /**
- * Prestataire de paiement en ligne (FedaPay, KkiaPay, FeexPay).
+ * Prestataire de paiement en ligne (Moneroo, FedaPay, KkiaPay, FeexPay).
  *
  * PaymentService porte les regles communes ; chaque prestataire ne fait que
  * dialoguer avec son API.

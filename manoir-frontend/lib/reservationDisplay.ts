@@ -261,6 +261,47 @@ export function reservationTitle(reservation: Reservation): string {
 export const stayAmountOf = (reservation: Reservation) =>
   Number(reservation.stay_amount ?? reservation.total_price ?? 0);
 
+export type StayPeriod = {
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  amount: number;
+  voucher: StayVoucher | null;
+  /** Prolongation dont vient cette période ; null pour le séjour d'origine. */
+  extension: StayExtension | null;
+};
+
+/**
+ * Le séjour d'origine puis ses prolongations payées, dans l'ordre. Une fois
+ * payée, une prolongation est présentée comme un séjour normal : la dernière
+ * période est le séjour en cours, les autres sont les séjours précédents.
+ */
+export function stayPeriods(reservation: Reservation): StayPeriod[] {
+  const paid = (reservation.extensions || [])
+    .filter((extension) => extension.status === "PAYEE")
+    .sort((a, b) => a.requested_check_out.localeCompare(b.requested_check_out));
+  const firstCheckOut = paid[0]?.previous_check_out ?? reservation.check_out;
+
+  return [
+    {
+      checkIn: reservation.check_in,
+      checkOut: firstCheckOut,
+      nights: countNights(reservation.check_in, firstCheckOut),
+      amount: stayAmountOf(reservation) - paid.reduce((sum, e) => sum + Number(e.amount), 0),
+      voucher: reservationVouchers(reservation).find((v) => !v.stay_extension_id) ?? null,
+      extension: null
+    },
+    ...paid.map((extension) => ({
+      checkIn: extension.previous_check_out,
+      checkOut: extension.requested_check_out,
+      nights: extension.nights,
+      amount: Number(extension.amount),
+      voucher: extensionVoucher(reservation, extension),
+      extension
+    }))
+  ];
+}
+
 export const successfulPayments = (reservation: Reservation): Payment[] =>
   (reservation.payments || []).filter((payment) => payment.status === "success");
 
@@ -289,8 +330,10 @@ const channelLabels: Record<string, string> = {
   airtel: "Airtel Money",
   vodafone: "Vodafone Cash",
   card: "Carte bancaire",
-  // Paiement d'essai FedaPay (sandbox) : aucun opérateur réel.
-  momo_test: "Mobile Money (test)"
+  crypto: "Cryptomonnaie",
+  // Paiements d'essai FedaPay et Moneroo (sandbox) : aucun opérateur réel.
+  momo_test: "Mobile Money (test)",
+  moneroo_test: "Paiement de test"
 };
 
 /**

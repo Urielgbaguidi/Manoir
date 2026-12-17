@@ -107,14 +107,25 @@ class GoogleCalendarWriteTest extends TestCase
             // l'import retranche ensuite.
             return $corps['start']['date'] === '2026-09-10'
                 && $corps['end']['date'] === '2026-09-14'
-                && str_contains($corps['summary'], 'Awa Doe')
-                && str_contains($corps['summary'], '3 nuitees')
+                // Ancien parcours : acompte de 27 000 sur 90 000.
+                && $corps['summary'] === 'Réservation de l\'appartement 1 du 10/09/2026 au 13/09/2026 (3 nuitées) pour Awa Doe : 27 000 FCFA payé / 30%'
+                && $corps['colorId'] === '4'
                 && str_contains($corps['description'], '+229 01 02 03 04');
         });
 
         $this->reservation->refresh();
         $this->assertSame('evt123', $this->reservation->google_event_id);
         $this->assertSame('evt123@google.com', $this->reservation->google_ical_uid);
+    }
+
+    public function test_le_titre_d_un_sejour_entierement_paye(): void
+    {
+        $this->reservation->update(['status' => 'SEJOUR_PAYE', 'check_in' => '2026-09-30', 'check_out' => '2026-10-01', 'stay_amount' => 90000]);
+        Http::fake(['www.googleapis.com/*' => Http::response(['id' => 'evt123', 'iCalUID' => 'evt123@google.com'])]);
+
+        app(GoogleCalendarWriter::class)->publier($this->reservation);
+
+        Http::assertSent(fn ($requete) => $requete->data()['summary'] === 'Réservation de l\'appartement 1 du 30/09/2026 au 01/10/2026 (1 nuitée) pour Awa Doe : 90 000 FCFA payé / 100%');
     }
 
     public function test_un_sejour_paye_sans_evenement_est_rattrape(): void
@@ -138,6 +149,7 @@ class GoogleCalendarWriteTest extends TestCase
         $this->reservation->forceFill([
             'status' => 'CONFIRMEE',
             'google_event_id' => 'evt123',
+            'google_synced_at' => now(),
         ])->save();
 
         Http::fake();
@@ -159,6 +171,40 @@ class GoogleCalendarWriteTest extends TestCase
 
         Http::assertSent(fn ($requete) => $requete->method() === 'PUT'
             && str_contains($requete->url(), '/events/evt123'));
+    }
+
+    public function test_un_evenement_supprime_a_la_main_est_recree(): void
+    {
+        $this->reservation->forceFill(['google_event_id' => 'evt123'])->save();
+        Http::fake(['www.googleapis.com/*' => fn ($requete) => $requete->method() === 'PUT'
+            ? Http::response(['error' => ['message' => 'Not Found']], 404)
+            : Http::response(['id' => 'evt456', 'iCalUID' => 'evt456@google.com'])]);
+
+        $this->assertTrue(app(GoogleCalendarWriter::class)->publier($this->reservation));
+        $this->assertSame('evt456', $this->reservation->fresh()->google_event_id);
+    }
+
+    public function test_une_prolongation_payee_pendant_une_panne_est_reportee_sans_doublon(): void
+    {
+        // Prolongation payee : le depart a change, l'evenement pas encore.
+        $this->reservation->forceFill(['check_out' => '2026-09-15', 'google_event_id' => 'evt123', 'google_synced_at' => null])->save();
+        $enPanne = true;
+        Http::fake(['www.googleapis.com/*' => function () use (&$enPanne) {
+            return $enPanne
+                ? Http::response(['error' => ['message' => 'panne']], 500)
+                : Http::response(['id' => 'evt123', 'iCalUID' => 'evt123@google.com']);
+        }]);
+
+        $this->assertFalse(app(GoogleCalendarWriter::class)->publier($this->reservation));
+        $this->assertSame('evt123', $this->reservation->fresh()->google_event_id);
+
+        $enPanne = false;
+        $this->assertSame(1, app(GoogleCalendarWriter::class)->publierEnRetard());
+        $this->assertSame(0, app(GoogleCalendarWriter::class)->publierEnRetard());
+
+        Http::assertNotSent(fn ($requete) => $requete->method() === 'POST');
+        // Fin exclusive chez Google : le 16 affiche le depart du 15.
+        Http::assertSent(fn ($requete) => $requete->method() === 'PUT' && $requete->data()['end']['date'] === '2026-09-16');
     }
 
     public function test_l_annulation_retire_l_evenement_de_l_agenda(): void
@@ -272,7 +318,10 @@ class GoogleCalendarWriteTest extends TestCase
             'END:VCALENDAR',
         ]);
 
-        config(['calendar_sync.apartments' => [1 => 'https://exemple.test/agenda-1.ics']]);
+        config([
+            'calendar_sync.apartments' => [1 => 'https://exemple.test/agenda-1.ics'],
+            'calendar_sync.write.calendars' => [], // lecture par iCal, pas par l'API
+        ]);
         Http::fake(['exemple.test/*' => Http::response($ics)]);
 
         app(CalendarSyncService::class, ['parser' => new IcalParser])->synchroniser();

@@ -1,7 +1,8 @@
 "use client";
 
-import { CalendarPlus, Info, TriangleAlert } from "lucide-react";
+import { CalendarPlus, Info, Pencil, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { IconAction } from "@/components/dashboard/admin/DataTable";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { useToast } from "@/context/ToastContext";
 import { api, type Reservation, type StayExtension } from "@/lib/api";
@@ -10,14 +11,13 @@ import {
   countNights,
   extensionStatusLabels,
   extensionStatusTone,
-  extensionVoucher,
   formatCurrency,
   formatDay
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
+import BookingStepper from "./BookingStepper";
 import DeadlineCountdown from "./DeadlineCountdown";
 import PaymentPanel from "./PaymentPanel";
-import VoucherButton from "./VoucherButton";
 import { errorMessage, isRetryableError, useIdempotentIntent } from "./useIdempotentIntent";
 
 type ExtensionsState = {
@@ -48,6 +48,8 @@ export default function ExtensionSection({
   const [state, setState] = useState<ExtensionsState | null>(null);
   const [loadError, setLoadError] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  /** Demande en attente que le formulaire modifie ; null pour une nouvelle demande. */
+  const [editing, setEditing] = useState<StayExtension | null>(null);
   const [newCheckOut, setNewCheckOut] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -93,8 +95,9 @@ export default function ExtensionSection({
   const addedNights =
     newCheckOut && newCheckOut >= minDate ? countNights(reservation.check_out, newCheckOut) : 0;
 
-  const openForm = () => {
-    setNewCheckOut(minDate);
+  const openForm = (extension: StayExtension | null = null) => {
+    setEditing(extension);
+    setNewCheckOut(extension ? extension.requested_check_out.slice(0, 10) : minDate);
     setFormError("");
     setFormOpen(true);
   };
@@ -105,25 +108,45 @@ export default function ExtensionSection({
         setFormError("Choisissez une date de départ postérieure à la date actuelle.");
         return;
       }
+      if (editing && newCheckOut === editing.requested_check_out.slice(0, 10)) {
+        setFormError("C'est déjà la date demandée. Choisissez-en une autre.");
+        return;
+      }
 
       const key = keyFor(`${reservation.id}:${newCheckOut}`);
       setSubmitting(true);
       setFormError("");
       try {
-        const response = await api.requestStayExtension(reservation.id, newCheckOut, key);
+        const response = editing
+          ? await api.updateStayExtension(editing.id, newCheckOut)
+          : await api.requestStayExtension(reservation.id, newCheckOut, key);
         reset();
-        showToast(response.message || "Demande de prolongation envoyée.", "success");
+        showToast(response.message, "success");
         setFormOpen(false);
         await load();
       } catch (error) {
         if (!isRetryableError(error)) reset();
-        setFormError(errorMessage(error, "La demande de prolongation a échoué."));
+        const message = errorMessage(
+          error,
+          editing ? "La modification a échoué." : "La demande de prolongation a échoué."
+        );
+        setFormError(message);
+        if (editing) {
+          // L'équipe a pu traiter la demande entre-temps : le formulaire se ferme alors.
+          showToast(message, "error");
+          await load();
+        }
       } finally {
         setSubmitting(false);
       }
     });
 
   const extensions = state?.extensions ?? reservation.extensions ?? [];
+  // Payée, une prolongation devient le séjour affiché en haut de la page.
+  const requests = extensions.filter((extension) => extension.status !== "PAYEE");
+  const formVisible =
+    formOpen &&
+    (!editing || extensions.some((e) => e.id === editing.id && e.status === "EN_ATTENTE"));
 
   return (
     <section className="space-y-4">
@@ -131,10 +154,10 @@ export default function ExtensionSection({
         <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-cream">
           <CalendarPlus size={16} className="text-gold-light" /> Prolonger mon séjour
         </h3>
-        {state?.can_request && !formOpen && (
+        {state?.can_request && !formVisible && (
           <button
             type="button"
-            onClick={openForm}
+            onClick={() => openForm()}
             className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-night transition hover:brightness-105"
           >
             Demander une prolongation
@@ -144,14 +167,14 @@ export default function ExtensionSection({
 
       {loadError && <p className="text-xs text-terracotta-light">{loadError}</p>}
 
-      {state && !state.can_request && state.refusal_reason && (
+      {state && !state.can_request && state.refusal_reason && !formVisible && (
         <p className="flex gap-2 rounded-xl border border-gold/15 bg-white/5 p-3 text-xs leading-5 text-cream/60">
           <Info size={14} className="mt-0.5 shrink-0 text-gold/70" />
           {state.refusal_reason}
         </p>
       )}
 
-      {formOpen && (
+      {formVisible && (
         <div className="space-y-4 rounded-2xl border border-gold/20 bg-white/5 p-4">
           <label className="block">
             <span className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80">
@@ -211,19 +234,18 @@ export default function ExtensionSection({
               {submitting ? (
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-night border-t-transparent" />
               ) : (
-                "Envoyer la demande"
+                <>{editing ? "Enregistrer la nouvelle date" : "Envoyer la demande"}</>
               )}
             </button>
           </div>
         </div>
       )}
 
-      {extensions.length > 0 && (
+      {requests.length > 0 && (
         <ul className="space-y-3">
-          {extensions.map((extension) => (
+          {requests.map((extension) => (
             <ExtensionItem
               key={extension.id}
-              reservation={reservation}
               extension={extension}
               verifyingPayment={verifyingPayment}
               onPaid={() => {
@@ -231,6 +253,7 @@ export default function ExtensionSection({
                 onReservationChanged();
               }}
               onExpired={load}
+              onEdit={formVisible ? undefined : () => openForm(extension)}
               onCancel={() => setCancelTarget(extension)}
             />
           ))}
@@ -267,52 +290,97 @@ export default function ExtensionSection({
   );
 }
 
+const EXTENSION_STEPS = ["Demande", "Validation", "Paiement", "Confirmé"];
+
+/** Étape en cours d'une prolongation, dans EXTENSION_STEPS. */
+const extensionSteps: Partial<Record<StayExtension["status"], number>> = {
+  EN_ATTENTE: 1,
+  VALIDEE_PAIEMENT_REQUIS: 2
+};
+
+function StayFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-gold/10 bg-white/5 p-3">
+      <dt className="text-[9px] uppercase tracking-widest text-cream/45">{label}</dt>
+      <dd className="mt-1 font-semibold text-cream">{value}</dd>
+    </div>
+  );
+}
+
 function ExtensionItem({
-  reservation,
   extension,
   verifyingPayment,
   onPaid,
   onExpired,
+  onEdit,
   onCancel
 }: {
-  reservation: Reservation;
   extension: StayExtension;
   verifyingPayment: boolean;
   onPaid: () => void;
   onExpired: () => void;
+  /** Changement de date (demande en attente) ; absent quand le formulaire est déjà ouvert. */
+  onEdit?: () => void;
   /** Demande d'annulation (prolongation non payée). */
   onCancel: () => void;
 }) {
-  const voucher = extensionVoucher(reservation, extension);
+  const pending = extension.status === "EN_ATTENTE";
   const awaitingPayment = extension.status === "VALIDEE_PAIEMENT_REQUIS";
   const deadlinePassed =
     awaitingPayment && extension.payment_deadline
       ? new Date(extension.payment_deadline).getTime() <= Date.now()
       : false;
+  // Refusée, annulée ou expirée : il n'y a pas de nouveau séjour à présenter.
+  const step = deadlinePassed ? undefined : extensionSteps[extension.status];
 
   return (
-    <li className="space-y-3 rounded-2xl border border-gold/15 bg-white/5 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <p className="font-semibold text-cream">
-            Jusqu&apos;au {formatDay(extension.requested_check_out)}
-          </p>
+    <li className="space-y-4 rounded-2xl border border-gold/15 bg-white/5 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <p className="font-semibold text-cream">
+              {step === undefined
+                ? `Prolongation jusqu'au ${formatDay(extension.requested_check_out)}`
+                : "Nouveau séjour · prolongation"}
+            </p>
+            <span
+              className={cn(
+                "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                extensionStatusTone(deadlinePassed ? "EXPIREE" : extension.status)
+              )}
+            >
+              {extensionStatusLabels[deadlinePassed ? "EXPIREE" : extension.status]}
+            </span>
+          </div>
           <p className="text-xs text-cream/55">
-            {extension.nights} nuit{extension.nights > 1 ? "s" : ""} ·{" "}
-            {formatCurrency(extension.amount)} · demandée le {formatDay(extension.created_at)}
+            {step === undefined &&
+              `${extension.nights} nuit${extension.nights > 1 ? "s" : ""} · ${formatCurrency(extension.amount)} · `}
+            Demandé{step === undefined && "e"} le {formatDay(extension.created_at)}
           </p>
         </div>
-        <span
-          className={cn(
-            "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-            extensionStatusTone(deadlinePassed ? "EXPIREE" : extension.status)
+        <div className="flex shrink-0 items-center gap-2">
+          {pending && onEdit && (
+            <IconAction label="Modifier la date" icon={Pencil} tone="warning" onClick={onEdit} />
           )}
-        >
-          {extensionStatusLabels[deadlinePassed ? "EXPIREE" : extension.status]}
-        </span>
+          {(pending || (awaitingPayment && !deadlinePassed)) && !verifyingPayment && (
+            <IconAction label="Annuler la demande" icon={X} tone="danger" onClick={onCancel} />
+          )}
+        </div>
       </div>
 
-      {extension.status === "EN_ATTENTE" && (
+      {step !== undefined && (
+        <>
+          <BookingStepper current={step} labels={EXTENSION_STEPS} />
+          <dl className="grid grid-cols-2 gap-3">
+            <StayFact label="Arrivée" value={formatDay(extension.previous_check_out)} />
+            <StayFact label="Départ" value={formatDay(extension.requested_check_out)} />
+            <StayFact label="Nuits" value={String(extension.nights)} />
+            <StayFact label="Montant" value={formatCurrency(extension.amount)} />
+          </dl>
+        </>
+      )}
+
+      {pending && (
         <p className="text-xs leading-5 text-cream/60">
           Demande transmise à l&apos;équipe du Manoir. Vous recevrez un email dès sa validation ;
           rien n&apos;est à payer d&apos;ici là.
@@ -345,25 +413,6 @@ function ExtensionItem({
             onSuccess={onPaid}
           />
         </div>
-      )}
-
-      {(extension.status === "EN_ATTENTE" || (awaitingPayment && !deadlinePassed)) &&
-        !verifyingPayment && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="text-xs font-semibold text-terracotta-light underline-offset-4 transition-colors hover:underline focus-visible:underline focus-visible:outline-none"
-          >
-            Annuler la demande
-          </button>
-        )}
-
-      {extension.status === "PAYEE" && voucher && (
-        <VoucherButton
-          voucherId={voucher.id}
-          label="Bon de Séjour de la prolongation"
-          variant="outline"
-        />
       )}
     </li>
   );

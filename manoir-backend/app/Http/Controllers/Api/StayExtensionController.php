@@ -54,46 +54,17 @@ class StayExtensionController extends Controller
                 return response()->json(['message' => $refusal], 422);
             }
 
-            $currentCheckOut = $reservation->check_out->copy()->startOfDay();
-            $newCheckOut = Carbon::parse($request->validated('new_check_out'))->startOfDay();
+            $terms = $this->terms($reservation, $request->validated('new_check_out'));
 
-            if ($newCheckOut->lessThanOrEqualTo($currentCheckOut)) {
-                return response()->json([
-                    'message' => 'La nouvelle date de depart doit etre posterieure a la date de depart actuelle ('.$currentCheckOut->format('d/m/Y').').',
-                ], 422);
+            if ($terms instanceof JsonResponse) {
+                return $terms;
             }
-
-            $nights = (int) $currentCheckOut->diffInDays($newCheckOut);
-            $totalNights = (int) $reservation->check_in->copy()->startOfDay()->diffInDays($newCheckOut);
-
-            if ($totalNights > (int) config('booking.max_nights', 90)) {
-                return response()->json([
-                    'message' => 'La duree totale du sejour ne peut exceder '.config('booking.max_nights', 90).' nuits.',
-                ], 422);
-            }
-
-            if (! $reservation->room->isAvailableForDates(
-                $currentCheckOut->toDateString(),
-                $newCheckOut->toDateString(),
-                $reservation->id
-            )) {
-                return response()->json([
-                    'message' => 'L\'appartement n\'est pas disponible jusqu\'a cette date. Essayez une date de depart plus proche.',
-                ], 422);
-            }
-
-            $category = RoomCategory::where('type', $reservation->category_type ?: $reservation->room->type)->first();
-            $pricePerNight = (int) ($reservation->room->base_price ?: $category?->price_per_night ?: 0);
 
             return StayExtension::create([
                 'reservation_id' => $reservation->id,
                 'user_id' => $reservation->user_id,
-                'previous_check_out' => $currentCheckOut->toDateString(),
-                'requested_check_out' => $newCheckOut->toDateString(),
-                'nights' => $nights,
-                'price_per_night' => $pricePerNight,
-                'amount' => $nights * $pricePerNight,
                 'status' => StayExtension::STATUS_PENDING,
+                ...$terms,
             ]);
         });
 
@@ -115,6 +86,56 @@ class StayExtensionController extends Controller
             'message' => 'Votre demande de prolongation a ete envoyee. Vous serez prevenu des sa validation.',
             'extension' => $extension->fresh(),
         ], 201);
+    }
+
+    /**
+     * Modification de la date demandee, tant que l'administration n'a pas
+     * traite la demande. Le prix est recalcule et l'administration prevenue.
+     */
+    public function update(StoreStayExtensionRequest $request, string $id, RequestMailer $mailer): JsonResponse
+    {
+        $extension = StayExtension::where('user_id', $request->user()->id)->findOrFail($id);
+
+        $result = DB::transaction(function () use ($request, $extension): StayExtension|JsonResponse {
+            $reservation = Reservation::whereKey($extension->reservation_id)->with('room')->lockForUpdate()->firstOrFail();
+
+            // Statut relu sous verrou : l'administration a pu traiter la
+            // demande entre-temps.
+            $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== StayExtension::STATUS_PENDING) {
+                return response()->json([
+                    'message' => 'Seule une demande de prolongation encore en attente de validation peut être modifiée.',
+                ], 422);
+            }
+
+            if ($refusal = $reservation->stayExtensionRefusal(except: $locked)) {
+                return response()->json(['message' => $refusal], 422);
+            }
+
+            $terms = $this->terms($reservation, $request->validated('new_check_out'));
+
+            if ($terms instanceof JsonResponse) {
+                return $terms;
+            }
+
+            $locked->update($terms);
+
+            return $locked;
+        });
+
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        if ($result->wasChanged('requested_check_out')) {
+            $mailer->extensionRequestUpdated($result);
+        }
+
+        return response()->json([
+            'message' => 'Votre demande de prolongation a été modifiée. L\'équipe du Manoir en est informée.',
+            'extension' => $result->fresh(),
+        ]);
     }
 
     /**
@@ -164,5 +185,52 @@ class StayExtensionController extends Controller
             'message' => 'Votre demande de prolongation est annulee.',
             'extension' => $extension->fresh(),
         ]);
+    }
+
+    /**
+     * Dates et prix d'une prolongation jusqu'a la date donnee, ou le refus.
+     *
+     * @return array<string, int|string>|JsonResponse
+     */
+    private function terms(Reservation $reservation, string $requestedCheckOut): array|JsonResponse
+    {
+        $currentCheckOut = $reservation->check_out->copy()->startOfDay();
+        $newCheckOut = Carbon::parse($requestedCheckOut)->startOfDay();
+
+        if ($newCheckOut->lessThanOrEqualTo($currentCheckOut)) {
+            return response()->json([
+                'message' => 'La nouvelle date de depart doit etre posterieure a la date de depart actuelle ('.$currentCheckOut->format('d/m/Y').').',
+            ], 422);
+        }
+
+        $nights = (int) $currentCheckOut->diffInDays($newCheckOut);
+        $totalNights = (int) $reservation->check_in->copy()->startOfDay()->diffInDays($newCheckOut);
+
+        if ($totalNights > (int) config('booking.max_nights', 90)) {
+            return response()->json([
+                'message' => 'La duree totale du sejour ne peut exceder '.config('booking.max_nights', 90).' nuits.',
+            ], 422);
+        }
+
+        if (! $reservation->room->isAvailableForDates(
+            $currentCheckOut->toDateString(),
+            $newCheckOut->toDateString(),
+            $reservation->id
+        )) {
+            return response()->json([
+                'message' => 'L\'appartement n\'est pas disponible jusqu\'a cette date. Essayez une date de depart plus proche.',
+            ], 422);
+        }
+
+        $category = RoomCategory::where('type', $reservation->category_type ?: $reservation->room->type)->first();
+        $pricePerNight = (int) ($reservation->room->base_price ?: $category?->price_per_night ?: 0);
+
+        return [
+            'previous_check_out' => $currentCheckOut->toDateString(),
+            'requested_check_out' => $newCheckOut->toDateString(),
+            'nights' => $nights,
+            'price_per_night' => $pricePerNight,
+            'amount' => $nights * $pricePerNight,
+        ];
     }
 }

@@ -17,13 +17,20 @@ class SyncCalendars extends Command
 
         $rapport = $service->synchroniser();
 
+        if ($rapport['appartements'] === [] && $rapport['erreurs'] === []) {
+            $this->warn('Aucun agenda configure : renseigner GOOGLE_CALENDAR_CREDENTIALS et GOOGLE_CALENDAR_ID_1 a 8.');
+
+            return self::FAILURE;
+        }
+
+        ksort($rapport['appartements']);
         $lignes = [];
         foreach ($rapport['appartements'] as $numero => $r) {
-            $lignes[] = ["Appartement {$numero}", $r['crees'], $r['majs'], $r['supprimes'], $r['ignores']];
+            $lignes[] = ["Appartement {$numero}", $r['source'], $r['crees'], $r['majs'], $r['supprimes'], $r['ignores']];
         }
 
         if ($lignes !== []) {
-            $this->table(['Agenda', 'Crees', 'Mis a jour', 'Supprimes', 'Ignores (passes)'], $lignes);
+            $this->table(['Agenda', 'Source', 'Crees', 'Mis a jour', 'Supprimes', 'Ignores (passes)'], $lignes);
         }
 
         foreach ($rapport['erreurs'] as $numero => $message) {

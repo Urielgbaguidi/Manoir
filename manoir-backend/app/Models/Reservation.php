@@ -388,7 +388,7 @@ class Reservation extends Model
      *  3. le sejour n'est pas termine ;
      *  4. aucune autre prolongation n'est en cours de traitement.
      */
-    public function stayExtensionRefusal(): ?string
+    public function stayExtensionRefusal(?StayExtension $except = null): ?string
     {
         if (! in_array($this->status, ['CONFIRMEE', 'SEJOUR_PAYE'], true) || ! $this->room_id) {
             return 'Seul un séjour payé peut être prolongé.';
@@ -406,6 +406,7 @@ class Reservation extends Model
 
         $hasOpenExtension = $this->extensions()
             ->whereIn('status', StayExtension::OPEN_STATUSES)
+            ->when($except, fn ($query) => $query->whereKeyNot($except->id))
             ->where(function ($query) {
                 $query->where('status', StayExtension::STATUS_PENDING)
                     ->orWhereNull('payment_deadline')
@@ -415,6 +416,17 @@ class Reservation extends Model
 
         if ($hasOpenExtension) {
             return 'Une demande de prolongation est déjà en cours pour ce séjour.';
+        }
+
+        // Une prolongation payee compte comme un nouveau sejour : la suivante
+        // se demande au plus tot le lendemain.
+        $extendedToday = $this->extensions()
+            ->where('status', StayExtension::STATUS_PAID)
+            ->whereDate('paid_at', $today->toDateString())
+            ->exists();
+
+        if ($extendedToday) {
+            return 'Votre séjour vient d\'être prolongé. Vous pourrez demander une nouvelle prolongation à partir du '.$today->copy()->addDay()->format('d/m/Y').'.';
         }
 
         return null;

@@ -193,7 +193,7 @@ class FedaPayClient implements PaymentGateway
             // Retour apres la page hebergee : FedaPay ajoute `id` et `status`,
             // qui ne servent pas de preuve, le statut est relu par le serveur.
             'callback_url' => $this->usesHostedPage()
-                ? rtrim((string) config('app.frontend_url'), '/')."/espace-client/reservations?reservation={$payment->reservation_id}&payment={$payment->id}"
+                ? $payment->returnUrl()
                 : null,
         ]);
     }

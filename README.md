@@ -104,7 +104,7 @@ PAIEMENT REUSSI
 La transaction a ete validee avec succes.
 ```
 
-Le paiement en ligne passe par FedaPay, KkiaPay ou FeexPay (Mobile Money ou carte), selon `PAYMENT_PROVIDER` dans le `.env` du backend. Les cles secretes y restent : voir `manoir-backend/README.md`.
+Le paiement en ligne passe par Moneroo, FedaPay, KkiaPay ou FeexPay (Mobile Money ou carte), selon `PAYMENT_PROVIDER` dans le `.env` du backend. Les cles secretes y restent : voir `manoir-backend/README.md`.
 
 ### Documents
 

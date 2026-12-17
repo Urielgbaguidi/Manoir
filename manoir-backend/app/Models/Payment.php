@@ -78,6 +78,13 @@ class Payment extends Model
         return $this->hasOne(StayVoucher::class);
     }
 
+    /** Page du site ou le client revient apres la page du prestataire. */
+    public function returnUrl(): string
+    {
+        return rtrim((string) config('app.frontend_url'), '/')
+            ."/espace-client/reservations?reservation={$this->reservation_id}&payment={$this->id}";
+    }
+
     /**
      * Plus rien ne peut changer. Un essai refuse ou annule n'est pas definitif :
      * le client peut encore payer la meme transaction.
