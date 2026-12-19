@@ -30,6 +30,7 @@ final class PaymentChannel
         'mixx' => 'togocom',
         'free' => 'free',
         'bmo' => 'bmo',
+        'djamo' => 'djamo',
         'coris' => 'coris',
         'airtel' => 'airtel',
         'vodafone' => 'vodafone',
@@ -39,6 +40,27 @@ final class PaymentChannel
         'mastercard' => 'card',
         'crypto' => 'crypto',
     ];
+
+    /** Familles de moyens de paiement, sous les noms de FeexPay. */
+    public const METHOD_MOBILE = 'MOBILE';
+
+    public const METHOD_CARD = 'CARD';
+
+    public const METHOD_WALLET = 'WALLET';
+
+    /** Portefeuilles, tels que FeexPay les classe. Le reste est du Mobile Money. */
+    private const WALLETS = ['bmo', 'coris', 'djamo', 'wave'];
+
+    /** MOBILE, CARD ou WALLET ; null si le moyen est inconnu ou hors categorie. */
+    public static function method(?string $channel): ?string
+    {
+        return match (true) {
+            in_array($channel, [null, 'crypto', 'moneroo_test'], true) => null,
+            $channel === 'card' => self::METHOD_CARD,
+            in_array($channel, self::WALLETS, true) => self::METHOD_WALLET,
+            default => self::METHOD_MOBILE,
+        };
+    }
 
     public static function normalize(mixed $raw): ?string
     {

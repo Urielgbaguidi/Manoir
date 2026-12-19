@@ -12,10 +12,12 @@ import {
   LogOut,
   Menu,
   KeyRound,
+  Receipt,
   ShieldCheck,
   Star,
   UserRound,
   Users,
+  Wallet,
   X
 } from "lucide-react";
 import Image from "next/image";
@@ -46,6 +48,8 @@ const menu: { title: string; items: NavItem[] }[] = [
       { label: "Tableau de bord", href: "/admin", icon: LayoutGrid, exact: true },
       { label: "Réservations", href: "/admin/reservations", icon: CalendarRange },
       { label: "Historique des séjours", href: "/admin/sejours", icon: History },
+      { label: "Paiements", href: "/admin/paiements", icon: Wallet },
+      { label: "Factures", href: "/admin/factures", icon: Receipt },
       { label: "Appartements", href: "/admin/rooms", icon: BedDouble },
       { label: "Avis clients", href: "/admin/avis", icon: Star },
       { label: "Utilisateurs", href: "/admin/users", icon: Users },

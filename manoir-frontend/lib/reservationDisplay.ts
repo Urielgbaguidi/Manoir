@@ -1,5 +1,6 @@
 import type {
   Payment,
+  PaymentMethod,
   Reservation,
   ReservationStatus,
   StayExtension,
@@ -316,36 +317,21 @@ export function paymentLabel(payment: Payment): string {
   }
 }
 
-const channelLabels: Record<string, string> = {
-  mtn: "MTN Mobile Money",
-  moov: "Moov Money",
-  celtiis: "Celtiis Cash",
-  celtiis_bj: "Celtiis Cash",
-  orange: "Orange Money",
-  wave: "Wave",
-  togocom: "Mixx by Yas",
-  free: "Free Money",
-  bmo: "B-MO",
-  coris: "Coris Money",
-  airtel: "Airtel Money",
-  vodafone: "Vodafone Cash",
-  card: "Carte bancaire",
-  crypto: "Cryptomonnaie",
-  // Paiements d'essai FedaPay et Moneroo (sandbox) : aucun opérateur réel.
-  momo_test: "Mobile Money (test)",
-  moneroo_test: "Paiement de test"
+const methodLabels: Record<PaymentMethod, string> = {
+  MOBILE: "Mobile",
+  CARD: "Carte",
+  WALLET: "Wallet"
 };
 
-/**
- * Canal de paiement réellement utilisé (MTN, Moov, carte…), tel que
- * renvoyé par l'API. « — » tant que rien n'est payé.
- */
-export function paymentMethodLabel(payment: Payment): string {
-  if (payment.channel && channelLabels[payment.channel]) return channelLabels[payment.channel];
-  if (payment.payment_method === "card") return "Carte bancaire";
-  // Payé, mais le prestataire n'a pas précisé le moyen.
-  return payment.status === "success" ? "Paiement en ligne" : "—";
-}
+/** Carte, Mobile ou Wallet ; « — » tant que rien n'est payé. */
+export const paymentMethodLabel = (payment: Payment) =>
+  payment.method ? methodLabels[payment.method] : "—";
+
+export const paymentStatus = {
+  success: { label: "Réussi", tone: "success" },
+  pending: { label: "En attente", tone: "warning" },
+  failed: { label: "Échec", tone: "error" }
+} as const satisfies Record<Payment["status"], { label: string; tone: string }>;
 
 /* --------------------------------- Bons de Séjour --------------------------------- */
 

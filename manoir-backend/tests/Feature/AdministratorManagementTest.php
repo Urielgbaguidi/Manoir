@@ -143,21 +143,13 @@ class AdministratorManagementTest extends TestCase
         $this->assertDatabaseCount('admin_invitations', 0);
     }
 
-    public function test_promouvoir_puis_retirer_les_droits_d_un_compte(): void
+    public function test_retirer_les_droits_d_un_administrateur(): void
     {
-        $client = User::factory()->create(['name' => 'Marie Client']);
+        $admin = User::factory()->create(['is_admin' => true]);
 
-        $this->actingAsJwt($this->superAdmin)
-            ->getJson('/api/admin/administrators/candidates?search=marie')
-            ->assertOk()
-            ->assertJsonPath('users.0.id', $client->id);
+        $this->actingAsJwt($this->superAdmin)->postJson("/api/admin/administrators/{$admin->id}/revoke")->assertOk();
 
-        $this->actingAsJwt($this->superAdmin)->postJson("/api/admin/administrators/{$client->id}/promote")->assertOk();
-        $this->assertTrue((bool) $client->fresh()->is_admin);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($client->email));
-
-        $this->actingAsJwt($this->superAdmin)->postJson("/api/admin/administrators/{$client->id}/revoke")->assertOk();
-        $this->assertFalse((bool) $client->fresh()->is_admin);
+        $this->assertFalse((bool) $admin->fresh()->is_admin);
     }
 
     public function test_le_super_admin_ne_peut_pas_retirer_ses_propres_droits(): void
@@ -169,18 +161,18 @@ class AdministratorManagementTest extends TestCase
         $this->assertTrue((bool) $this->superAdmin->fresh()->is_super_admin);
     }
 
-    public function test_donner_des_droits_exige_une_identite_confirmee_recemment(): void
+    public function test_retirer_des_droits_exige_une_identite_confirmee_recemment(): void
     {
-        $client = User::factory()->create();
+        $admin = User::factory()->create(['is_admin' => true]);
         $tokens = $this->openSession($this->superAdmin);
         $tokens->session->forceFill(['reauthenticated_at' => now()->subHour()])->save();
 
         $this->withToken($tokens->accessToken)
-            ->postJson("/api/admin/administrators/{$client->id}/promote")
+            ->postJson("/api/admin/administrators/{$admin->id}/revoke")
             ->assertForbidden()
             ->assertJsonPath('reason', 'reauthentication_required');
 
-        $this->assertFalse((bool) $client->fresh()->is_admin);
+        $this->assertTrue((bool) $admin->fresh()->is_admin);
     }
 
     public function test_le_test_d_envoi_part_vers_le_super_admin(): void

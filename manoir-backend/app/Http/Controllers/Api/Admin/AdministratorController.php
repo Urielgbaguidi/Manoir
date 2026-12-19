@@ -15,8 +15,8 @@ use Throwable;
 
 /**
  * Equipe d'administration (super administrateur uniquement, middleware
- * `super.admin`) : liste des administrateurs, invitations, promotion d'un
- * compte existant, retrait des droits et test de l'envoi des e-mails.
+ * `super.admin`) : liste des administrateurs, invitations, retrait des
+ * droits et test de l'envoi des e-mails.
  */
 class AdministratorController extends Controller
 {
@@ -72,7 +72,7 @@ class AdministratorController extends Controller
         if ($existing = User::where('email', $email)->first()) {
             $message = $existing->isAdmin()
                 ? 'Cette personne est déjà administrateur.'
-                : 'Un compte existe déjà avec cette adresse : utilisez « Promouvoir un compte existant ».';
+                : 'Un compte existe déjà avec cette adresse. Utilisez une autre adresse e-mail.';
 
             return response()->json(['message' => $message, 'errors' => ['email' => [$message]]], 422);
         }
@@ -98,50 +98,6 @@ class AdministratorController extends Controller
         AdminInvitation::findOrFail($id)->delete();
 
         return response()->json(['message' => 'Invitation annulée.']);
-    }
-
-    /**
-     * Comptes clients pouvant etre promus (adresse confirmee).
-     */
-    public function candidates(Request $request): JsonResponse
-    {
-        $search = trim((string) $request->query('search', ''));
-
-        if (mb_strlen($search) < 2) {
-            return response()->json(['users' => []]);
-        }
-
-        $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
-
-        $users = User::query()
-            ->where('is_admin', false)
-            ->where('is_super_admin', false)
-            ->whereNotNull('email_verified_at')
-            ->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('email', 'like', $term))
-            ->orderBy('name')
-            ->limit(8)
-            ->get(['id', 'name', 'email', 'created_at']);
-
-        return response()->json(['users' => $users]);
-    }
-
-    public function promote(Request $request, string $id): JsonResponse
-    {
-        $user = User::findOrFail($id);
-
-        if ($user->isAdmin()) {
-            return response()->json(['message' => 'Cette personne est déjà administrateur.'], 422);
-        }
-
-        if (! $user->hasVerifiedEmail()) {
-            return response()->json(['message' => 'Ce compte n\'a pas encore confirmé son adresse e-mail.'], 422);
-        }
-
-        $user->forceFill(['is_admin' => true])->save();
-        $this->mailer->adminPromoted($user);
-        $this->securityLogger->info('admin.promoted', ['user_id' => $user->id, 'by' => $request->user()->id]);
-
-        return response()->json(['message' => "{$user->name} est désormais administrateur."]);
     }
 
     public function revoke(Request $request, string $id): JsonResponse

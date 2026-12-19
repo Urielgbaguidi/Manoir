@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Services\Payments\PaymentChannel;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -56,6 +58,9 @@ class Payment extends Model
      */
     protected $hidden = ['metadata', 'idempotency_key'];
 
+    /** @var array<int, string> */
+    protected $appends = ['method'];
+
     protected function casts(): array
     {
         return [
@@ -64,6 +69,23 @@ class Payment extends Model
             'last_checked_at' => 'datetime',
             'amount' => 'integer',
         ];
+    }
+
+    /**
+     * MOBILE, CARD ou WALLET, d'apres l'operateur utilise. Sans operateur
+     * connu : le Mobile Money simule par le SDK FeexPay (sandbox), ou le moyen
+     * choisi dans l'ancien parcours. Null tant que rien ne permet de le dire.
+     *
+     * @return Attribute<string|null, never>
+     */
+    protected function method(): Attribute
+    {
+        return Attribute::get(fn () => PaymentChannel::method($this->channel) ?? match (true) {
+            isset($this->metadata['unverified_widget_result']) && $this->channel === null => PaymentChannel::METHOD_MOBILE,
+            $this->payment_method === 'card' => PaymentChannel::METHOD_CARD,
+            $this->payment_method === 'mobile_money' => PaymentChannel::METHOD_MOBILE,
+            default => null,
+        });
     }
 
     public function reservation(): BelongsTo

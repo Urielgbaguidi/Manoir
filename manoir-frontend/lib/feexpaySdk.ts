@@ -15,6 +15,8 @@ export interface FeexPayCallbackResponse {
   reference: string | null;
   status: FeexPayStatus;
   transaction_id?: string | null;
+  /** Réseau utilisé : MTN, MOOV, CELTIIS, BMO… */
+  reseau?: string;
   message?: string;
 }
 
@@ -255,6 +257,8 @@ export interface FeexPayPending {
   paymentId: number;
   reference?: string;
   outcome?: "success" | "failed";
+  /** Réseau renvoyé par FeexPay, enregistré avec le paiement. */
+  network?: string;
 }
 
 export function savePendingFeexPay(pending: FeexPayPending): void {
@@ -281,6 +285,18 @@ export function clearPendingFeexPay(): void {
   } catch {
     // Rien à nettoyer.
   }
+}
+
+/**
+ * Réseau renvoyé par la fenêtre FeexPay. Sur l'onglet carte, le SDK renvoie
+ * quand même le réseau Mobile Money présélectionné : l'onglet actif tranche.
+ */
+export function feexPayNetwork(response: FeexPayCallbackResponse): string | undefined {
+  const active = document.querySelector<HTMLElement>(".feexpay-method-btn.active");
+  if (active?.dataset.method === "card") return "CARD";
+  return typeof response.reseau === "string" && response.reseau
+    ? response.reseau.slice(0, 40)
+    : undefined;
 }
 
 /** Référence FeexPay renvoyée par le SDK (simple indice, vérifié par le serveur). */

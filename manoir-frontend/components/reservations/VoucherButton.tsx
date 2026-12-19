@@ -13,11 +13,14 @@ export default function VoucherButton({
   voucherId,
   label = "Télécharger le Bon de Séjour",
   variant = "primary",
+  admin = false,
   className
 }: {
   voucherId: number;
   label?: string;
   variant?: "primary" | "outline" | "icon";
+  /** Administration : facture de n'importe quel client. */
+  admin?: boolean;
   className?: string;
 }) {
   const { showToast } = useToast();
@@ -27,7 +30,9 @@ export default function VoucherButton({
     if (downloading) return;
     setDownloading(true);
     try {
-      const { blob, filename } = await api.downloadVoucherPdf(voucherId);
+      const { blob, filename } = admin
+        ? await api.downloadAdminVoucherPdf(voucherId)
+        : await api.downloadVoucherPdf(voucherId);
       saveBlob(blob, filename);
     } catch (error) {
       showToast(errorMessage(error, "Impossible de télécharger le Bon de Séjour."), "error");

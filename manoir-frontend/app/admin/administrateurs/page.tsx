@@ -5,9 +5,7 @@ import {
   Hourglass,
   Mail,
   MailCheck,
-  Search,
   Shield,
-  ShieldCheck,
   UserMinus,
   UserPlus,
   X
@@ -19,13 +17,7 @@ import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import NotFoundView from "@/components/ui/NotFoundView";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import {
-  ApiError,
-  api,
-  type AdminCandidate,
-  type AdminInvitationItem,
-  type AdministratorItem
-} from "@/lib/api";
+import { ApiError, api, type AdminInvitationItem, type AdministratorItem } from "@/lib/api";
 import { initialsOf } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -49,13 +41,10 @@ const formatExpiry = (value: string) =>
 
 const fieldInput = "glass-input h-11 w-full rounded-xl px-4 text-sm outline-none";
 
-type Confirmation =
-  { kind: "revoke"; admin: AdministratorItem } | { kind: "promote"; user: AdminCandidate } | null;
-
 /**
  * Équipe d'administration : réservée au super administrateur. Inviter un
- * administrateur (lien pour choisir son mot de passe), promouvoir un compte
- * existant, retirer des droits et tester l'envoi des e-mails.
+ * administrateur (lien pour choisir son mot de passe), retirer des droits et
+ * tester l'envoi des e-mails.
  */
 export default function AdministratorsPage() {
   const { user } = useAuth();
@@ -71,7 +60,7 @@ function AdministratorsContent() {
   const [invitations, setInvitations] = useState<AdminInvitationItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState(false);
-  const [confirmation, setConfirmation] = useState<Confirmation>(null);
+  const [revoking, setRevoking] = useState<AdministratorItem | null>(null);
   const [busy, setBusy] = useState(false);
 
   const firstNameRef = useRef<HTMLInputElement>(null);
@@ -120,18 +109,14 @@ function AdministratorsContent() {
     }
   };
 
-  const confirmAction = async () => {
-    if (!confirmation) return;
+  const confirmRevoke = async () => {
+    if (!revoking) return;
     setBusy(true);
     try {
-      const result = await run(() =>
-        confirmation.kind === "revoke"
-          ? api.revokeAdministrator(confirmation.admin.id)
-          : api.promoteAdministrator(confirmation.user.id)
-      );
+      const result = await run(() => api.revokeAdministrator(revoking.id));
       if (result) {
         showToast(result.message, "success");
-        setConfirmation(null);
+        setRevoking(null);
         await load();
       }
     } catch (error) {
@@ -239,7 +224,7 @@ function AdministratorsContent() {
                     {!admin.is_self && !admin.is_super_admin && (
                       <button
                         type="button"
-                        onClick={() => setConfirmation({ kind: "revoke", admin })}
+                        onClick={() => setRevoking(admin)}
                         className="action-danger inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border px-4 text-sm font-semibold transition"
                       >
                         <UserMinus size={16} /> Retirer les droits
@@ -283,48 +268,30 @@ function AdministratorsContent() {
               </ul>
             </AdminCard>
           )}
-
-          <PromoteCard
-            onPromote={(candidate) => setConfirmation({ kind: "promote", user: candidate })}
-          />
         </div>
 
         <InviteCard firstNameRef={firstNameRef} run={run} onInvited={load} />
       </div>
 
       <Modal
-        open={confirmation !== null}
-        onClose={() => setConfirmation(null)}
+        open={revoking !== null}
+        onClose={() => setRevoking(null)}
         busy={busy}
-        tone={confirmation?.kind === "revoke" ? "danger" : "success"}
-        icon={confirmation?.kind === "revoke" ? UserMinus : ShieldCheck}
-        title={
-          confirmation?.kind === "revoke"
-            ? "Retirer les droits d'administration"
-            : "Promouvoir administrateur"
-        }
+        tone="danger"
+        icon={UserMinus}
+        title="Retirer les droits d'administration"
         description={
-          confirmation?.kind === "revoke"
-            ? `${confirmation.admin.name} n'aura plus accès à l'administration. Son compte reste actif.`
-            : confirmation?.kind === "promote"
-              ? `${confirmation.user.name} pourra gérer les réservations, les appartements et les clients. Un e-mail l'en informera.`
-              : undefined
+          revoking
+            ? `${revoking.name} n'aura plus accès à l'administration. Son compte reste actif.`
+            : undefined
         }
       >
         <ModalActions className="mt-0">
-          <ModalButton variant="secondary" onClick={() => setConfirmation(null)} disabled={busy}>
+          <ModalButton variant="secondary" onClick={() => setRevoking(null)} disabled={busy}>
             Annuler
           </ModalButton>
-          <ModalButton
-            variant={confirmation?.kind === "revoke" ? "danger" : "success"}
-            onClick={() => void confirmAction()}
-            disabled={busy}
-          >
-            {busy
-              ? "Patientez…"
-              : confirmation?.kind === "revoke"
-                ? "Oui, retirer les droits"
-                : "Oui, promouvoir"}
+          <ModalButton variant="danger" onClick={() => void confirmRevoke()} disabled={busy}>
+            {busy ? "Patientez…" : "Oui, retirer les droits"}
           </ModalButton>
         </ModalActions>
       </Modal>
@@ -456,85 +423,6 @@ function InviteCard({
   );
 }
 
-function PromoteCard({ onPromote }: { onPromote: (candidate: AdminCandidate) => void }) {
-  const [search, setSearch] = useState("");
-  const [results, setResults] = useState<AdminCandidate[]>([]);
-  const [searching, setSearching] = useState(false);
-
-  useEffect(() => {
-    const term = search.trim();
-    if (term.length < 2) {
-      setResults([]);
-      return;
-    }
-    let cancelled = false;
-    setSearching(true);
-    const timer = window.setTimeout(() => {
-      api
-        .searchAdminCandidates(term)
-        .then(({ users }) => !cancelled && setResults(users))
-        .catch(() => !cancelled && setResults([]))
-        .finally(() => !cancelled && setSearching(false));
-    }, 300);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [search]);
-
-  return (
-    <AdminCard className="overflow-hidden">
-      <div className="border-b border-gold/10 px-5 py-4 sm:px-6">
-        <h2 className="text-lg font-semibold text-cream">Promouvoir un compte existant</h2>
-        <p className="mt-0.5 text-sm text-cream/55">
-          Recherchez un client déjà inscrit pour lui donner les droits d&apos;administration.
-        </p>
-      </div>
-      <div className="space-y-4 p-5 sm:p-6">
-        <label className="relative block">
-          <span className="sr-only">Rechercher un client</span>
-          <Search
-            size={17}
-            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cream/40"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nom ou adresse e-mail…"
-            className={cn(fieldInput, "pl-11")}
-          />
-        </label>
-
-        {searching && <p className="text-sm text-cream/50">Recherche…</p>}
-        {!searching && search.trim().length >= 2 && results.length === 0 && (
-          <p className="text-sm text-cream/50">Aucun client ne correspond à cette recherche.</p>
-        )}
-        {results.length > 0 && (
-          <ul className="divide-y divide-gold/10 rounded-xl border border-gold/15">
-            {results.map((candidate) => (
-              <li key={candidate.id} className="flex items-center gap-4 px-4 py-3">
-                <Avatar name={candidate.name} small />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-cream">{candidate.name}</p>
-                  <p className="truncate text-sm text-cream/60">{candidate.email}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onPromote(candidate)}
-                  className="action-success inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition"
-                >
-                  <ShieldCheck size={15} /> Promouvoir
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </AdminCard>
-  );
-}
-
 /* ------------------------------------------------------------------------ */
 
 function CardHeading({ title, aside, icon }: { title: string; aside?: string; icon?: ReactNode }) {
@@ -581,14 +469,9 @@ function StatCard({
   );
 }
 
-function Avatar({ name, small = false }: { name: string; small?: boolean }) {
+function Avatar({ name }: { name: string }) {
   return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold font-semibold text-night",
-        small ? "size-10 text-sm" : "size-12 text-base"
-      )}
-    >
+    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-base font-semibold text-night">
       {initialsOf(name)}
     </span>
   );

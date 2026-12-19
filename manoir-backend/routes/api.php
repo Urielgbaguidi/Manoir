@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\Admin\AdministratorController;
+use App\Http\Controllers\Api\Admin\AdminPaymentController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
 use App\Http\Controllers\Api\Admin\AdminReservationReportController;
 use App\Http\Controllers\Api\Admin\AdminReviewController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Api\Admin\AdminRoomController;
 use App\Http\Controllers\Api\Admin\AdminStatsController;
 use App\Http\Controllers\Api\Admin\AdminStayExtensionController;
 use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\Admin\AdminVoucherController;
 use App\Http\Controllers\Api\AdminInvitationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarSyncController;
@@ -265,6 +267,11 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
 
     Route::get('/stats', [AdminStatsController::class, 'dashboard']);
 
+    // Paiements et factures (Bons de Sejour) : lecture seule.
+    Route::get('/payments', [AdminPaymentController::class, 'index']);
+    Route::get('/vouchers', [AdminVoucherController::class, 'index']);
+    Route::get('/vouchers/{id}/pdf', [AdminVoucherController::class, 'download']);
+
     // Utilisateurs : consultation et modification uniquement. AUCUNE route
     // de suppression (voir UserPolicy).
     Route::get('/users', [AdminUserController::class, 'index']);
@@ -276,13 +283,11 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     // confirmee recemment.
     Route::middleware('super.admin')->prefix('administrators')->group(function () {
         Route::get('/', [AdministratorController::class, 'index']);
-        Route::get('/candidates', [AdministratorController::class, 'candidates']);
         Route::post('/test-mail', [AdministratorController::class, 'testMail'])->middleware('throttle:5,10');
         Route::delete('/invitations/{id}', [AdministratorController::class, 'cancelInvitation']);
 
         Route::middleware('reauth')->group(function () {
             Route::post('/invitations', [AdministratorController::class, 'invite'])->middleware('throttle:20,60');
-            Route::post('/{id}/promote', [AdministratorController::class, 'promote']);
             Route::post('/{id}/revoke', [AdministratorController::class, 'revoke']);
         });
     });

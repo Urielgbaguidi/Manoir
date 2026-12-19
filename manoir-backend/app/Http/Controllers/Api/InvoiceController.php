@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use App\Models\RoomCategory;
+use App\Services\Payments\PaymentChannel;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -38,7 +39,12 @@ class InvoiceController extends Controller
                 'invoice_number' => $payment->invoice_number,
                 'invoice_date' => $payment->paid_at ? $payment->paid_at->format('d/m/Y H:i') : now()->format('d/m/Y H:i'),
                 'payment_type' => $isDeposit ? 'Acompte de réservation' : 'Séjour',
-                'payment_method' => $this->formatPaymentMethod($payment->payment_method, $payment->provider),
+                'payment_method' => match ($payment->method) {
+                    PaymentChannel::METHOD_CARD => 'Carte',
+                    PaymentChannel::METHOD_MOBILE => 'Mobile',
+                    PaymentChannel::METHOD_WALLET => 'Wallet',
+                    default => '—',
+                },
                 'transaction_id' => $payment->transaction_id,
                 'hotel' => [
                     'name' => 'LE MANOIR',
@@ -69,26 +75,6 @@ class InvoiceController extends Controller
                 ],
             ],
         ]);
-    }
-
-    private function formatPaymentMethod(string $method, string $provider): string
-    {
-        $methods = [
-            'mobile_money' => [
-                'moneroo' => 'Mobile Money (Moneroo)',
-                'fedapay' => 'Mobile Money (FedaPay)',
-                'kkiapay' => 'Mobile Money (KkiaPay)',
-                'feexpay' => 'Mobile Money (FeexPay)',
-            ],
-            'card' => [
-                'moneroo' => 'Carte bancaire (Moneroo)',
-                'fedapay' => 'Carte bancaire (FedaPay)',
-                'kkiapay' => 'Carte bancaire (KkiaPay)',
-                'feexpay' => 'Carte bancaire (FeexPay)',
-            ],
-        ];
-
-        return $methods[$method][$provider] ?? ucfirst(str_replace('_', ' ', $method));
     }
 
     private function formatApartmentLabel($room, ?RoomCategory $category): string

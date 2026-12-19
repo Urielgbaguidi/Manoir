@@ -238,9 +238,57 @@ class FeexPayPaymentTest extends TestCase
 
         $this->verifier($paymentId, ['transaction_id' => 'ref_162672_363738_yEGZHZHzh', 'outcome' => 'success'])
             ->assertOk()
-            ->assertJsonPath('payment.status', 'success');
+            ->assertJsonPath('payment.status', 'success')
+            // Seul le Mobile Money est simule par le SDK.
+            ->assertJsonPath('payment.method', 'MOBILE');
 
         $this->assertSame('SANDBOX', Payment::findOrFail($paymentId)->metadata['unverified_widget_result']);
+    }
+
+    public function test_le_moyen_de_paiement_vient_du_reseau_renvoye_par_la_fenetre_feexpay(): void
+    {
+        $this->enLive();
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->fakeStatut($paymentId);
+
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'outcome' => 'success', 'network' => 'MTN'])
+            ->assertOk()
+            ->assertJsonPath('payment.status', 'success')
+            ->assertJsonPath('payment.channel', 'mtn')
+            ->assertJsonPath('payment.method', 'MOBILE');
+    }
+
+    public function test_le_statut_feexpay_l_emporte_sur_le_reseau_annonce(): void
+    {
+        $this->enLive();
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->fakeStatut($paymentId, 'SUCCESSFUL', ['description' => 'Paiement par carte bancaire VISA']);
+
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'outcome' => 'success', 'network' => 'MTN'])
+            ->assertOk()
+            ->assertJsonPath('payment.method', 'CARD');
+    }
+
+    public function test_un_paiement_deja_confirme_par_le_webhook_recoit_seulement_le_moyen_manquant(): void
+    {
+        Http::fake();
+        $paymentId = $this->preparer()->json('payment.id');
+        Payment::findOrFail($paymentId)->forceFill(['status' => Payment::STATUS_SUCCESS, 'paid_at' => now()])->save();
+
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'network' => 'BMO'])->assertJsonPath('payment.method', 'WALLET');
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'network' => 'MTN'])->assertJsonPath('payment.method', 'WALLET');
+    }
+
+    public function test_un_reseau_inconnu_n_est_pas_enregistre(): void
+    {
+        $this->enLive();
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->fakeStatut($paymentId);
+
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'outcome' => 'success', 'network' => '<b>test</b>'])
+            ->assertOk()
+            ->assertJsonPath('payment.channel', null)
+            ->assertJsonPath('payment.method', null);
     }
 
     public function test_en_sandbox_une_carte_est_suivie_chez_feexpay_jusqu_a_sa_validation(): void

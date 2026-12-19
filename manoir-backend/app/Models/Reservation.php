@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -279,6 +280,25 @@ class Reservation extends Model
     public function reference(): string
     {
         return 'MN'.$this->created_at->format('dmy');
+    }
+
+    /**
+     * Recherche libre de l'administration : client, appartement ou reference
+     * « MN121126 » (jour de la demande).
+     *
+     * @param  Builder<Reservation>  $query
+     * @param  string  $term  recherche deja echappee pour LIKE
+     */
+    public function scopeMatchingSearch(Builder $query, string $search, string $term): void
+    {
+        $isReference = preg_match('/^MN\s*(\d{2})(\d{2})(\d{2})$/i', $search, $match)
+            && checkdate((int) $match[2], (int) $match[1], 2000 + (int) $match[3]);
+        $day = $isReference ? "20{$match[3]}-{$match[2]}-{$match[1]}" : null;
+
+        $query->where(fn (Builder $query) => $query
+            ->whereHas('user', fn ($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('phone', 'like', $term))
+            ->orWhereHas('room', fn ($q) => $q->where('name', 'like', $term)->orWhere('apartment_number', 'like', $term))
+            ->when($day, fn ($q) => $q->orWhereDate('reservations.created_at', $day)));
     }
 
     /**

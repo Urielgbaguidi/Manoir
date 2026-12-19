@@ -6,6 +6,7 @@ import { useToast } from "@/context/ToastContext";
 import { ApiError, api, type PaymentResult } from "@/lib/api";
 import { loadFedaPayCheckout, openFedaPayCheckout } from "@/lib/fedapayCheckout";
 import {
+  feexPayNetwork,
   isFeexPayModalOpen,
   loadFeexPaySdk,
   prefillFeexPayModal,
@@ -225,14 +226,19 @@ export default function PaymentPanel({
    * revérifie tant que le paiement est en attente.
    */
   const verify = useCallback(
-    async (paymentId: number, transactionId?: string | null, outcome?: "success" | "failed") => {
+    async (
+      paymentId: number,
+      transactionId?: string | null,
+      outcome?: "success" | "failed",
+      network?: string
+    ) => {
       stopPolling();
       setPhase("verifying");
       const until = Date.now() + POLL_DURATION_MS;
 
       const tick = async (announced?: string | null) => {
         try {
-          const result = await api.verifyPayment(paymentId, announced, outcome);
+          const result = await api.verifyPayment(paymentId, announced, outcome, network);
           if (settle(result)) return;
         } catch (err) {
           if (!mounted.current) return;
@@ -297,7 +303,8 @@ export default function PaymentPanel({
             : undefined;
 
       // Relu par la page de retour si FeexPay redirige (callback_url).
-      savePendingFeexPay({ paymentId, reference: reference ?? undefined, outcome });
+      const network = feexPayNetwork(response);
+      savePendingFeexPay({ paymentId, reference: reference ?? undefined, outcome, network });
 
       // Paiement conclu : retour direct avec toast, sans écran de confirmation.
       if (outcome) {
@@ -307,7 +314,7 @@ export default function PaymentPanel({
 
       // Statut encore incertain (validation, en attente) : vérification serveur.
       if (!reference) return;
-      void verify(paymentId, reference, outcome);
+      void verify(paymentId, reference, outcome, network);
     },
     [verify]
   );

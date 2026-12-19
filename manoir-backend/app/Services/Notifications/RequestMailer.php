@@ -239,20 +239,6 @@ class RequestMailer
     /**
      * Compte existant promu administrateur.
      */
-    public function adminPromoted(User $user): void
-    {
-        $this->toClient($user, new ManoirNotificationMail(
-            mailSubject: 'Vous êtes administrateur du Manoir',
-            title: 'Accès administrateur activé',
-            greeting: 'Bonjour '.$user->name.',',
-            paragraphs: [
-                'Votre compte dispose désormais des droits d\'administration du Manoir. Connectez-vous avec vos identifiants habituels pour y accéder.',
-            ],
-            actionUrl: $this->frontendUrl('/auth/login'),
-            actionLabel: 'Me connecter',
-        ));
-    }
-
     public function reservationRejected(Reservation $reservation): void
     {
         $reservation->loadMissing(['user', 'room']);

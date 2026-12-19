@@ -1,13 +1,14 @@
 "use client";
 
-import { Download, FileText } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Download, Eye, FileText } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import DataTable, {
   IconAction,
   useLocalTable,
   type DataTableColumn
 } from "@/components/dashboard/admin/DataTable";
 import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
+import InvoicePreview, { type PreviewedInvoice } from "@/components/reservations/InvoicePreview";
 import VoucherButton from "@/components/reservations/VoucherButton";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
@@ -32,6 +33,7 @@ type InvoiceRow = {
   reservation: Reservation;
   date: string | null;
   amount: number | null;
+  load: PreviewedInvoice["load"];
 } & ({ kind: "voucher"; voucherId: number } | { kind: "document"; href: string });
 
 function invoiceRows(reservation: Reservation): InvoiceRow[] {
@@ -43,7 +45,8 @@ function invoiceRows(reservation: Reservation): InvoiceRow[] {
     number: voucher.number,
     reservation,
     date: voucher.issued_at,
-    amount: voucher.amount
+    amount: voucher.amount,
+    load: () => api.downloadVoucherPdf(voucher.id)
   }));
 
   const documents: InvoiceRow[] = availableDocuments(reservation).map((kind) => ({
@@ -59,7 +62,8 @@ function invoiceRows(reservation: Reservation): InvoiceRow[] {
           : null,
     reservation,
     date: kind === "cancellation" ? (reservation.cancelled_at ?? null) : null,
-    amount: null
+    amount: null,
+    load: () => api.downloadReservationDocumentPdf(String(reservation.id), kind)
   }));
 
   return [...vouchers, ...documents];
@@ -70,6 +74,8 @@ export default function FacturesPage() {
   const { showToast } = useToast();
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [preview, setPreview] = useState<PreviewedInvoice | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
 
   useEffect(() => {
     if (!user) return;
@@ -148,23 +154,37 @@ export default function FacturesPage() {
     },
     {
       key: "actions",
-      header: "Télécharger",
+      header: "Actions",
       align: "center",
-      render: (row) =>
-        row.kind === "voucher" ? (
-          <VoucherButton
-            voucherId={row.voucherId}
-            label={`Télécharger ${row.label}`}
-            variant="icon"
-          />
-        ) : (
+      render: (row) => (
+        <div className="inline-flex items-center gap-2">
           <IconAction
-            label={`Télécharger ${row.label}`}
-            icon={Download}
-            tone="success"
-            href={row.href}
+            label={`Voir ${row.label}`}
+            icon={Eye}
+            onClick={() =>
+              setPreview({
+                title: row.number ? `${row.label} ${row.number}` : row.label,
+                description: `${reservationTitle(row.reservation)}, ${formatStayPeriod(row.reservation)}`,
+                load: row.load
+              })
+            }
           />
-        )
+          {row.kind === "voucher" ? (
+            <VoucherButton
+              voucherId={row.voucherId}
+              label={`Télécharger ${row.label}`}
+              variant="icon"
+            />
+          ) : (
+            <IconAction
+              label={`Télécharger ${row.label}`}
+              icon={Download}
+              tone="success"
+              href={row.href}
+            />
+          )}
+        </div>
+      )
     }
   ];
 
@@ -172,7 +192,7 @@ export default function FacturesPage() {
     <div>
       <ClientPageHeader
         title="Factures"
-        description="Vos Bons de Séjour et documents, à télécharger à tout moment."
+        description="Vos Bons de Séjour et documents, à consulter ou télécharger à tout moment."
       />
 
       <DataTable
@@ -189,6 +209,8 @@ export default function FacturesPage() {
             : "Votre Bon de Séjour apparaît dès que le paiement de votre séjour est confirmé."
         }
       />
+
+      <InvoicePreview invoice={preview} onClose={closePreview} />
     </div>
   );
 }
