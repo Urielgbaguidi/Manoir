@@ -195,7 +195,7 @@ export default function CountrySelect({
             <>
               <CountryFlag code={selected.code} />
               <span className="min-w-0 flex-1 truncate text-cream">{selected.name}</span>
-              <span className="shrink-0 rounded-md border border-gold/25 bg-gold/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-gold-light">
+              <span className="shrink-0 rounded-md border border-gold/25 bg-gold/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-gold-light">
                 {selected.code}
               </span>
             </>
@@ -226,7 +226,7 @@ export default function CountrySelect({
             />
             <div
               className={cn(
-                "glass-dark glass-edge z-50 overflow-hidden rounded-2xl shadow-glass-lg",
+                "glass-dark z-50 overflow-hidden rounded-2xl",
                 "!fixed inset-x-3 bottom-3 max-h-[80vh]",
                 "sm:!absolute sm:inset-x-0 sm:max-h-none",
                 placement === "top"
@@ -301,7 +301,7 @@ export default function CountrySelect({
                       >
                         <CountryFlag code={country.code} />
                         <span className="min-w-0 flex-1 truncate">{country.name}</span>
-                        <span className="shrink-0 font-mono text-[11px] tracking-[0.12em] text-cream/45">
+                        <span className="shrink-0 font-mono text-xs text-cream/45">
                           {country.code}
                         </span>
                         <span className="flex w-4 shrink-0 justify-center">
@@ -315,7 +315,7 @@ export default function CountrySelect({
                 </ul>
               )}
 
-              <p className="border-t border-gold/10 px-4 py-2 text-[10px] uppercase tracking-[0.16em] text-cream/35">
+              <p className="border-t border-gold/10 px-4 py-2 text-xs text-cream/35">
                 {filtered.length} résultat{filtered.length > 1 ? "s" : ""}
               </p>
             </div>

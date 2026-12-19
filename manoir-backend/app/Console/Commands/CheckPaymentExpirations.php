@@ -40,7 +40,7 @@ class CheckPaymentExpirations extends Command
         // retenues sont liberees.
         $expiredExtensions = StayExtension::expireOverdue();
         if ($expiredExtensions > 0) {
-            $this->warn("{$expiredExtensions} prolongation(s) expiree(s).");
+            $this->warn("{$expiredExtensions} prolongation(s) expirée(s).");
         }
 
         foreach ($expiredReservations as $reservation) {
@@ -117,7 +117,7 @@ class CheckPaymentExpirations extends Command
                     'type' => 'stay_payment_reminder',
                     'channel' => 'system',
                     'status' => 'sent',
-                    'content' => 'Votre sejour au Manoir se termine demain. Vous pouvez regler vos frais de sejour directement sur votre espace client.',
+                    'content' => 'Votre séjour au Manoir se termine demain. Vous pouvez régler vos frais de séjour directement sur votre espace client.',
                     'metadata' => ['action_url' => '/reservations'],
                     'sent_at' => now(),
                 ]);

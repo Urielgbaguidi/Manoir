@@ -485,7 +485,7 @@ function ReservationsContent() {
     if (!selected) {
       if (!missingFailed) return <PageLoader />;
       return (
-        <div className="glass-warm glass-edge rounded-3xl px-6 py-16 text-center">
+        <div className="glass-warm rounded-3xl px-6 py-16 text-center">
           <p className="font-semibold text-cream">Impossible d&apos;afficher cette réservation.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -494,13 +494,13 @@ function ReservationsContent() {
                 setMissingFailed(false);
                 refreshOne(selectedId).then((found) => setMissingFailed(!found));
               }}
-              className="rounded-full bg-gradient-to-br from-gold-light to-gold px-6 py-3 text-xs font-bold uppercase tracking-[0.16em] text-night"
+              className="rounded-full bg-gold px-6 py-3 text-sm font-semibold text-night"
             >
               Réessayer
             </button>
             <Link
               href="/espace-client/reservations"
-              className="rounded-xl border border-gold/20 px-6 py-3 text-xs font-bold uppercase tracking-[0.16em] text-cream"
+              className="rounded-xl border border-gold/20 px-6 py-3 text-xs font-bold text-cream"
             >
               Mes réservations
             </Link>
@@ -541,7 +541,7 @@ function ReservationsContent() {
         action={
           <Link
             href="/rooms"
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-5 py-3 text-sm font-bold text-night transition hover:brightness-105"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-semibold text-night transition hover:brightness-105"
           >
             <Plus size={16} />
             Nouvelle réservation

@@ -22,7 +22,7 @@ class EnsureProfileIsComplete
 
         if ($user && ! $user->hasCompletedProfile()) {
             return response()->json([
-                'message' => 'Renseignez votre numero de telephone pour finaliser votre inscription.',
+                'message' => 'Renseignez votre numéro de téléphone pour finaliser votre inscription.',
                 'reason' => 'phone_required',
             ], 403);
         }

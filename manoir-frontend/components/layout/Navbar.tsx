@@ -1,25 +1,26 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, LogOut, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import AccountMenu, { AccountPanel } from "@/components/layout/AccountMenu";
 import { useAuth } from "@/context/AuthContext";
+import { CONTACT_ADDRESS } from "@/lib/site";
 import { cn } from "@/lib/utils";
-import BotanicalLeaf from "@/components/visual/BotanicalLeaf";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import NotificationBell from "@/components/ui/NotificationBell";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const { user, logout, isAdmin } = useAuth();
+  const { user } = useAuth();
   const pathname = usePathname();
   // Au repos, la navbar "fusionne" avec le fond (transparente) dans les deux
   // thèmes. Sur la home elle surplombe le hero sombre → texte clair (on-dark).
-  const overDarkHero = pathname === "/";
+  const onDark = pathname === "/" && !scrolled;
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -45,13 +46,8 @@ export default function Navbar() {
     { label: "Comment réserver", href: "/comment-reserver" }
   ];
 
-  if (user) {
-    navLinks.push(
-      isAdmin
-        ? { label: "Back-office", href: "/admin" }
-        : { label: "Mon Espace", href: "/espace-client" }
-    );
-  } else {
+  // Connecté, l'espace du compte se trouve dans le menu du compte.
+  if (!user) {
     navLinks.push({ label: "Connexion", href: "/auth/login" });
   }
 
@@ -65,15 +61,14 @@ export default function Navbar() {
       >
         <nav
           className={cn(
-            "relative mx-auto flex max-w-7xl items-center justify-between rounded-full px-3 py-2.5 transition-all duration-500 md:px-4",
-            scrolled
-              ? "glass-warm glass-edge shadow-glass"
-              : "border border-transparent bg-transparent",
-            !scrolled && overDarkHero && "on-dark"
+            "relative mx-auto flex max-w-7xl items-center justify-between gap-3 rounded-full px-3 py-2.5 transition-colors duration-200 md:px-4",
+            scrolled ? "glass-warm" : "border border-transparent bg-transparent"
           )}
         >
           {/* Extrême gauche : sceau + titre */}
-          <Link href="/" className="flex items-center gap-3">
+          {/* on-dark est posé élément par élément : les panneaux qui s'ouvrent
+              (notifications, compte) gardent ainsi les couleurs du thème. */}
+          <Link href="/" className={cn("flex items-center gap-3", onDark && "on-dark")}>
             <span className="relative grid size-10 place-items-center overflow-hidden rounded-full border border-gold/30 bg-cream shadow-inner md:size-11">
               <Image
                 src="/assets/logo.jpg"
@@ -89,15 +84,20 @@ export default function Navbar() {
           </Link>
 
           {/* Centre : liens de navigation */}
-          <div className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-6 lg:flex xl:gap-7">
+          <div
+            className={cn(
+              "hidden items-center gap-6 lg:flex xl:absolute xl:left-1/2 xl:-translate-x-1/2 xl:gap-7",
+              onDark && "on-dark"
+            )}
+          >
             {navLinks.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
-                className="group relative text-[12px] font-semibold uppercase tracking-[0.18em] text-cream/75 transition hover:text-cream"
+                aria-current={pathname === link.href ? "page" : undefined}
+                className="whitespace-nowrap text-[15px] font-medium text-cream/80 underline decoration-transparent decoration-2 underline-offset-8 transition-colors hover:text-cream aria-[current=page]:text-cream aria-[current=page]:decoration-gold"
               >
                 {link.label}
-                <span className="absolute -bottom-1.5 left-0 h-px w-0 bg-gold transition-all duration-300 group-hover:w-full" />
               </Link>
             ))}
           </div>
@@ -106,38 +106,31 @@ export default function Navbar() {
           <div className="flex items-center gap-2.5">
             <Link
               href="/rooms"
-              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-br from-gold-light to-gold px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-[0.18em] text-night transition hover:brightness-105"
+              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-gold px-5 text-[15px] font-semibold text-night transition-colors hover:bg-gold-light"
             >
               Réserver
-              <ArrowUpRight size={13} />
             </Link>
 
-            {user && <NotificationBell />}
+            {user && <NotificationBell onDark={onDark} />}
 
-            <ThemeToggle />
+            <div className={cn(onDark && "on-dark")}>
+              <ThemeToggle />
+            </div>
 
-            {user && (
-              <button
-                type="button"
-                onClick={() => logout()}
-                aria-label="Déconnexion"
-                title="Déconnexion"
-                className="hidden size-10 place-items-center rounded-full bg-red-600 text-white shadow-[0_8px_20px_-8px_rgba(220,38,38,0.7)] transition hover:bg-red-700 lg:grid"
-              >
-                <LogOut size={17} />
-              </button>
-            )}
+            {user && <AccountMenu user={user} onDark={onDark} />}
 
             {/* Hamburger — mobile / tablette uniquement */}
-            <button
-              type="button"
-              aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
-              aria-expanded={open}
-              onClick={() => setOpen((current) => !current)}
-              className="grid size-10 place-items-center rounded-full border border-gold/25 bg-white/5 text-cream backdrop-blur-md transition hover:border-gold/60 hover:bg-gold/15 lg:hidden"
-            >
-              {open ? <X size={19} /> : <Menu size={19} />}
-            </button>
+            <div className={cn("lg:hidden", onDark && "on-dark")}>
+              <button
+                type="button"
+                aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
+                aria-expanded={open}
+                onClick={() => setOpen((current) => !current)}
+                className="grid size-10 place-items-center rounded-full border border-gold/25 bg-white/5 text-cream transition hover:border-gold/60 hover:bg-gold/15"
+              >
+                {open ? <X size={19} /> : <Menu size={19} />}
+              </button>
+            </div>
           </div>
         </nav>
       </motion.header>
@@ -149,22 +142,12 @@ export default function Navbar() {
             initial={{ clipPath: "inset(0 0 100% 0)" }}
             animate={{ clipPath: "inset(0 0 0% 0)" }}
             exit={{ clipPath: "inset(0 0 100% 0)" }}
-            transition={{ duration: 0.8, ease: [0.77, 0, 0.175, 1] }}
-            className="on-dark fixed inset-0 z-[100] overflow-hidden bg-night/85 text-cream backdrop-blur-2xl"
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="on-dark fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-night text-cream"
           >
-            {/* Ambiance du menu */}
-            <div className="pointer-events-none absolute inset-0">
-              <div className="absolute -right-24 top-10 h-[60vh] w-[60vh] rounded-full bg-terracotta/25 blur-[120px]" />
-              <div className="absolute -left-16 bottom-0 h-[50vh] w-[50vh] rounded-full bg-olive/20 blur-[120px]" />
-              <BotanicalLeaf
-                variant="olive"
-                className="absolute right-[8%] top-[16%] w-40 rotate-12 text-gold/10"
-              />
-            </div>
-
-            <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col justify-between px-6 pb-10 pt-24 md:px-10 md:pb-14">
+            <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col justify-between px-6 pb-10 pt-8 md:px-10 md:pb-14">
               <div className="mb-6 flex items-center justify-between">
-                <span className="eyebrow">Menu</span>
+                <span className="font-display text-lg font-semibold">Menu</span>
                 <button
                   type="button"
                   aria-label="Fermer le menu"
@@ -181,37 +164,28 @@ export default function Navbar() {
                 exit="hidden"
                 variants={{
                   hidden: {},
-                  visible: { transition: { staggerChildren: 0.08, delayChildren: 0.2 } }
+                  visible: { transition: { staggerChildren: 0.04, delayChildren: 0.05 } }
                 }}
                 className="space-y-1"
               >
-                {navLinks.map((link, index) => (
+                {navLinks.map((link) => (
                   <motion.div
                     key={link.href}
                     variants={{
-                      hidden: { y: 56, opacity: 0 },
+                      hidden: { y: 16, opacity: 0 },
                       visible: {
                         y: 0,
                         opacity: 1,
-                        transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] }
+                        transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
                       }
                     }}
                   >
                     <Link
                       href={link.href}
                       onClick={() => setOpen(false)}
-                      className="group flex items-center gap-5 border-b border-cream/10 py-3 font-display text-[clamp(2rem,6vw,4.6rem)] uppercase leading-[0.95] tracking-[-0.02em] text-cream transition-colors hover:text-gold-light"
+                      className="flex items-center border-b border-cream/10 py-3 font-display text-[clamp(1.75rem,6vw,3rem)] leading-[1.05] tracking-[-0.02em] text-cream transition-colors hover:text-gold-light"
                     >
-                      <span className="w-10 pb-2 text-xs font-semibold tracking-[0.3em] text-gold/60">
-                        0{index + 1}
-                      </span>
-                      <span className="transition-transform duration-500 group-hover:translate-x-4">
-                        {link.label}
-                      </span>
-                      <ArrowUpRight
-                        className="ml-auto opacity-0 transition-all duration-500 group-hover:opacity-100"
-                        size={34}
-                      />
+                      {link.label}
                     </Link>
                   </motion.div>
                 ))}
@@ -219,35 +193,24 @@ export default function Navbar() {
                 {user && (
                   <motion.div
                     variants={{
-                      hidden: { y: 56, opacity: 0 },
+                      hidden: { y: 16, opacity: 0 },
                       visible: {
                         y: 0,
                         opacity: 1,
-                        transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] }
+                        transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
                       }
                     }}
                   >
-                    <button
-                      onClick={() => {
-                        setOpen(false);
-                        logout();
-                      }}
-                      className="group flex w-full items-center gap-5 border-b border-cream/10 py-3 text-left font-display text-[clamp(2rem,6vw,4.6rem)] uppercase leading-[0.95] tracking-[-0.02em] text-red-500 hover:text-red-400"
-                    >
-                      <span className="w-10 pb-2 text-xs font-semibold tracking-[0.3em] text-gold/50">
-                        0{navLinks.length + 1}
-                      </span>
-                      <span className="flex items-center gap-4 transition-transform duration-500 group-hover:translate-x-4">
-                        Déconnexion <LogOut size={26} />
-                      </span>
-                    </button>
+                    <div className="-mx-3 pt-5">
+                      <AccountPanel user={user} onNavigate={() => setOpen(false)} />
+                    </div>
                   </motion.div>
                 )}
               </motion.div>
 
-              <div className="mt-8 flex flex-col gap-3 text-[11px] uppercase tracking-[0.3em] text-cream/50 md:flex-row md:justify-between">
-                <span>{user ? `Connecté · ${user.name}` : "Maison privée · Suites · Table"}</span>
-                <span>Place de l'Étoile Rouge · Cotonou, Bénin</span>
+              <div className="mt-8 flex flex-col gap-2 text-[15px] text-cream/75 md:flex-row md:justify-between">
+                <span>Maison d&apos;hôtes à Cotonou</span>
+                <span>{CONTACT_ADDRESS}</span>
               </div>
             </div>
           </motion.div>

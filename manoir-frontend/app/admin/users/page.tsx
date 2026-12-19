@@ -293,7 +293,7 @@ function UserDetail({
         wide && "sm:col-span-2"
       )}
     >
-      <dt className="text-[11px] font-semibold uppercase tracking-wider text-[#9A8B7E]">{label}</dt>
+      <dt className="text-xs font-semibold text-[#9A8B7E]">{label}</dt>
       <dd className="mt-1 break-words text-sm font-medium text-[#2C2416]">{children}</dd>
     </div>
   );

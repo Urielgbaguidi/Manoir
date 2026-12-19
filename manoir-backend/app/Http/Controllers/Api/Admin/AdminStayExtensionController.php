@@ -81,16 +81,16 @@ class AdminStayExtensionController extends Controller
             $reservation = $extension->reservation;
 
             if ($extension->status !== StayExtension::STATUS_PENDING) {
-                return response()->json(['message' => 'Cette demande de prolongation a deja ete traitee.'], 422);
+                return response()->json(['message' => 'Cette demande de prolongation a déjà été traitée.'], 422);
             }
 
             if (! in_array($reservation->status, ['CONFIRMEE', 'SEJOUR_PAYE'], true)) {
-                return response()->json(['message' => 'Le sejour lie a cette demande n\'est plus actif.'], 422);
+                return response()->json(['message' => 'Le séjour lié à cette demande n\'est plus actif.'], 422);
             }
 
             // Le depart a pu changer depuis la demande (autre prolongation).
             if (! $reservation->check_out->isSameDay($extension->previous_check_out)) {
-                return response()->json(['message' => 'La date de depart du sejour a change depuis la demande : elle doit etre refaite.'], 422);
+                return response()->json(['message' => 'La date de départ du séjour a changé depuis la demande : elle doit être refaite.'], 422);
             }
 
             Room::whereKey($reservation->room_id)->lockForUpdate()->first();
@@ -134,7 +134,7 @@ class AdminStayExtensionController extends Controller
         $mailer->extensionApproved($extension);
 
         return response()->json([
-            'message' => 'Prolongation validee. Le client a ete prevenu par email et peut maintenant payer.',
+            'message' => 'Prolongation validée. Le client a été prévenu par email et peut maintenant payer.',
             'extension' => $extension,
         ]);
     }
@@ -146,11 +146,11 @@ class AdminStayExtensionController extends Controller
         $extension = StayExtension::with(['reservation.user'])->findOrFail($id);
 
         if (! in_array($extension->status, [StayExtension::STATUS_PENDING, StayExtension::STATUS_AWAITING_PAYMENT], true)) {
-            return response()->json(['message' => 'Cette demande de prolongation a deja ete traitee.'], 422);
+            return response()->json(['message' => 'Cette demande de prolongation a déjà été traitée.'], 422);
         }
 
         if ($extension->payments()->whereIn('status', ['pending', 'success'])->exists()) {
-            return response()->json(['message' => 'Un paiement est en cours pour cette prolongation : elle ne peut pas etre refusee.'], 422);
+            return response()->json(['message' => 'Un paiement est en cours pour cette prolongation : elle ne peut pas être refusée.'], 422);
         }
 
         $extension->update([
@@ -168,7 +168,7 @@ class AdminStayExtensionController extends Controller
         $mailer->extensionRejected($extension->fresh(['reservation.user']));
 
         return response()->json([
-            'message' => 'Prolongation refusee. Le motif a ete envoye au client.',
+            'message' => 'Prolongation refusée. Le motif a été envoyé au client.',
             'extension' => $extension->fresh(['reservation.user', 'reservation.room']),
         ]);
     }

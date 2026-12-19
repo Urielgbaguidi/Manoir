@@ -151,14 +151,14 @@ export default function ExtensionSection({
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-cream">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-cream">
           <CalendarPlus size={16} className="text-gold-light" /> Prolonger mon séjour
         </h3>
         {state?.can_request && !formVisible && (
           <button
             type="button"
             onClick={() => openForm()}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.14em] text-night transition hover:brightness-105"
+            className="inline-flex items-center gap-2 rounded-full bg-gold px-4 py-2.5 text-xs font-bold text-night transition hover:brightness-105"
           >
             Demander une prolongation
           </button>
@@ -177,7 +177,7 @@ export default function ExtensionSection({
       {formVisible && (
         <div className="space-y-4 rounded-2xl border border-gold/20 bg-white/5 p-4">
           <label className="block">
-            <span className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80">
+            <span className="mb-2 block text-xs font-semibold text-gold/80">
               Nouvelle date de départ (actuellement le {formatDay(reservation.check_out)})
             </span>
             <input
@@ -196,11 +196,11 @@ export default function ExtensionSection({
           {addedNights > 0 && (
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl border border-gold/10 bg-white/5 p-3">
-                <p className="text-[9px] uppercase tracking-widest text-cream/45">Nuits ajoutées</p>
+                <p className="text-xs text-cream/45">Nuits ajoutées</p>
                 <p className="mt-1 font-display text-lg font-bold text-cream">{addedNights}</p>
               </div>
               <div className="rounded-xl border border-olive/25 bg-olive/10 p-3">
-                <p className="text-[9px] uppercase tracking-widest text-cream/45">Montant estimé</p>
+                <p className="text-xs text-cream/45">Montant estimé</p>
                 <p className="mt-1 font-display text-lg font-bold text-olive-light">
                   {formatCurrency(addedNights * pricePerNight)}
                 </p>
@@ -221,7 +221,7 @@ export default function ExtensionSection({
               type="button"
               disabled={submitting}
               onClick={() => setFormOpen(false)}
-              className="flex-1 rounded-xl border border-gold/20 py-3 text-[10px] font-bold uppercase tracking-wider text-cream/70 transition hover:bg-white/5 disabled:opacity-50"
+              className="flex-1 rounded-xl border border-gold/20 py-3 text-xs font-bold text-cream/70 transition hover:bg-white/5 disabled:opacity-50"
             >
               Annuler
             </button>
@@ -229,7 +229,7 @@ export default function ExtensionSection({
               type="button"
               disabled={submitting}
               onClick={submit}
-              className="flex flex-1 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold py-3 text-[10px] font-bold uppercase tracking-wider text-night transition hover:brightness-105 disabled:opacity-50"
+              className="flex flex-1 items-center justify-center rounded-full bg-gold py-3 text-sm font-semibold text-night transition hover:brightness-105 disabled:opacity-50"
             >
               {submitting ? (
                 <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-night border-t-transparent" />
@@ -301,7 +301,7 @@ const extensionSteps: Partial<Record<StayExtension["status"], number>> = {
 function StayFact({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-gold/10 bg-white/5 p-3">
-      <dt className="text-[9px] uppercase tracking-widest text-cream/45">{label}</dt>
+      <dt className="text-xs text-cream/45">{label}</dt>
       <dd className="mt-1 font-semibold text-cream">{value}</dd>
     </div>
   );
@@ -345,7 +345,7 @@ function ExtensionItem({
             </p>
             <span
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                "rounded-full border px-2.5 py-0.5 text-xs font-bold",
                 extensionStatusTone(deadlinePassed ? "EXPIREE" : extension.status)
               )}
             >

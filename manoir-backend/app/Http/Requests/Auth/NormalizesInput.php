@@ -51,7 +51,7 @@ trait NormalizesInput
     protected function phoneMessages(): array
     {
         return [
-            'phone.regex' => 'Le numero doit etre au format international, par exemple +229 01 XX XX XX XX.',
+            'phone.regex' => 'Le numéro doit être au format international, par exemple +229 01 XX XX XX XX.',
         ];
     }
 }

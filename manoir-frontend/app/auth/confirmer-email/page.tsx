@@ -106,7 +106,7 @@ function ConfirmerEmailContent() {
       type="button"
       onClick={resend}
       disabled={!email || resending || cooldown > 0}
-      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold text-sm font-bold tracking-wide text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gold text-sm font-bold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {resending ? (
         <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -237,7 +237,7 @@ function PrimaryLink({ href, children }: { href: string; children: ReactNode }) 
   return (
     <Link
       href={href}
-      className="flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-sm font-bold tracking-wide text-night transition hover:brightness-105"
+      className="flex h-12 w-full items-center justify-center rounded-full bg-gold text-sm font-bold text-night transition hover:brightness-105"
     >
       {children}
     </Link>

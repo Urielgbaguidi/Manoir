@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Le numero de telephone est obligatoire pour les clients, mais jamais pour
+ * Le numéro de téléphone est obligatoire pour les clients, mais jamais pour
  * les administrateurs et super-administrateurs.
  */
 class ProfileCompletionTest extends TestCase

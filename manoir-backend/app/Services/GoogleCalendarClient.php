@@ -131,7 +131,7 @@ class GoogleCalendarClient
     {
         return (string) $this->requete()->post('/calendars', [
             'summary' => "Le Manoir - Appartement {$numero}",
-            'description' => "Reservations de l'appartement {$numero}, lues par le site. Ne pas supprimer ce repere : ".self::REPERE.$numero,
+            'description' => "Réservations de l'appartement {$numero}, lues par le site. Ne pas supprimer ce repere : ".self::REPERE.$numero,
             'timeZone' => (string) config('app.timezone'),
         ])->throw()->json('id');
     }
@@ -181,7 +181,7 @@ class GoogleCalendarClient
 
         return new \RuntimeException(
             $reponse->status() === 404
-                ? 'Agenda introuvable : verifier son ID et le partager avec le compte de service.'
+                ? 'Agenda introuvable : vérifier son ID et le partager avec le compte de service.'
                 : "L'API Google Agenda a repondu HTTP {$reponse->status()}.",
             $reponse->status()
         );
@@ -278,7 +278,7 @@ class GoogleCalendarClient
         }
 
         if ($reponse->failed()) {
-            Log::warning('Ecriture refusee par Google Agenda.', [
+            Log::warning('Écriture refusée par Google Agenda.', [
                 'methode' => $methode,
                 'code' => $reponse->status(),
                 'message' => $reponse->json('error.message'),
@@ -321,7 +321,7 @@ class GoogleCalendarClient
         ]));
 
         if (! openssl_sign($entete.'.'.$charge, $signature, $cle['private_key'], 'sha256')) {
-            Log::error('Signature du jeton Google impossible : cle privee illisible.');
+            Log::error('Signature du jeton Google impossible : clé privée illisible.');
 
             return null;
         }
@@ -371,7 +371,7 @@ class GoogleCalendarClient
         $cle = json_decode((string) file_get_contents($fichier), true);
 
         if (! is_array($cle) || empty($cle['client_email']) || empty($cle['private_key'])) {
-            Log::error('Cle de compte de service Google illisible.', ['fichier' => $fichier]);
+            Log::error('Clé de compte de service Google illisible.', ['fichier' => $fichier]);
 
             return null;
         }

@@ -192,8 +192,7 @@ type TableState =
 
 /** Demande à refuser (seul le refus ouvre une fenêtre : le motif est obligatoire). */
 type RejectTarget =
-  | { kind: "reservation"; item: Reservation }
-  | { kind: "extension"; item: StayExtension };
+  { kind: "reservation"; item: Reservation } | { kind: "extension"; item: StayExtension };
 
 type DetailsTarget =
   { kind: "reservation"; item: Reservation } | { kind: "extension"; item: StayExtension };
@@ -775,9 +774,9 @@ function AdminRequests() {
             exportingReport
           }
           title="Exporte les demandes affichées sur cette page"
-          className="inline-flex h-10 items-center gap-2 rounded-lg bg-gradient-to-br from-gold-light to-gold px-4 text-xs font-bold uppercase tracking-wider text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-gold px-4 text-xs font-bold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Download size={14} className={exportingReport ? "animate-bounce" : ""} />
+          <Download size={14} className={exportingReport ? "animate-pulse" : ""} />
           {exportingReport ? "Création du PDF…" : "Export PDF"}
         </button>
       ) : null,
@@ -857,7 +856,7 @@ function AdminRequests() {
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="font-display text-2xl font-bold uppercase tracking-wider text-cream">
+            <h2 className="font-display text-2xl font-bold text-cream">
               {type === "reservation" ? "Demandes de réservation" : "Demandes de prolongation"}
             </h2>
             <p className="mt-1 text-sm text-cream/55">
@@ -879,10 +878,8 @@ function AdminRequests() {
                 aria-selected={type === value}
                 onClick={() => changeType(value)}
                 className={cn(
-                  "inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold uppercase tracking-wider transition",
-                  type === value
-                    ? "bg-gradient-to-br from-gold-light to-gold text-night"
-                    : "text-cream/60 hover:text-gold-light"
+                  "inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition",
+                  type === value ? "bg-gold text-night" : "text-cream/60 hover:text-gold-light"
                 )}
               >
                 {value === "reservation" ? <BedDouble size={14} /> : <CalendarPlus size={14} />}
@@ -984,8 +981,9 @@ function AdminRequests() {
                     )}
                   </p>
                   <p>
-                    <strong>Prolongation :</strong> du {formatDate(pending.item.previous_check_out)} au{" "}
-                    {formatDate(pending.item.requested_check_out)} (+{pending.item.nights} nuit(s))
+                    <strong>Prolongation :</strong> du {formatDate(pending.item.previous_check_out)}{" "}
+                    au {formatDate(pending.item.requested_check_out)} (+{pending.item.nights}{" "}
+                    nuit(s))
                   </p>
                   <p>
                     <strong>Montant de la prolongation :</strong>{" "}
@@ -996,7 +994,7 @@ function AdminRequests() {
             </div>
 
             <label className="block">
-              <span className="mb-2 block text-[10px] font-semibold uppercase tracking-wider text-gold/80">
+              <span className="mb-2 block text-xs font-semibold text-gold/80">
                 Motif du refus (obligatoire)
               </span>
               {/* Champ aux couleurs de la fenêtre (focus roux) ; les data-* coupent les
@@ -1069,9 +1067,7 @@ function DetailsActions({ commands }: { commands: RowCommand[] }) {
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="rounded-xl bg-white/5 p-3">
-      <span className="block text-[9px] font-bold uppercase tracking-widest text-cream/45">
-        {label}
-      </span>
+      <span className="block text-xs font-bold text-cream/45">{label}</span>
       <div className="mt-1 text-sm text-cream">{children}</div>
     </div>
   );
@@ -1080,7 +1076,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
 function ClientBlock({ person }: { person?: User }) {
   return (
     <div className="rounded-xl border border-gold/15 bg-white/5 p-4 text-sm">
-      <p className="mb-2 text-[10px] font-black uppercase tracking-widest text-gold/70">Client</p>
+      <p className="mb-2 text-xs font-semibold text-gold/70">Client</p>
       <p className="font-semibold text-cream">{person?.name || "Client non renseigné"}</p>
       <p className="mt-1 flex items-center gap-2 text-cream/65">
         <Mail size={13} /> {person?.email || "E-mail non renseigné"}
@@ -1102,10 +1098,8 @@ function ReservationDetails({
   return (
     <div className="space-y-5">
       <div className="pr-10">
-        <p className="text-[10px] uppercase tracking-widest text-cream/50">
-          Réservation {reservationRef(reservation)}
-        </p>
-        <h3 className="mt-1 font-display text-2xl font-bold uppercase tracking-wide text-cream">
+        <p className="text-xs text-cream/50">Réservation {reservationRef(reservation)}</p>
+        <h3 className="mt-1 font-display text-2xl font-bold text-cream">
           {apartmentLabel(reservation.room, reservation.category_type)}
         </h3>
         <div className="mt-2">
@@ -1151,16 +1145,14 @@ function ReservationDetails({
 
       {reservation.special_requests && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
-          <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
-            Demande du client
-          </span>
+          <span className="mb-1 block text-xs font-bold text-gold/70">Demande du client</span>
           {reservation.special_requests}
         </div>
       )}
 
       {reservation.cancellation_reason && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
-          <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
+          <span className="mb-1 block text-xs font-bold text-gold/70">
             Motif d&apos;annulation du client
           </span>
           {reservation.cancellation_reason}
@@ -1169,8 +1161,12 @@ function ReservationDetails({
 
       {reservation.admin_notes && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
-          <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
-            {reservation.status === "REFUSEE" ? "Motif du refus" : <>Note de l&apos;administration</>}
+          <span className="mb-1 block text-xs font-bold text-gold/70">
+            {reservation.status === "REFUSEE" ? (
+              "Motif du refus"
+            ) : (
+              <>Note de l&apos;administration</>
+            )}
           </span>
           {reservation.admin_notes}
         </div>
@@ -1178,9 +1174,7 @@ function ReservationDetails({
 
       {!!reservation.extensions?.length && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs text-cream/70">
-          <span className="mb-2 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
-            Prolongations
-          </span>
+          <span className="mb-2 block text-xs font-bold text-gold/70">Prolongations</span>
           <ul className="space-y-1.5">
             {reservation.extensions.map((extension) => (
               <li key={extension.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -1211,10 +1205,10 @@ function ExtensionDetails({
   return (
     <div className="space-y-5">
       <div className="pr-10">
-        <p className="text-[10px] uppercase tracking-widest text-cream/50">
+        <p className="text-xs text-cream/50">
           Prolongation · Réservation {extensionRef(extension)}
         </p>
-        <h3 className="mt-1 font-display text-2xl font-bold uppercase tracking-wide text-cream">
+        <h3 className="mt-1 font-display text-2xl font-bold text-cream">
           {apartmentLabel(reservation?.room, reservation?.category_type)}
         </h3>
         <div className="mt-2">
@@ -1251,7 +1245,7 @@ function ExtensionDetails({
 
       {extension.admin_notes && (
         <div className="rounded-xl border border-gold/10 bg-white/5 p-3 text-xs leading-relaxed text-cream/65">
-          <span className="mb-1 block text-[9px] font-bold uppercase tracking-widest text-gold/70">
+          <span className="mb-1 block text-xs font-bold text-gold/70">
             Note de l&apos;administration
           </span>
           {extension.admin_notes}

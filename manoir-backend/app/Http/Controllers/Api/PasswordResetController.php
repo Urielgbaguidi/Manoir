@@ -38,7 +38,7 @@ class PasswordResetController extends Controller
         }
 
         return response()->json([
-            'message' => 'Si un compte existe avec cette adresse, un lien de reinitialisation vient d\'y etre envoye.',
+            'message' => 'Si un compte existe avec cette adresse, un lien de réinitialisation vient d\'y être envoyé.',
         ]);
     }
 
@@ -66,7 +66,7 @@ class PasswordResetController extends Controller
 
         if ($status !== Password::PASSWORD_RESET) {
             throw ValidationException::withMessages([
-                'email' => ['Ce lien de reinitialisation est invalide ou a expire. Demandez-en un nouveau.'],
+                'email' => ['Ce lien de réinitialisation est invalide ou a expiré. Demandez-en un nouveau.'],
             ]);
         }
 

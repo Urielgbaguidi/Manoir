@@ -58,27 +58,19 @@ export default function AuthShell({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-night via-night/45 to-night/20" />
 
-            {/* Pastille d'accueil, comme sur la page d'accueil (sans étoile). */}
-            <div className="absolute left-10 top-10 xl:left-14 xl:top-12">
-              <span className="inline-flex items-center rounded-full border border-gold/30 bg-white/10 px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.26em] text-cream/90 backdrop-blur-md">
-                Une parenthèse enchantée au cœur de Cotonou
-              </span>
-            </div>
-
             <div className="absolute inset-x-0 bottom-0 p-10 xl:p-14">
               <p className="max-w-lg font-display text-[clamp(2rem,3vw,3rem)] font-semibold leading-[1.05] tracking-[-0.02em] text-cream">
                 {headline}
               </p>
               <p className="mt-3 max-w-md text-[15px] leading-6 text-cream/75">
-                Que le temps vous y soit doux. Un lieu calme et chaleureux, pensé pour bien vous
-                recevoir.
+                Une parenthèse enchantée au cœur de Cotonou. Que le temps vous y soit doux.
               </p>
 
               <ul className="mt-8 space-y-4">
                 {perks.map((perk) => (
                   <li key={perk.text} className="flex items-center gap-4 text-[15px] text-cream/85">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/30 bg-white/10 text-gold-light backdrop-blur-md">
-                      <perk.icon size={17} />
+                    <span className="shrink-0 text-gold-light">
+                      <perk.icon size={20} aria-hidden />
                     </span>
                     {perk.text}
                   </li>
@@ -96,11 +88,8 @@ export default function AuthShell({
                   />
                 </span>
                 <div>
-                  <p className="text-sm italic text-cream/80">
+                  <p className="text-sm text-cream/80">
                     « Ce lieu a été façonné par des mains, porté par des cœurs… »
-                  </p>
-                  <p className="mt-0.5 text-[11px] uppercase tracking-[0.22em] text-gold-light/80">
-                    Maison d'hôtes · Cotonou
                   </p>
                 </div>
               </div>
@@ -145,10 +134,6 @@ export default function AuthShell({
           transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center py-10"
         >
-          {/* Sur mobile (sans photo), la pastille d'accueil reste visible. */}
-          <span className="mb-5 inline-flex w-fit items-center rounded-full border border-gold/25 bg-white/5 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.22em] text-cream/75 lg:hidden">
-            Une parenthèse enchantée au cœur de Cotonou
-          </span>
           <h1 className="font-display text-[clamp(2rem,5vw,2.75rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
             {title}
           </h1>
@@ -161,7 +146,7 @@ export default function AuthShell({
 
         {!bare && (
           <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-cream/45">
-            <span>© {year} Le Manoir · Cotonou</span>
+            <span>© {year} Le Manoir, Cotonou</span>
             <a href={contactMailto("Aide connexion, Le Manoir")} className="hover:text-gold-light">
               Besoin d'aide ?
             </a>
@@ -175,7 +160,7 @@ export default function AuthShell({
 /** Séparateur « ou » entre Google et le formulaire classique. */
 export function AuthDivider({ label = "ou avec votre email" }: { label?: string }) {
   return (
-    <div className="my-6 flex items-center gap-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-cream/40">
+    <div className="my-6 flex items-center gap-4 text-xs font-semibold text-cream/40">
       <span className="h-px flex-1 bg-gold/15" />
       {label}
       <span className="h-px flex-1 bg-gold/15" />
@@ -232,7 +217,7 @@ export function AuthSubmit({ loading, children }: { loading: boolean; children: 
     <button
       type="submit"
       disabled={loading}
-      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold text-sm font-bold tracking-wide text-night shadow-[0_10px_30px_-12px_rgba(201,164,92,0.8)] transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gold text-sm font-bold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
     >
       {loading ? (
         <span className="inline-block size-4 animate-spin rounded-full border-2 border-night border-t-transparent" />

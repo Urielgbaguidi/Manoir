@@ -83,7 +83,7 @@ class StayExtensionController extends Controller
         $mailer->newExtensionRequest($extension);
 
         return response()->json([
-            'message' => 'Votre demande de prolongation a ete envoyee. Vous serez prevenu des sa validation.',
+            'message' => 'Votre demande de prolongation a été envoyée. Vous serez prévenu dès sa validation.',
             'extension' => $extension->fresh(),
         ], 201);
     }
@@ -155,7 +155,7 @@ class StayExtensionController extends Controller
 
             if (! in_array($extension->status, StayExtension::OPEN_STATUSES, true)) {
                 return response()->json([
-                    'message' => 'Cette demande de prolongation ne peut plus etre annulee.',
+                    'message' => 'Cette demande de prolongation ne peut plus être annulée.',
                 ], 422);
             }
 
@@ -182,7 +182,7 @@ class StayExtensionController extends Controller
         $mailer->extensionCancelled($extension);
 
         return response()->json([
-            'message' => 'Votre demande de prolongation est annulee.',
+            'message' => 'Votre demande de prolongation est annulée.',
             'extension' => $extension->fresh(),
         ]);
     }
@@ -199,7 +199,7 @@ class StayExtensionController extends Controller
 
         if ($newCheckOut->lessThanOrEqualTo($currentCheckOut)) {
             return response()->json([
-                'message' => 'La nouvelle date de depart doit etre posterieure a la date de depart actuelle ('.$currentCheckOut->format('d/m/Y').').',
+                'message' => 'La nouvelle date de départ doit être postérieure à la date de départ actuelle ('.$currentCheckOut->format('d/m/Y').').',
             ], 422);
         }
 
@@ -208,7 +208,7 @@ class StayExtensionController extends Controller
 
         if ($totalNights > (int) config('booking.max_nights', 90)) {
             return response()->json([
-                'message' => 'La duree totale du sejour ne peut exceder '.config('booking.max_nights', 90).' nuits.',
+                'message' => 'La durée totale du séjour ne peut excéder '.config('booking.max_nights', 90).' nuits.',
             ], 422);
         }
 
@@ -218,7 +218,7 @@ class StayExtensionController extends Controller
             $reservation->id
         )) {
             return response()->json([
-                'message' => 'L\'appartement n\'est pas disponible jusqu\'a cette date. Essayez une date de depart plus proche.',
+                'message' => 'L\'appartement n\'est pas disponible jusqu\'à cette date. Essayez une date de départ plus proche.',
             ], 422);
         }
 

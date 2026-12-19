@@ -23,6 +23,6 @@ class RefreshTokenException extends RuntimeException
 
     public function __construct(public readonly string $reason)
     {
-        parent::__construct('Session expiree. Veuillez vous reconnecter.');
+        parent::__construct('Session expirée. Veuillez vous reconnecter.');
     }
 }

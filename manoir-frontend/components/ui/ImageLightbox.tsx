@@ -29,7 +29,6 @@ export default function ImageLightbox({
     if (!open || index === null) return;
 
     document.body.style.overflow = "hidden";
-    document.body.classList.add("overlay-open");
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
       if (event.key === "ArrowRight") onIndexChange((index + 1) % images.length);
@@ -39,7 +38,6 @@ export default function ImageLightbox({
 
     return () => {
       document.body.style.overflow = "";
-      document.body.classList.remove("overlay-open");
       window.removeEventListener("keydown", onKey);
     };
   }, [open, index, images.length, onClose, onIndexChange]);
@@ -62,7 +60,7 @@ export default function ImageLightbox({
             exit={{ scale: 0.9, opacity: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             onClick={(event) => event.stopPropagation()}
-            className="glass-warm glass-edge relative w-full max-w-4xl rounded-[1.6rem] p-2 shadow-glass-lg"
+            className="glass-warm relative w-full max-w-4xl rounded-[1.6rem] p-2"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[1.2rem] bg-night">
               <Image
@@ -76,7 +74,7 @@ export default function ImageLightbox({
             </div>
 
             {images.length > 1 && (
-              <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full border border-gold/30 bg-night/60 px-3 py-1 text-[11px] font-semibold tracking-wider text-cream backdrop-blur-md">
+              <span className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full border border-gold/30 bg-night/60 px-3 py-1 text-xs font-semibold text-cream backdrop-blur-md">
                 {index + 1} / {images.length}
               </span>
             )}

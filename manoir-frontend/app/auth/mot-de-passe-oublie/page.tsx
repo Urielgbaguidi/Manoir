@@ -4,7 +4,6 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { ArrowLeft, MailCheck, Mail } from "lucide-react";
-import Eyebrow from "@/components/ui/Eyebrow";
 import { api } from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
 
@@ -30,9 +29,6 @@ export default function MotDePasseOubliePage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-6 py-24 text-cream">
-      <div className="pointer-events-none absolute left-1/4 top-1/4 h-96 w-96 rounded-full bg-gold/[0.06] blur-3xl" />
-      <div className="pointer-events-none absolute bottom-1/4 right-1/4 h-[400px] w-[400px] rounded-full bg-gold/[0.06] blur-3xl" />
-
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
@@ -40,18 +36,15 @@ export default function MotDePasseOubliePage() {
         className="relative z-10 w-full max-w-md"
       >
         <div className="mb-8 text-center">
-          <Eyebrow centered className="mb-6">
-            Le Manoir
-          </Eyebrow>
-          <h1 className="mb-2 font-display text-4xl font-semibold uppercase tracking-tight">
-            <span className="text-gradient-gold">Mot de passe oublié</span>
+          <h1 className="mb-2 font-display text-4xl font-semibold tracking-tight">
+            Mot de passe oublié
           </h1>
           <p className="text-sm text-cream/55">
             Indiquez votre adresse, nous vous envoyons un lien de réinitialisation.
           </p>
         </div>
 
-        <div className="glass-dark glass-edge space-y-6 rounded-3xl p-8">
+        <div className="glass-dark space-y-6 rounded-3xl p-8">
           {envoye ? (
             <div className="space-y-6 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-olive/40 bg-olive/15">
@@ -73,7 +66,7 @@ export default function MotDePasseOubliePage() {
               <button
                 type="button"
                 onClick={() => setEnvoye(false)}
-                className="text-xs font-semibold tracking-wide text-cream/60 transition duration-300 hover:text-gold-light"
+                className="text-xs font-semibold text-cream/60 transition duration-300 hover:text-gold-light"
               >
                 Utiliser une autre adresse
               </button>
@@ -81,9 +74,7 @@ export default function MotDePasseOubliePage() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <label className="block text-[10px] font-semibold uppercase tracking-widest text-gold/80">
-                  Email
-                </label>
+                <label className="block text-xs font-semibold text-gold/80">Email</label>
                 <div className="relative">
                   <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-4 text-cream/50">
                     <Mail size={16} />
@@ -102,7 +93,7 @@ export default function MotDePasseOubliePage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.25em] text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-gold py-4 text-sm font-semibold text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading ? (
                   <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-night border-t-transparent" />
@@ -116,7 +107,7 @@ export default function MotDePasseOubliePage() {
           <div className="border-t border-gold/15 pt-4 text-center">
             <Link
               href="/auth/login"
-              className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-cream/60 transition duration-300 hover:text-gold-light"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-cream/60 transition duration-300 hover:text-gold-light"
             >
               <ArrowLeft size={14} />
               Retour à la connexion

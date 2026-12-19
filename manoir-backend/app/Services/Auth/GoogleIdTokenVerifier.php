@@ -36,7 +36,7 @@ class GoogleIdTokenVerifier
         try {
             $keys = JWK::parseKeySet($this->jwks(), 'RS256');
         } catch (Throwable $exception) {
-            Log::error('Impossible de charger les cles publiques Google.', [
+            Log::error('Impossible de charger les clés publiques Google.', [
                 'reason' => $exception->getMessage(),
             ]);
 

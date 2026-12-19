@@ -117,7 +117,7 @@ class AdminReservationController extends Controller
 
         if ($reservation->status !== 'EN_ATTENTE') {
             return response()->json([
-                'message' => 'Cette demande ne peut plus etre confirmee.',
+                'message' => 'Cette demande ne peut plus être confirmée.',
             ], 422);
         }
 
@@ -128,19 +128,19 @@ class AdminReservationController extends Controller
             $reservation->update(['status' => 'EXPIREE']);
 
             return response()->json([
-                'message' => 'La date d\'arrivee est deja passee. Cette demande a expire et ne peut plus etre confirmee.',
+                'message' => 'La date d\'arrivée est déjà passée. Cette demande a expiré et ne peut plus être confirmée.',
             ], 422);
         }
 
         $category = RoomCategory::where('type', $reservation->category_type ?: $reservation->room->type)->first();
 
         if (! $category) {
-            return response()->json(['message' => 'Categorie introuvable pour cette demande.'], 422);
+            return response()->json(['message' => 'Catégorie introuvable pour cette demande.'], 422);
         }
 
         if ($category->is_blocked) {
             return response()->json([
-                'message' => 'Cette categorie est indisponible pour le moment.',
+                'message' => 'Cette catégorie est indisponible pour le moment.',
             ], 422);
         }
 
@@ -156,7 +156,7 @@ class AdminReservationController extends Controller
 
                 if (! $reservation->room->isAvailableForDates($checkIn, $checkOut, $reservation->id)) {
                     if ($category->type === 'vip') {
-                        throw new \RuntimeException('Cet appartement VIP est deja bloque pour ces dates.');
+                        throw new \RuntimeException('Cet appartement VIP est déjà bloqué pour ces dates.');
                     }
 
                     $alternateRoom = $category->availableRoomForDates($checkIn, $checkOut, null, $reservation->id);
@@ -200,7 +200,7 @@ class AdminReservationController extends Controller
         $mailer->reservationApproved($approvedReservation);
 
         return response()->json([
-            'message' => 'Demande validee. Le client a ete prevenu par email et peut maintenant payer son sejour.',
+            'message' => 'Demande validée. Le client a été prévenu par email et peut maintenant payer son séjour.',
             'reservation' => $approvedReservation,
         ]);
     }
@@ -215,7 +215,7 @@ class AdminReservationController extends Controller
 
         if (! in_array($reservation->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS'], true)) {
             return response()->json([
-                'message' => 'Cette demande ne peut plus etre refusee.',
+                'message' => 'Cette demande ne peut plus être refusée.',
             ], 422);
         }
 
@@ -226,7 +226,7 @@ class AdminReservationController extends Controller
 
         if ($hasPaymentInProgress) {
             return response()->json([
-                'message' => 'Un paiement est en cours pour cette demande : elle ne peut pas etre refusee pour le moment.',
+                'message' => 'Un paiement est en cours pour cette demande : elle ne peut pas être refusée pour le moment.',
             ], 422);
         }
 
@@ -244,7 +244,7 @@ class AdminReservationController extends Controller
         );
 
         return response()->json([
-            'message' => 'Demande refusee. Le motif a ete envoye au client.',
+            'message' => 'Demande refusée. Le motif a été envoyé au client.',
             'reservation' => $reservation->fresh(['room', 'user', 'payments']),
         ]);
     }

@@ -56,7 +56,7 @@ class AdminRoomController extends Controller
         $this->syncCategoryPrice($room);
 
         return response()->json([
-            'message' => 'Appartement cree avec succes.',
+            'message' => 'Appartement créé avec succès.',
             'room' => $room,
         ], 201);
     }
@@ -110,7 +110,7 @@ class AdminRoomController extends Controller
         $this->syncCategoryPrice($room);
 
         return response()->json([
-            'message' => 'Appartement mis a jour avec succes.',
+            'message' => 'Appartement mis à jour avec succès.',
             'room' => $room,
         ]);
     }
@@ -144,8 +144,8 @@ class AdminRoomController extends Controller
 
         return response()->json([
             'message' => $data['kind'] === 'images'
-                ? 'Photo ajoutee avec succes.'
-                : 'Video ajoutee avec succes.',
+                ? 'Photo ajoutée avec succès.'
+                : 'Vidéo ajoutée avec succès.',
             'url' => $url,
             'room' => $room->fresh(),
         ], 201);
@@ -159,7 +159,7 @@ class AdminRoomController extends Controller
         // (factures, paiements) : on la refuse des qu'il a un historique.
         if ($room->reservations()->exists()) {
             return response()->json([
-                'message' => 'Cet appartement a deja des reservations : il ne peut pas etre supprime. Bloquez-le plutot pour le retirer de la vente.',
+                'message' => 'Cet appartement a déjà des réservations : il ne peut pas être supprimé. Bloquez-le plutôt pour le retirer de la vente.',
             ], 422);
         }
 
@@ -167,7 +167,7 @@ class AdminRoomController extends Controller
         $this->syncCategoryPrice($room);
 
         return response()->json([
-            'message' => 'Appartement supprime avec succes.',
+            'message' => 'Appartement supprimé avec succès.',
         ]);
     }
 

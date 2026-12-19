@@ -6,29 +6,20 @@ import type { ReactNode } from "react";
 type RevealProps = {
   children: ReactNode;
   className?: string;
-  delay?: number;
-  y?: number;
-  once?: boolean;
 } & Omit<HTMLMotionProps<"div">, "children">;
 
 /**
- * Révélation douce au scroll (fade + montée). Enveloppe légère autour de
- * framer-motion pour éviter la répétition sur tout le site.
+ * Légère montée à l'apparition. Le contenu reste toujours visible, même si le
+ * script ne s'exécute pas ; le mouvement est coupé si le visiteur a demandé
+ * moins d'animations (MotionConfig, dans MotionProvider).
  */
-export default function Reveal({
-  children,
-  className,
-  delay = 0,
-  y = 26,
-  once = true,
-  ...rest
-}: RevealProps) {
+export default function Reveal({ children, className, ...rest }: RevealProps) {
   return (
     <motion.div
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once, margin: "-12%" }}
-      transition={{ duration: 0.8, delay, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ y: 16 }}
+      whileInView={{ y: 0 }}
+      viewport={{ once: true, margin: "-8%" }}
+      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
       className={className}
       {...rest}
     >

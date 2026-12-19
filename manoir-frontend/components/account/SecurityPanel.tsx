@@ -208,7 +208,7 @@ export function TwoFactorSettings({
         </a>{" "}
         ou ajoutez manuellement cette clé dans votre application d&apos;authentification :
       </p>
-      <p className="break-all rounded-xl bg-night/40 px-3 py-2 text-center font-mono text-sm tracking-widest text-cream">
+      <p className="break-all rounded-xl bg-night/40 px-3 py-2 text-center font-mono text-sm text-cream">
         {setup.secret.replace(/(.{4})/g, "$1 ").trim()}
       </p>
       <p className="text-xs text-cream/70">2. Saisissez le code affiché par l&apos;application :</p>
@@ -221,13 +221,13 @@ export function TwoFactorSettings({
         required
         autoFocus
         placeholder="123456"
-        className="glass-input h-12 w-full rounded-xl px-4 text-center font-display text-xl tracking-[0.4em] outline-none"
+        className="glass-input h-12 w-full rounded-xl px-4 text-center font-display text-xl outline-none"
       />
       <div className="flex gap-3">
         <button
           type="submit"
           disabled={busy || code.replace(/\s/g, "").length !== 6}
-          className="flex-1 rounded-lg bg-gradient-to-br from-gold-light to-gold py-3 text-sm font-semibold text-night disabled:opacity-50"
+          className="flex-1 rounded-lg bg-gold py-3 text-sm font-semibold text-night disabled:opacity-50"
         >
           Activer
         </button>
@@ -332,7 +332,7 @@ export function TwoFactorSettings({
           type="button"
           onClick={startSetup}
           disabled={busy}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-6 py-4 text-xs font-bold uppercase tracking-[0.22em] text-night transition hover:brightness-105 disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-gold px-6 py-4 text-sm font-semibold text-night transition hover:brightness-105 disabled:opacity-50"
         >
           <ShieldCheck size={16} /> Activer la double authentification
         </button>
@@ -464,13 +464,13 @@ export default function SecurityPanel() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-      <section className="glass-warm glass-edge rounded-3xl p-5 sm:p-8">
+      <section className="glass-warm rounded-3xl p-5 sm:p-8">
         <div className="mb-6 flex items-start gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-gold/20 bg-white/5 text-gold-light">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-gold/20 bg-white/5 text-gold-light">
             <ShieldCheck size={22} />
           </div>
           <div>
-            <h2 className="font-display text-2xl font-semibold uppercase text-cream">
+            <h2 className="font-display text-2xl font-semibold text-cream">
               Double authentification
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
@@ -483,15 +483,13 @@ export default function SecurityPanel() {
         <TwoFactorSettings />
       </section>
 
-      <section className="glass-warm glass-edge rounded-3xl p-5 sm:p-8">
+      <section className="glass-warm rounded-3xl p-5 sm:p-8">
         <div className="mb-6 flex items-start gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-gold/20 bg-white/5 text-gold-light">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-gold/20 bg-white/5 text-gold-light">
             <Laptop size={22} />
           </div>
           <div>
-            <h2 className="font-display text-2xl font-semibold uppercase text-cream">
-              Appareils connectés
-            </h2>
+            <h2 className="font-display text-2xl font-semibold text-cream">Appareils connectés</h2>
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
               Déconnectez un appareil que vous ne reconnaissez pas ou que vous n&apos;utilisez plus.
             </p>

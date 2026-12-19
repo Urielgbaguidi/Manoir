@@ -73,7 +73,7 @@ const roomLabel = (room: Pick<Room, "name" | "type" | "apartment_number">) => {
 const fieldLabel = "mb-1.5 block text-xs font-medium text-cream/50";
 const fieldInput = "glass-input w-full rounded-lg px-3 py-2.5 text-sm outline-none";
 const primaryButton =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-gold-light to-gold px-4 py-2.5 text-sm font-semibold text-night transition hover:brightness-105 disabled:opacity-50";
+  "inline-flex items-center justify-center gap-2 rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-night transition hover:brightness-105 disabled:opacity-50";
 
 export default function AdminRoomsPage() {
   const { user, loading: authLoading } = useAuth();

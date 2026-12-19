@@ -89,21 +89,21 @@ class PaymentService
 
             if ($locked->status !== 'VALIDEE_PAIEMENT_REQUIS') {
                 throw new PaymentException(match ($locked->status) {
-                    'EN_ATTENTE' => 'Votre demande n\'a pas encore ete validee par l\'administration : le paiement sera ouvert apres validation.',
-                    'EXPIREE' => 'Le delai de paiement a expire. Faites une nouvelle demande.',
-                    'SEJOUR_PAYE', 'CONFIRMEE' => 'Ce sejour est deja paye.',
-                    default => 'Cette reservation ne peut pas etre payee.',
+                    'EN_ATTENTE' => 'Votre demande n\'a pas encore été validée par l\'administration : le paiement sera ouvert après validation.',
+                    'EXPIREE' => 'Le délai de paiement a expiré. Faites une nouvelle demande.',
+                    'SEJOUR_PAYE', 'CONFIRMEE' => 'Ce séjour est déjà payé.',
+                    default => 'Cette réservation ne peut pas être payée.',
                 });
             }
 
             if ($locked->isExpired()) {
-                throw new PaymentException('Le delai de paiement a expire. Faites une nouvelle demande.');
+                throw new PaymentException('Le délai de paiement a expiré. Faites une nouvelle demande.');
             }
 
             $amount = $locked->amountDue();
 
             if ($amount <= 0) {
-                throw new PaymentException('Ce sejour est deja integralement regle.');
+                throw new PaymentException('Ce séjour est déjà intégralement réglé.');
             }
 
             $locked->loadMissing('room');
@@ -112,7 +112,7 @@ class PaymentService
                 $locked->check_out->toDateString(),
                 $locked->id
             )) {
-                throw new PaymentException('Cet appartement n\'est plus disponible sur ces dates. Aucun paiement n\'a ete engage.');
+                throw new PaymentException('Cet appartement n\'est plus disponible sur ces dates. Aucun paiement n\'a été engagé.');
             }
 
             return $this->reusablePendingAttempt($locked->payments()->whereNull('stay_extension_id'), $amount)
@@ -141,10 +141,10 @@ class PaymentService
 
             if ($locked->status !== StayExtension::STATUS_AWAITING_PAYMENT) {
                 throw new PaymentException(match ($locked->status) {
-                    StayExtension::STATUS_PENDING => 'Votre demande de prolongation doit d\'abord etre validee par l\'administration.',
-                    StayExtension::STATUS_PAID => 'Cette prolongation est deja payee.',
-                    StayExtension::STATUS_EXPIRED => 'Le delai de paiement de cette prolongation a expire.',
-                    default => 'Cette prolongation ne peut pas etre payee.',
+                    StayExtension::STATUS_PENDING => 'Votre demande de prolongation doit d\'abord être validée par l\'administration.',
+                    StayExtension::STATUS_PAID => 'Cette prolongation est déjà payée.',
+                    StayExtension::STATUS_EXPIRED => 'Le délai de paiement de cette prolongation a expiré.',
+                    default => 'Cette prolongation ne peut pas être payée.',
                 });
             }
 
@@ -155,7 +155,7 @@ class PaymentService
                 $locked->requested_check_out->toDateString(),
                 $reservation->id
             )) {
-                throw new PaymentException('L\'appartement n\'est plus disponible sur ces nuits. Aucun paiement n\'a ete engage.');
+                throw new PaymentException('L\'appartement n\'est plus disponible sur ces nuits. Aucun paiement n\'a été engagé.');
             }
 
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
@@ -190,7 +190,7 @@ class PaymentService
                 return $payment;
             });
         } catch (LockTimeoutException) {
-            throw new PaymentException('Le paiement est deja en cours de preparation. Reessayez dans un instant.', 503);
+            throw new PaymentException('Le paiement est déjà en cours de préparation. Réessayez dans un instant.', 503);
         }
     }
 
@@ -232,7 +232,7 @@ class PaymentService
         }
 
         $gateway = $this->gateways->for($payment->provider)
-            ?? throw new PaymentException('Ce paiement ne peut pas etre confirme.');
+            ?? throw new PaymentException('Ce paiement ne peut pas être confirmé.');
 
         // Transaction ouverte par le serveur : sa reference est deja connue,
         // celle annoncee par le navigateur est ignoree.
@@ -276,7 +276,7 @@ class PaymentService
             // Une meme transaction ne peut regler qu'un seul paiement.
             $this->securityLogger->warning('payment.reference_already_used', ['payment_id' => $payment->id]);
 
-            throw new PaymentException('Cette transaction a deja ete utilisee.', 409);
+            throw new PaymentException('Cette transaction a déjà été utilisée.', 409);
         }
 
         $this->reopen($payment);
@@ -362,7 +362,7 @@ class PaymentService
         $transaction = $gateway->verifyTransaction($reference);
 
         if (! $transaction->reachedProvider()) {
-            throw new PaymentException('Le prestataire de paiement ne repond pas.', 503);
+            throw new PaymentException('Le prestataire de paiement ne répond pas.', 503);
         }
 
         if ($isOtherTransaction && ! $this->attachTransaction($payment, $reference, $transaction)) {
@@ -664,7 +664,7 @@ class PaymentService
                     $locked->forceFill([
                         'status' => Payment::STATUS_FAILED,
                         'provider_status' => $providerStatus,
-                        'failure_reason' => $reason ?: 'Paiement refuse ou annule.',
+                        'failure_reason' => $reason ?: 'Paiement refusé ou annulé.',
                     ])->save();
 
                     return false;
@@ -726,7 +726,7 @@ class PaymentService
                 'metadata' => array_merge((array) $payment->metadata, ['unverified_widget_result' => 'SANDBOX']),
             ])->save();
         } catch (UniqueConstraintViolationException) {
-            throw new PaymentException('Cette transaction a deja ete utilisee.', 409);
+            throw new PaymentException('Cette transaction a déjà été utilisée.', 409);
         }
 
         Log::warning('FeexPay SANDBOX : resultat du SDK retenu sans verification serveur', [
@@ -736,7 +736,7 @@ class PaymentService
 
         return match ($widgetOutcome) {
             'success' => $this->applyProviderStatus($payment->fresh(), 'SUCCESSFUL', null, ['amount' => $payment->amount]),
-            'failed' => $this->applyProviderStatus($payment->fresh(), 'FAILED', 'Paiement refuse (SDK FeexPay, sandbox).'),
+            'failed' => $this->applyProviderStatus($payment->fresh(), 'FAILED', 'Paiement refusé (SDK FeexPay, sandbox).'),
             default => $payment->fresh(),
         };
     }
@@ -937,7 +937,7 @@ class PaymentService
         try {
             app(GoogleCalendarWriter::class)->publier($reservation->loadMissing(['room', 'user']));
         } catch (\Throwable $exception) {
-            Log::warning('Agenda Google non mis a jour apres paiement : '.$exception->getMessage());
+            Log::warning('Agenda Google non mis à jour après paiement : '.$exception->getMessage());
         }
 
         ReservationNotificationService::sendOnce(
@@ -972,7 +972,7 @@ class PaymentService
     private function ensureProviderReady(PaymentGateway $gateway): void
     {
         if (! $gateway->isConfigured()) {
-            throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Reessayez plus tard.', 503);
+            throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Réessayez plus tard.', 503);
         }
     }
 }

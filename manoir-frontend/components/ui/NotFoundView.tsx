@@ -15,7 +15,7 @@ export default function NotFoundView({ fullScreen = false }: { fullScreen?: bool
       }
     >
       <div className="max-w-md text-center">
-        <p className="font-display text-[clamp(4.5rem,14vw,7rem)] font-semibold leading-none text-gradient-gold">
+        <p className="font-display text-[clamp(4.5rem,14vw,7rem)] font-semibold leading-tight">
           404
         </p>
         <h1 className="mt-4 font-display text-2xl font-semibold">Page introuvable</h1>
@@ -24,7 +24,7 @@ export default function NotFoundView({ fullScreen = false }: { fullScreen?: bool
         </p>
         <Link
           href="/"
-          className="mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-7 text-sm font-bold tracking-wide text-night transition hover:brightness-105"
+          className="mt-8 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gold px-7 text-sm font-bold text-night transition hover:brightness-105"
         >
           <ArrowLeft size={16} />
           Retour à l&apos;accueil

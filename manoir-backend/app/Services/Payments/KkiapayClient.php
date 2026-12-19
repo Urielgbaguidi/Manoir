@@ -43,7 +43,7 @@ class KkiapayClient implements PaymentGateway
         }
 
         if (in_array($public, [$private, $secret], true) || preg_match('/^t?[ps]k_/', $public) === 1) {
-            Log::error('KkiaPay : KKIAPAY_PUBLIC_KEY contient une cle privee ou secrete.');
+            Log::error('KkiaPay : KKIAPAY_PUBLIC_KEY contient une clé privée ou secrète.');
 
             return false;
         }
@@ -134,7 +134,7 @@ class KkiapayClient implements PaymentGateway
         }
 
         if (in_array($response->status(), [401, 403], true)) {
-            Log::error('KkiaPay refuse les cles : verifier KKIAPAY_PUBLIC_KEY, KKIAPAY_PRIVATE_KEY, KKIAPAY_SECRET et KKIAPAY_SANDBOX.', [
+            Log::error('KkiaPay refuse les clés : vérifier KKIAPAY_PUBLIC_KEY, KKIAPAY_PRIVATE_KEY, KKIAPAY_SECRET et KKIAPAY_SANDBOX.', [
                 'http_status' => $response->status(),
                 'reason' => $response->json('reason'),
             ]);

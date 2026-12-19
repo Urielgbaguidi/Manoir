@@ -6,7 +6,6 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
-  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Images,
@@ -43,6 +42,7 @@ import GuestsInput, {
   parseGuests
 } from "@/components/reservations/GuestsInput";
 import RoomReviews from "@/components/rooms/RoomReviews";
+import { formatPrice } from "@/components/rooms/useRoomCategories";
 import {
   errorMessage,
   isRetryableError,
@@ -55,105 +55,7 @@ import {
   reservationHref
 } from "@/lib/reservationDisplay";
 
-const fallbackCategories: Record<string, RoomCategory> = {
-  "appartement-vip": {
-    id: 1,
-    type: "vip",
-    slug: "appartement-vip",
-    label: "Appartement VIP",
-    rank_label: "Categorie 1",
-    short_description: "",
-    full_description:
-      "Les Appartements VIP reunissent les finitions les plus soignees du Manoir: volumes genereux, atmosphere feutree, terrasse ou vue privilegiee, salle de bain premium et services concus pour un sejour exclusif.",
-    price_per_night: 30000,
-    deposit_per_day: 500000,
-    is_blocked: false,
-    images: ["/assets/rooms/room1.jpg", "/assets/rooms/room2.jpg", "/assets/rooms/room3.jpg"],
-    videos: [],
-    units: [
-      {
-        id: 1,
-        name: "VIP 3",
-        slug: "appartement-vip-1",
-        description:
-          "Appartement VIP 3 du Manoir, pense pour un sejour intime avec finitions premium, salon elegant et galerie propre a cet appartement.",
-        max_occupants: 2,
-        apartment_number: 3,
-        base_price: 30000,
-        deposit: 500000,
-        type: "vip",
-        images: ["/assets/rooms/room1.jpg", "/assets/rooms/room2.jpg", "/assets/rooms/room3.jpg"],
-        videos: [],
-        equipments: [],
-        status: "available",
-        created_at: "",
-        updated_at: ""
-      },
-      {
-        id: 2,
-        name: "VIP 7",
-        slug: "appartement-vip-2",
-        description:
-          "Appartement VIP 7 du Manoir, plus exclusif, avec ambiance feutree, confort renforce et galerie dediee.",
-        max_occupants: 2,
-        apartment_number: 7,
-        base_price: 40000,
-        deposit: 500000,
-        type: "vip",
-        images: ["/assets/rooms/room2.jpg", "/assets/rooms/room1.jpg", "/assets/rooms/room4.jpg"],
-        videos: [],
-        equipments: [],
-        status: "available",
-        created_at: "",
-        updated_at: ""
-      }
-    ],
-    created_at: "",
-    updated_at: ""
-  },
-  "appartement-2-chambres": {
-    id: 2,
-    type: "deux_chambres",
-    slug: "appartement-2-chambres",
-    label: "Appartement 2 Chambres",
-    rank_label: "Categorie 2",
-    short_description: "",
-    full_description:
-      "Les Appartements 2 Chambres offrent un bel equilibre entre espace, confort et fonctionnalite. Chaque unite propose deux chambres separees, un salon convivial, une cuisine equipee et des espaces pratiques.",
-    price_per_night: 118000,
-    deposit_per_day: 300000,
-    is_blocked: false,
-    images: ["/assets/rooms/room4.jpg", "/assets/rooms/room3.jpg", "/assets/rooms/room1.jpg"],
-    videos: [],
-    created_at: "",
-    updated_at: ""
-  },
-  "appartement-1-chambre": {
-    id: 3,
-    type: "une_chambre",
-    slug: "appartement-1-chambre",
-    label: "Appartement 1 Chambre",
-    rank_label: "Categorie 3",
-    short_description: "",
-    full_description:
-      "Les Appartements 1 Chambre privilegient l'intimite et la fluidite du quotidien. Ils combinent une chambre confortable, un salon agreable et une kitchenette moderne.",
-    price_per_night: 85000,
-    deposit_per_day: 200000,
-    is_blocked: false,
-    images: ["/assets/rooms/room3.jpg", "/assets/rooms/room1.jpg", "/assets/rooms/room2.jpg"],
-    videos: [],
-    created_at: "",
-    updated_at: ""
-  }
-};
-
-const fallbackByType: Record<string, string> = {
-  vip: "appartement-vip",
-  deux_chambres: "appartement-2-chambres",
-  une_chambre: "appartement-1-chambre"
-};
-
-const formatCurrency = (value: number) => `${value.toLocaleString("fr-FR")} F`;
+const formatCurrency = formatPrice;
 const todayString = () => {
   // Date LOCALE (et non UTC) pour rester alignée avec le fuseau du serveur (Africa/Porto-Novo).
   const now = new Date();
@@ -202,7 +104,7 @@ function AvailabilityBadge({ availability }: { availability?: RoomAvailability }
 
   return (
     <span
-      className={`absolute left-4 top-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-[11px] font-black uppercase tracking-widest text-white shadow-lg shadow-night/40 ${
+      className={`absolute left-4 top-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-night/40 ${
         occupe ? "bg-terracotta" : "bg-olive"
       }`}
     >
@@ -220,7 +122,7 @@ function AvailabilityStrip({ availability }: { availability?: RoomAvailability }
 
   return (
     <span
-      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[11px] font-black uppercase tracking-widest text-white ${
+      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white ${
         occupe ? "bg-terracotta" : "bg-olive"
       }`}
     >
@@ -242,6 +144,8 @@ export default function RoomCategoryDetailPage() {
 
   const [category, setCategory] = useState<RoomCategory | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [showForm, setShowForm] = useState(false);
   // Les dates peuvent arriver par l'URL : un creneau propose sur un autre
   // appartement renvoie ici avec les dates deja choisies, sinon le client
@@ -285,42 +189,9 @@ export default function RoomCategoryDetailPage() {
   );
 
   // Chaque appartement est choisi individuellement, quelle que soit sa
-  // categorie : il a ses propres photos, videos, description et prix, tous
+  // categorie : il a ses propres photos, vidéos, description et prix, tous
   // modifiables par l'administration.
-  const units = useMemo(() => {
-    const rawUnits = category?.units ?? [];
-    const fallbackUnits = category ? (fallbackCategories[category.slug]?.units ?? []) : [];
-
-    // Sans reponse de l'API, on affiche au moins le contenu de secours.
-    if (rawUnits.length === 0) {
-      return fallbackUnits;
-    }
-
-    // L'API fait foi : elle donne la liste et l'ordre des appartements. Le
-    // contenu local ne sert qu'a combler un champ laisse vide en base.
-    return rawUnits.map((apiUnit) => {
-      const fallbackUnit = fallbackUnits.find(
-        (unit) =>
-          unit.slug === apiUnit.slug || unit.name.toLowerCase() === apiUnit.name.toLowerCase()
-      );
-
-      if (!fallbackUnit) {
-        return apiUnit;
-      }
-
-      return {
-        ...fallbackUnit,
-        ...apiUnit,
-        description: apiUnit.description || fallbackUnit.description,
-        base_price: apiUnit.base_price ?? fallbackUnit.base_price,
-        deposit: apiUnit.deposit ?? fallbackUnit.deposit,
-        apartment_number: apiUnit.apartment_number ?? fallbackUnit.apartment_number,
-        images: apiUnit.images?.length ? apiUnit.images : fallbackUnit.images,
-        videos: apiUnit.videos?.length ? apiUnit.videos : fallbackUnit.videos,
-        equipments: apiUnit.equipments?.length ? apiUnit.equipments : fallbackUnit.equipments
-      };
-    });
-  }, [category]);
+  const units = useMemo(() => category?.units ?? [], [category]);
   const selectedUnitSlug = searchParams.get("unit");
   const selectedUnit = useMemo(
     () =>
@@ -341,6 +212,7 @@ export default function RoomCategoryDetailPage() {
   useEffect(() => {
     const loadCategory = async () => {
       setLoading(true);
+      setLoadFailed(false);
       setActiveImageIndex(0);
       setAvailable(null);
       setAssignedRoom(null);
@@ -353,16 +225,16 @@ export default function RoomCategoryDetailPage() {
         const data = await api.getRoomCategory(slug);
         setCategory(data);
       } catch (error) {
-        console.error("Erreur lors du chargement de la categorie:", error);
-        const fallbackKey = fallbackCategories[slug] ? slug : fallbackByType[slug];
-        setCategory(fallbackKey ? fallbackCategories[fallbackKey] : null);
+        // Pas de contenu de secours : un prix écrit en dur pourrait être faux.
+        setCategory(null);
+        setLoadFailed(!(error instanceof ApiError && error.status === 404));
       } finally {
         setLoading(false);
       }
     };
 
     if (slug) loadCategory();
-  }, [slug]);
+  }, [slug, loadAttempt]);
 
   useEffect(() => {
     if (!selectedVideo) return;
@@ -430,7 +302,7 @@ export default function RoomCategoryDetailPage() {
         await frame.requestFullscreen();
       }
     } catch {
-      showToast("Le plein ecran n'est pas disponible pour cette video.", "error");
+      showToast("Le plein écran n'est pas disponible pour cette vidéo.", "error");
     }
   };
 
@@ -468,7 +340,7 @@ export default function RoomCategoryDetailPage() {
         setSuggestions(result.suggestions ?? []);
         setOwnWindow(result.own_window ?? null);
       } catch (error) {
-        console.error("Erreur lors de la verification:", error);
+        console.error("Erreur lors de la vérification :", error);
         setAvailable(null);
         setAssignedRoom(null);
         setAlternatives([]);
@@ -559,7 +431,9 @@ export default function RoomCategoryDetailPage() {
     // panneau de réservation au lieu d'ouvrir le formulaire.
     if (existingReservation) {
       showToast(existingReservationNotice(existingReservation), "info");
-      document.getElementById("reservation")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document
+        .getElementById("reservation")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
       return;
     }
 
@@ -718,7 +592,7 @@ export default function RoomCategoryDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-night">
+      <div className="flex min-h-screen items-center justify-center">
         <div className="h-12 w-12 animate-spin rounded-full border-4 border-gold border-t-transparent" />
       </div>
     );
@@ -726,21 +600,24 @@ export default function RoomCategoryDetailPage() {
 
   if (!category) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-night px-6">
+      <div className="flex min-h-screen items-center justify-center px-6 text-cream">
         <div className="max-w-md space-y-4 text-center">
-          <AlertCircle className="mx-auto h-16 w-16 text-cream/35" />
-          <h1 className="font-display text-4xl font-bold uppercase text-cream">
-            Categorie introuvable
+          <h1 className="font-display text-4xl font-semibold">
+            {loadFailed ? "L'appartement ne s'affiche pas" : "Catégorie introuvable"}
           </h1>
-          <p className="text-cream/60">
-            Cette categorie n'existe pas ou a ete retiree du catalogue.
+          <p className="text-cream/75">
+            {loadFailed
+              ? "Nous n'arrivons pas à charger les prix et les photos. Vérifiez votre connexion, puis réessayez."
+              : "Cette catégorie n'existe pas ou a été retirée du catalogue."}
           </p>
           <button
             type="button"
-            onClick={() => router.push("/rooms")}
-            className="inline-flex items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold px-7 py-3.5 text-xs font-bold uppercase tracking-[0.22em] text-night transition hover:brightness-105"
+            onClick={() =>
+              loadFailed ? setLoadAttempt((value) => value + 1) : router.push("/rooms")
+            }
+            className="inline-flex h-12 items-center justify-center rounded-full bg-gold px-7 text-[15px] font-semibold text-night transition-colors hover:bg-gold-light"
           >
-            Retour aux appartements
+            {loadFailed ? "Réessayer" : "Retour aux appartements"}
           </button>
         </div>
       </div>
@@ -753,7 +630,7 @@ export default function RoomCategoryDetailPage() {
     return (
       <main className="relative min-h-screen px-6 py-32 text-cream md:px-10">
         <div className="mx-auto max-w-7xl">
-          <nav className="mb-10 flex items-center gap-2 text-xs text-cream/60">
+          <nav className="mb-10 flex items-center gap-2 text-sm text-cream/70">
             <Link
               href="/rooms"
               className="inline-flex items-center gap-2 transition hover:text-gold-light"
@@ -771,18 +648,13 @@ export default function RoomCategoryDetailPage() {
             transition={{ duration: 0.7 }}
             className="mb-12 max-w-3xl"
           >
-            <div className="mb-6 inline-flex items-center rounded-full border border-gold/15 bg-white/5 px-4 py-2 backdrop-blur-md">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-cream">
-                {category.rank_label || "Selection"}
-              </span>
-            </div>
-            <h1 className="mb-5 font-display text-4xl font-bold uppercase tracking-tight text-cream md:text-6xl">
+            <h1 className="mb-5 font-display text-4xl font-semibold tracking-tight text-cream md:text-6xl">
               Choisir un {category.label}
             </h1>
             <p className="text-lg leading-8 text-cream/70">
               {vipUnits.length > 1
-                ? `Les ${vipUnits.length} appartements de cette categorie ont chacun leurs photos, leurs videos, leur description et leur prix par nuit.`
-                : "Cet appartement dispose de ses propres photos, videos, description et prix par nuit."}
+                ? `Les ${vipUnits.length} appartements de cette catégorie ont chacun leurs photos, leurs vidéos, leur description et leur prix par nuit.`
+                : "Cet appartement dispose de ses propres photos, vidéos, description et prix par nuit."}
             </p>
           </motion.div>
 
@@ -791,7 +663,7 @@ export default function RoomCategoryDetailPage() {
               const isUnitBlocked = category.is_blocked || unit.status !== "available";
               const card = (
                 <article
-                  className={`glass-warm glass-edge flex h-full flex-col overflow-hidden rounded-[1.6rem] transition duration-500 ${
+                  className={`glass-warm flex h-full flex-col overflow-hidden rounded-[1.6rem] transition duration-500 ${
                     isUnitBlocked ? "opacity-65" : "glass-hover"
                   }`}
                 >
@@ -801,12 +673,11 @@ export default function RoomCategoryDetailPage() {
                       alt={roomDisplayName(unit)}
                       fill
                       sizes="(max-width: 1024px) 100vw, 50vw"
-                      className={`object-cover transition duration-700 ${isUnitBlocked ? "grayscale" : "group-hover:scale-105"}`}
+                      className={`object-cover transition duration-700 ${isUnitBlocked ? "grayscale" : ""}`}
                       priority={index === 0}
                     />
-                    <div className="absolute inset-0 bg-night/30 transition group-hover:bg-night/10" />
                     {isUnitBlocked ? (
-                      <span className="absolute left-5 top-5 rounded-full border border-terracotta/25 bg-terracotta px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-cream">
+                      <span className="absolute left-5 top-5 rounded-full border border-terracotta/25 bg-terracotta px-3 py-1 text-xs font-bold text-cream">
                         Indisponible pour le moment
                       </span>
                     ) : (
@@ -815,7 +686,7 @@ export default function RoomCategoryDetailPage() {
                   </div>
 
                   <div className="flex flex-1 flex-col p-6">
-                    <h2 className="mb-3 font-display text-3xl font-bold uppercase tracking-tight text-cream">
+                    <h2 className="mb-3 font-display text-3xl font-semibold tracking-tight text-cream">
                       {roomDisplayName(unit)}
                     </h2>
                     <p className="min-h-[4rem] text-[15px] leading-6 text-cream/70">
@@ -824,19 +695,18 @@ export default function RoomCategoryDetailPage() {
 
                     <div className="mt-6 flex items-end justify-between gap-4 border-t border-gold/15 pt-5">
                       <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-widest text-gold/80">
+                        <span className="block text-sm font-medium text-gold/80">
                           Prix par nuit
                         </span>
-                        <span className="font-display text-2xl font-bold text-cream">
+                        <span className="font-display text-2xl font-semibold text-cream">
                           {formatCurrency(unit.base_price)}
                         </span>
-                        <span className="ml-1 text-xs font-medium text-cream/60">/ nuit</span>
                       </div>
                       <span
-                        className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-[10px] font-black uppercase tracking-wider transition ${
+                        className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
                           isUnitBlocked
                             ? "bg-white/10 text-cream/50"
-                            : "bg-gradient-to-br from-gold-light to-gold text-night group-hover:brightness-105"
+                            : "bg-gold text-night group-hover:brightness-105"
                         }`}
                       >
                         <Images size={14} />
@@ -882,7 +752,7 @@ export default function RoomCategoryDetailPage() {
           transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
         >
           <div className="mb-10">
-            <nav className="mb-6 flex items-center gap-2 text-xs text-cream/60">
+            <nav className="mb-6 flex items-center gap-2 text-sm text-cream/70">
               <Link
                 href="/rooms"
                 className="inline-flex items-center gap-2 transition hover:text-gold-light"
@@ -894,37 +764,27 @@ export default function RoomCategoryDetailPage() {
               <span className="text-cream/70">{detailTitle}</span>
             </nav>
 
-            <div className="mb-6 inline-flex items-center rounded-full border border-gold/15 bg-white/5 px-4 py-2 backdrop-blur-md">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-cream">
-                {category.rank_label}
-              </span>
-            </div>
-
-            <div className="grid gap-8 lg:grid-cols-[1fr_0.42fr] lg:items-end">
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.42fr)] lg:items-end">
               <div>
-                <h1 className="mb-5 font-display text-4xl font-bold uppercase tracking-tight text-cream md:text-6xl">
+                <h1 className="mb-5 font-display text-4xl font-semibold tracking-tight text-cream md:text-6xl">
                   {detailTitle}
                 </h1>
                 <p className="max-w-3xl text-lg leading-8 text-cream/70">{detailDescription}</p>
               </div>
 
-              <div className="glass-warm glass-edge grid grid-cols-2 gap-3 rounded-2xl p-5">
+              <div className="glass-warm grid grid-cols-2 gap-3 rounded-2xl p-5">
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-widest text-gold/80">
-                    Prix par nuit
-                  </span>
-                  <span className="mt-1 block font-display text-2xl font-bold text-cream">
+                  <span className="block text-sm font-medium text-gold/80">Prix par nuit</span>
+                  <span className="mt-1 block font-display text-2xl font-semibold text-cream">
                     {formatCurrency(pricePerNight)}
                   </span>
                 </div>
                 <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-widest text-gold/80">
-                    Paiement
-                  </span>
-                  <span className="mt-1 block font-display text-lg font-bold leading-tight text-cream">
+                  <span className="block text-sm font-medium text-gold/80">Paiement</span>
+                  <span className="mt-1 block font-display text-lg font-semibold leading-tight text-cream">
                     Après validation
                   </span>
-                  <span className="mt-0.5 block text-[11px] text-cream/50">demande gratuite</span>
+                  <span className="mt-0.5 block text-xs text-cream/50">demande gratuite</span>
                 </div>
                 {/* L'etat d'occupation est la premiere chose que cherche un
                     client sur une fiche : il precede donc l'appel a reserver. */}
@@ -936,19 +796,19 @@ export default function RoomCategoryDetailPage() {
 
                 <div className="col-span-2 flex items-center justify-between border-t border-gold/15 pt-4 text-sm text-cream/70">
                   {reservationBlocked ? (
-                    <span className="rounded-full border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-terracotta">
+                    <span className="rounded-full border border-terracotta/20 bg-terracotta/10 px-3 py-2 text-xs font-bold text-terracotta">
                       {activeRoomBlocked
                         ? "Appartement indisponible pour le moment"
                         : "Indisponible pour le moment"}
                     </span>
                   ) : (
-                    <span className="text-cream/60">Galerie et demande de sejour</span>
+                    <span className="text-cream/60">Galerie et demande de séjour</span>
                   )}
                   <button
                     type="button"
                     disabled={reservationBlocked}
                     onClick={beginReservation}
-                    className="rounded-full bg-gradient-to-br from-gold-light to-gold px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="rounded-full bg-gold h-10 px-5 text-sm font-semibold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     Réserver
                   </button>
@@ -961,11 +821,11 @@ export default function RoomCategoryDetailPage() {
             <div className="space-y-10">
               <section className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
-                  <h2 className="flex items-center gap-2 font-display text-xl font-bold uppercase tracking-wider text-cream">
+                  <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-cream">
                     <Images size={20} />
                     Galerie photos
                   </h2>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-gold/80">
+                  <span className="text-xs font-semibold text-gold/80">
                     {images.length} photo{images.length > 1 ? "s" : ""}
                   </span>
                 </div>
@@ -982,9 +842,9 @@ export default function RoomCategoryDetailPage() {
                     fill
                     priority
                     sizes="(max-width: 1024px) 100vw, 60vw"
-                    className="object-cover transition duration-700 group-hover:scale-105"
+                    className="object-cover"
                   />
-                  <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-gold/30 bg-night/60 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-cream opacity-0 backdrop-blur-md transition group-hover:opacity-100">
+                  <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-full border border-gold/30 bg-night/60 px-3 py-1.5 text-xs font-bold text-cream opacity-0 backdrop-blur-md transition group-hover:opacity-100">
                     <Maximize2 size={12} /> Agrandir
                   </span>
                 </button>
@@ -1015,9 +875,9 @@ export default function RoomCategoryDetailPage() {
               </section>
 
               <section className="space-y-4">
-                <h2 className="flex items-center gap-2 font-display text-xl font-bold uppercase tracking-wider text-cream">
+                <h2 className="flex items-center gap-2 font-display text-xl font-semibold text-cream">
                   <Video size={20} />
-                  Videos
+                  Vidéos
                 </h2>
 
                 {videos.length > 0 ? (
@@ -1028,7 +888,7 @@ export default function RoomCategoryDetailPage() {
                         type="button"
                         onClick={() => setSelectedVideo(video)}
                         className="on-dark group relative aspect-video overflow-hidden rounded-2xl border border-gold/15 bg-night text-left shadow-sm transition hover:-translate-y-0.5 hover:border-gold/45 hover:shadow-xl"
-                        aria-label={`Lire la video ${index + 1} ${detailTitle}`}
+                        aria-label={`Lire la vidéo ${index + 1} ${detailTitle}`}
                       >
                         <video
                           muted
@@ -1046,19 +906,19 @@ export default function RoomCategoryDetailPage() {
                         </video>
                         <span className="absolute inset-0 bg-night/30 transition group-hover:bg-night/10" />
                         <span className="absolute inset-0 flex items-center justify-center">
-                          <span className="inline-flex h-14 w-14 items-center justify-center rounded-full border border-cream/40 bg-bark/75 text-cream shadow-2xl backdrop-blur-sm transition group-hover:scale-105 group-hover:bg-bark">
+                          <span className="inline-flex h-14 w-14 items-center justify-center rounded-full border border-cream/40 bg-bark/75 text-cream shadow-2xl backdrop-blur-sm transition group-hover:bg-bark">
                             <Play size={24} fill="currentColor" />
                           </span>
                         </span>
-                        <span className="absolute bottom-4 left-4 rounded-full border border-cream/25 bg-bark/75 px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-cream backdrop-blur-sm">
-                          Video {index + 1}
+                        <span className="absolute bottom-4 left-4 rounded-full border border-cream/25 bg-bark/75 px-3 py-1 text-xs font-bold text-cream backdrop-blur-sm">
+                          Vidéo {index + 1}
                         </span>
                       </button>
                     ))}
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-gold/20 bg-white/5 p-8 text-[15px] leading-6 text-cream/70">
-                    Les videos de cette categorie seront ajoutees prochainement.
+                    Les vidéos de cette catégorie seront ajoutées prochainement.
                   </div>
                 )}
               </section>
@@ -1067,13 +927,10 @@ export default function RoomCategoryDetailPage() {
             </div>
 
             <aside id="reservation" className="scroll-mt-28">
-              <div className="glass-dark glass-edge !sticky top-28 space-y-6 rounded-3xl p-8">
+              <div className="glass-dark !sticky top-28 space-y-6 rounded-3xl p-8">
                 <div className="border-b border-gold/15 pb-5">
-                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-widest text-gold/80">
-                    Demande de reservation
-                  </span>
-                  <h2 className="font-display text-3xl font-bold uppercase tracking-tight text-cream">
-                    {detailTitle}
+                  <h2 className="font-display text-3xl font-semibold tracking-tight text-cream">
+                    Demande de réservation
                   </h2>
                 </div>
 
@@ -1087,7 +944,7 @@ export default function RoomCategoryDetailPage() {
                     </div>
                     <Link
                       href={reservationHref(existingReservation.id)}
-                      className="flex w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.2em] text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                      className="flex w-full items-center justify-center rounded-full bg-gold py-4 text-sm font-semibold text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                     >
                       Voir ma réservation
                     </Link>
@@ -1102,7 +959,7 @@ export default function RoomCategoryDetailPage() {
                       type="button"
                       disabled={reservationBlocked}
                       onClick={beginReservation}
-                      className="flex w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.25em] text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex w-full items-center justify-center rounded-full bg-gold py-4 text-sm font-semibold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {reservationBlocked ? "Indisponible" : "Réserver"}
                     </button>
@@ -1119,7 +976,7 @@ export default function RoomCategoryDetailPage() {
                       >
                         <div className="rounded-2xl border border-olive/40 bg-olive/15 p-5 text-center">
                           <CheckCircle2 className="mx-auto h-10 w-10 text-olive-light" />
-                          <p className="mt-3 font-display text-xl font-bold text-cream">
+                          <p className="mt-3 font-display text-xl font-semibold text-cream">
                             Demande envoyée
                           </p>
                           <p className="mt-2 text-sm leading-6 text-cream/70">
@@ -1142,12 +999,12 @@ export default function RoomCategoryDetailPage() {
                         {sentReservation && (
                           <Link
                             href={reservationHref(sentReservation.id)}
-                            className="flex w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.2em] text-night transition hover:brightness-105"
+                            className="flex w-full items-center justify-center rounded-full bg-gold py-4 text-sm font-semibold text-night transition hover:brightness-105"
                           >
                             Suivre ma demande
                           </Link>
                         )}
-                        <p className="text-center text-[11px] text-cream/45">
+                        <p className="text-center text-xs text-cream/45">
                           Redirection automatique vers votre espace client…
                         </p>
                       </motion.div>
@@ -1155,9 +1012,7 @@ export default function RoomCategoryDetailPage() {
                       <div className="space-y-5">
                         <div className="space-y-2 rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm text-cream/75">
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-[10px] uppercase tracking-wider text-cream/45">
-                              Appartement
-                            </span>
+                            <span className="text-xs text-cream/45">Appartement</span>
                             <span className="text-right font-semibold text-cream">
                               {assignedRoom?.apartment_number
                                 ? `N°${assignedRoom.apartment_number}`
@@ -1165,18 +1020,16 @@ export default function RoomCategoryDetailPage() {
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-[10px] uppercase tracking-wider text-cream/45">
-                              Dates
-                            </span>
+                            <span className="text-xs text-cream/45">Dates</span>
                             <span className="text-right">
                               du {formatShortDay(checkIn)} au {formatShortDay(checkOut)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-3 border-t border-gold/10 pt-2">
-                            <span className="text-[10px] uppercase tracking-wider text-cream/45">
+                            <span className="text-xs text-cream/45">
                               Séjour ({nights} nuit{nights > 1 ? "s" : ""})
                             </span>
-                            <span className="font-display text-lg font-bold text-cream">
+                            <span className="font-display text-lg font-semibold text-cream">
                               {formatCurrency(stayAmount)}
                             </span>
                           </div>
@@ -1184,7 +1037,7 @@ export default function RoomCategoryDetailPage() {
                             type="button"
                             onClick={() => setFormStep(0)}
                             disabled={reserving}
-                            className="text-[11px] font-semibold text-gold-light underline underline-offset-4 disabled:opacity-50"
+                            className="text-xs font-semibold text-gold-light underline underline-offset-4 disabled:opacity-50"
                           >
                             Modifier les dates
                           </button>
@@ -1193,7 +1046,7 @@ export default function RoomCategoryDetailPage() {
                         <div>
                           <label
                             htmlFor="guests"
-                            className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80"
+                            className="mb-2 block text-sm font-medium text-gold/80"
                           >
                             Nombre de voyageurs
                           </label>
@@ -1213,7 +1066,7 @@ export default function RoomCategoryDetailPage() {
                         <div>
                           <label
                             htmlFor="special-requests"
-                            className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80"
+                            className="mb-2 block text-sm font-medium text-gold/80"
                           >
                             Demandes spéciales (facultatif)
                           </label>
@@ -1228,7 +1081,7 @@ export default function RoomCategoryDetailPage() {
                           />
                         </div>
 
-                        <p className="rounded-2xl border border-gold/20 bg-white/5 p-4 text-[12px] leading-5 text-cream/75">
+                        <p className="rounded-2xl border border-gold/20 bg-white/5 p-4 text-xs leading-5 text-cream/75">
                           <strong className="text-cream">Rien à payer maintenant.</strong>{" "}
                           L&apos;équipe du Manoir étudie votre demande et vous prévient par email.
                           Vous réglerez ensuite le séjour en ligne (Mobile Money ou carte) depuis
@@ -1240,7 +1093,7 @@ export default function RoomCategoryDetailPage() {
                             type="button"
                             onClick={() => setFormStep(0)}
                             disabled={reserving}
-                            className="rounded-full border border-gold/25 px-5 py-4 text-xs font-bold uppercase tracking-[0.18em] text-cream/80 transition hover:bg-white/5 disabled:opacity-50"
+                            className="rounded-full border border-gold/25 px-5 py-4 text-sm font-semibold text-cream/80 transition hover:bg-white/5 disabled:opacity-50"
                           >
                             Retour
                           </button>
@@ -1248,7 +1101,7 @@ export default function RoomCategoryDetailPage() {
                             type="button"
                             disabled={reserving || checking || available !== true}
                             onClick={handleReservation}
-                            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.2em] text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gold py-4 text-sm font-semibold text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {reserving ? (
                               <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-night border-t-transparent" />
@@ -1264,9 +1117,9 @@ export default function RoomCategoryDetailPage() {
                           <div>
                             <label
                               htmlFor="check-in"
-                              className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80"
+                              className="mb-2 block text-sm font-medium text-gold/80"
                             >
-                              Date d'arrivee
+                              Date d'arrivée
                             </label>
                             <input
                               id="check-in"
@@ -1284,9 +1137,9 @@ export default function RoomCategoryDetailPage() {
                           <div>
                             <label
                               htmlFor="check-out"
-                              className="mb-2 block text-[10px] font-semibold uppercase tracking-widest text-gold/80"
+                              className="mb-2 block text-sm font-medium text-gold/80"
                             >
-                              Date de depart
+                              Date de départ
                             </label>
                             <input
                               id="check-out"
@@ -1306,7 +1159,7 @@ export default function RoomCategoryDetailPage() {
                           <motion.div
                             initial={{ opacity: 0, y: 10 }}
                             animate={{ opacity: 1, y: 0 }}
-                            className={`rounded-2xl border p-5 text-xs leading-relaxed ${
+                            className={`rounded-2xl border p-5 text-sm leading-relaxed ${
                               available === true
                                 ? "border-olive/40 bg-olive/15 text-olive-light"
                                 : available === false
@@ -1317,7 +1170,7 @@ export default function RoomCategoryDetailPage() {
                             {checking ? (
                               <div className="flex items-center gap-2">
                                 <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                                <span>Verification des disponibilites...</span>
+                                <span>Vérification des disponibilités…</span>
                               </div>
                             ) : available === true ? (
                               <div className="space-y-3">
@@ -1332,14 +1185,14 @@ export default function RoomCategoryDetailPage() {
                                 )}
                                 <div className="space-y-2 border-t border-olive/10 pt-3 text-cream">
                                   <div className="flex items-center justify-between gap-4">
-                                    <span className="text-[10px] uppercase tracking-wider text-cream/45">
-                                      Sejour ({nights} nuit{nights > 1 ? "s" : ""})
+                                    <span className="text-xs text-cream/45">
+                                      Séjour ({nights} nuit{nights > 1 ? "s" : ""})
                                     </span>
-                                    <span className="font-display text-lg font-bold">
+                                    <span className="font-display text-lg font-semibold">
                                       {formatCurrency(stayAmount)}
                                     </span>
                                   </div>
-                                  <p className="pt-1 text-[11px] leading-4 text-cream/50">
+                                  <p className="pt-1 text-xs leading-4 text-cream/50">
                                     Rien à payer aujourd&apos;hui : le séjour se règle en ligne une
                                     fois votre demande validée.
                                   </p>
@@ -1351,7 +1204,7 @@ export default function RoomCategoryDetailPage() {
                                   {alternatives.length > 0
                                     ? "Cet appartement n'est pas libre sur ces dates."
                                     : suggestions.length > 0
-                                      ? `Aucun appartement n'est libre sur ces ${nights} nuit${nights > 1 ? "s" : ""} d'affilee. Voici ce qui est possible :`
+                                      ? `Aucun appartement n'est libre sur ces ${nights} nuit${nights > 1 ? "s" : ""} d'affilée. Voici ce qui est possible :`
                                       : "Aucun appartement disponible pour ces dates. Veuillez choisir d'autres dates."}
                                 </p>
 
@@ -1390,8 +1243,8 @@ export default function RoomCategoryDetailPage() {
                                   suggestions.filter((creneau) => creneau.id !== activeRoom?.id)
                                     .length > 0 && (
                                     <div className="space-y-2">
-                                      <p className="text-[11px] uppercase tracking-wider text-cream/60">
-                                        Autres appartements sur cette periode
+                                      <p className="text-xs text-cream/60">
+                                        Autres appartements sur cette période
                                       </p>
                                       <ul className="space-y-2">
                                         {suggestions
@@ -1423,7 +1276,7 @@ export default function RoomCategoryDetailPage() {
                                                     Libre du {formatJour(creneau.starts_on)} au{" "}
                                                     {formatJour(creneau.ends_on)}
                                                   </span>
-                                                  <span className="mt-0.5 block text-[11px] text-cream/45">
+                                                  <span className="mt-0.5 block text-xs text-cream/45">
                                                     Cliquez pour appliquer ces dates
                                                   </span>
                                                 </span>
@@ -1432,7 +1285,7 @@ export default function RoomCategoryDetailPage() {
                                                     {creneau.nights} nuit
                                                     {creneau.nights > 1 ? "s" : ""}
                                                   </span>
-                                                  <span className="block text-[11px] text-cream/50">
+                                                  <span className="block text-xs text-cream/50">
                                                     {formatCurrency(creneau.price_per_night)} / nuit
                                                   </span>
                                                 </span>
@@ -1445,7 +1298,7 @@ export default function RoomCategoryDetailPage() {
 
                                 {alternatives.length > 0 && (
                                   <div className="space-y-2">
-                                    <p className="text-[11px] uppercase tracking-wider text-cream/60">
+                                    <p className="text-xs text-cream/60">
                                       Disponible{alternatives.length > 1 ? "s" : ""} sur ces mêmes
                                       dates
                                     </p>
@@ -1475,7 +1328,7 @@ export default function RoomCategoryDetailPage() {
                                 )}
                               </div>
                             ) : (
-                              <p>Calcul des disponibilites...</p>
+                              <p>Calcul des disponibilités…</p>
                             )}
                           </motion.div>
                         )}
@@ -1484,7 +1337,7 @@ export default function RoomCategoryDetailPage() {
                           type="button"
                           disabled={checking || available !== true}
                           onClick={continueToDetails}
-                          className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold py-4 text-xs font-bold uppercase tracking-[0.25em] text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="flex w-full items-center justify-center gap-2 rounded-full bg-gold py-4 text-sm font-semibold text-night transition duration-300 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           Continuer
                         </button>
@@ -1493,9 +1346,9 @@ export default function RoomCategoryDetailPage() {
                   </>
                 )}
 
-                <div className="flex items-center justify-center gap-2 border-t border-gold/15 pt-2 text-center text-[10px] uppercase tracking-wider text-cream/40">
+                <div className="flex items-center justify-center gap-2 border-t border-gold/15 pt-2 text-center text-xs text-cream/40">
                   <ShieldCheck size={14} className="shrink-0" />
-                  Demande gratuite · paiement après validation
+                  Demande gratuite, paiement après validation
                 </div>
               </div>
             </aside>
@@ -1508,7 +1361,7 @@ export default function RoomCategoryDetailPage() {
           className="on-dark fixed inset-x-0 bottom-0 top-[84px] z-[80] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label={`Lecture video ${detailTitle}`}
+          aria-label={`Lecture de la vidéo ${detailTitle}`}
           onClick={() => setSelectedVideo(null)}
         >
           <div
@@ -1518,18 +1371,13 @@ export default function RoomCategoryDetailPage() {
           >
             <div className="flex flex-shrink-0 items-center justify-between border-b border-cream/10 bg-bark px-5 py-4 text-cream">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cream/60">
-                  Video
-                </p>
-                <h3 className="mt-1 font-display text-xl font-bold uppercase tracking-wide">
-                  {detailTitle}
-                </h3>
+                <h3 className="mt-1 font-display text-xl font-semibold">{detailTitle}</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedVideo(null)}
                 className="inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-cream bg-cream text-night shadow-lg transition hover:bg-white"
-                aria-label="Fermer la video"
+                aria-label="Fermer la vidéo"
               >
                 <X size={18} />
               </button>
@@ -1549,7 +1397,7 @@ export default function RoomCategoryDetailPage() {
                 className="h-auto max-h-full w-auto max-w-full object-contain"
               >
                 <source src={selectedVideo} type="video/mp4" />
-                Votre navigateur ne supporte pas la lecture de videos.
+                Votre navigateur ne supporte pas la lecture de vidéos.
               </video>
             </div>
 
@@ -1561,7 +1409,7 @@ export default function RoomCategoryDetailPage() {
                 step={0.1}
                 value={Math.min(videoCurrentTime, videoDuration || videoCurrentTime)}
                 onChange={handleVideoSeek}
-                aria-label="Avancer ou reculer dans la video"
+                aria-label="Avancer ou reculer dans la vidéo"
                 className="h-1.5 w-full cursor-pointer accent-cream"
               />
 
@@ -1571,7 +1419,7 @@ export default function RoomCategoryDetailPage() {
                     type="button"
                     onClick={toggleVideoPlayback}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-cream/35 bg-cream text-night transition hover:bg-white"
-                    aria-label={videoPlaying ? "Mettre la video en pause" : "Lire la video"}
+                    aria-label={videoPlaying ? "Mettre la vidéo en pause" : "Lire la vidéo"}
                   >
                     {videoPlaying ? <Pause size={18} /> : <Play size={18} />}
                   </button>
@@ -1595,7 +1443,7 @@ export default function RoomCategoryDetailPage() {
                     type="button"
                     onClick={handleVideoFullscreen}
                     className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-cream/35 bg-cream text-night transition hover:bg-white"
-                    aria-label="Afficher la video en plein ecran"
+                    aria-label="Afficher la vidéo en plein écran"
                   >
                     <Maximize2 size={18} />
                   </button>

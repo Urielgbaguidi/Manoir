@@ -262,7 +262,7 @@ function SidebarContent({
         )}
       >
         {!collapsed && (
-          <p className="font-display text-[1.45rem] font-semibold uppercase leading-[1.05] tracking-[0.02em] text-gradient-gold">
+          <p className="font-display text-[1.45rem] font-semibold leading-[1.05]">
             Espace
             <br />
             Client
@@ -288,7 +288,7 @@ function SidebarContent({
             "group flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-[14px] font-semibold transition",
             collapsed && "justify-center px-0",
             active
-              ? "bg-gradient-to-br from-gold-light to-gold text-night shadow-[0_10px_26px_-12px_rgba(201,164,92,0.9)] ring-1 ring-gold/60 ring-offset-2 ring-offset-transparent"
+              ? "bg-gold text-night ring-1 ring-gold/60 ring-offset-2 ring-offset-transparent"
               : "text-cream/75 hover:bg-white/5 hover:text-cream"
           );
           const content = (
@@ -387,15 +387,13 @@ function ClientHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
               <span className="block font-display text-[15px] font-semibold uppercase tracking-[0.3em]">
                 Le Manoir
               </span>
-              <span className="block text-[10px] uppercase tracking-[0.22em] text-cream/50">
-                Maison d'hôtes · Cotonou
-              </span>
+              <span className="block text-xs text-cream/50">Maison d'hôtes · Cotonou</span>
             </span>
           </Link>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          <nav className="mr-2 hidden items-center gap-6 text-[12px] font-bold uppercase tracking-[0.16em] text-cream/75 xl:flex">
+          <nav className="mr-2 hidden items-center gap-6 text-xs font-bold text-cream/75 xl:flex">
             <Link href="/comment-reserver" className="transition hover:text-gold-light">
               Comment ça marche ?
             </Link>
@@ -421,7 +419,7 @@ function ClientHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
               aria-haspopup="menu"
               className="flex items-center gap-1.5 rounded-full border border-gold/25 bg-white/5 p-1 pr-2 transition hover:border-gold/50"
             >
-              <span className="grid size-8 place-items-center rounded-full bg-gradient-to-br from-gold-light to-gold text-xs font-bold text-night">
+              <span className="grid size-8 place-items-center rounded-full bg-gold text-xs font-bold text-night">
                 {initialsOf(user?.name)}
               </span>
               <ChevronDown
@@ -438,7 +436,7 @@ function ClientHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -6 }}
                   transition={{ duration: 0.18 }}
-                  className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[95] w-64 origin-top-right overflow-hidden rounded-2xl border border-gold/20 p-2 shadow-glass-lg"
+                  className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[95] w-64 origin-top-right overflow-hidden rounded-2xl border border-gold/20 p-2"
                 >
                   <div className="border-b border-gold/15 px-3 pb-3 pt-2">
                     <p className="truncate text-sm font-semibold text-cream">{user?.name}</p>

@@ -195,7 +195,7 @@ class RegistrationTest extends TestCase
 
         $this->postJson('/api/auth/register', $this->inscription())
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['password' => 'Ce mot de passe est apparu dans une fuite de donnees. Choisissez-en un autre.']);
+            ->assertJsonValidationErrors(['password' => 'Ce mot de passe est apparu dans une fuite de données. Choisissez-en un autre.']);
 
         $this->assertNull(User::where('email', 'marie@manoir.test')->first());
     }
