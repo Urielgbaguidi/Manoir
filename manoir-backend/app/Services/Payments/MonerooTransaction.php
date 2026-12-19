@@ -2,6 +2,8 @@
 
 namespace App\Services\Payments;
 
+use App\Models\Payment;
+
 /**
  * Reponse de Moneroo pour un paiement, ou absence de reponse.
  *
@@ -56,8 +58,10 @@ final readonly class MonerooTransaction implements ProviderTransaction
         return match (strtolower((string) $this->body['status'])) {
             // Un paiement d'essai ne regle jamais un vrai sejour.
             'success' => $this->isSandbox() === true && ! $this->sandboxAllowed ? 'PENDING' : 'SUCCESSFUL',
-            // Definitifs : l'essai suivant ouvre un nouveau paiement.
-            'failed', 'cancelled', 'canceled' => 'FAILED',
+            // Refus de l'operateur : definitif, l'essai suivant ouvre un nouveau paiement.
+            'failed' => 'FAILED',
+            // Annule par le client sans payer : le paiement reste en attente.
+            'cancelled', 'canceled' => Payment::PROVIDER_ABANDONED,
             default => 'PENDING',
         };
     }

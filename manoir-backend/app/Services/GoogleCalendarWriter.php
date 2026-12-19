@@ -178,6 +178,32 @@ class GoogleCalendarWriter
     }
 
     /**
+     * Retire les evenements du site dont la reservation a ete supprimee de la
+     * base. Rien n'est retire si la base n'a plus aucune reservation : apres un
+     * accident, l'agenda serait la seule trace des sejours.
+     *
+     * @param  array<int, array<int, string>>  $evenements  numero d'appartement => identifiants d'evenement
+     * @return int nombre d'evenements retires
+     */
+    public function retirerOrphelins(array $evenements): int
+    {
+        if ($evenements === [] || ! $this->estActif() || ! Reservation::exists()) {
+            return 0;
+        }
+
+        $retires = 0;
+
+        foreach ($evenements as $numero => $identifiants) {
+            foreach ($identifiants as $identifiant) {
+                $chemin = config('calendar_sync.write.calendars.'.$numero).'/events/'.rawurlencode($identifiant);
+                $retires += $this->client->appeler('DELETE', $chemin) === null ? 0 : 1;
+            }
+        }
+
+        return $retires;
+    }
+
+    /**
      * Agenda de l'appartement concerne, ou null si rien n'est configure.
      */
     private function agenda(Reservation $reservation): ?string
@@ -265,6 +291,7 @@ class GoogleCalendarWriter
             'extendedProperties' => [
                 'private' => [
                     'manoir_reservation_id' => (string) $reservation->id,
+                    'manoir_site' => (string) config('app.url'),
                 ],
             ],
         ];

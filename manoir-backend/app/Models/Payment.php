@@ -21,6 +21,9 @@ class Payment extends Model
      */
     public const PROVIDER_DECLINED = 'DECLINED';
 
+    /** Transaction annulee par le client avant de payer : le paiement reste en attente. */
+    public const PROVIDER_ABANDONED = 'ABANDONED';
+
     public const TYPE_STAY = 'stay';
 
     public const TYPE_EXTENSION = 'extension';

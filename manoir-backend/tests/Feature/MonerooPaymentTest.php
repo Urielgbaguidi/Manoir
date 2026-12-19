@@ -205,14 +205,13 @@ class MonerooPaymentTest extends TestCase
         $this->assertSame(0, StayVoucher::count());
     }
 
-    #[DataProvider('echecsDefinitifs')]
-    public function test_apres_un_echec_chez_moneroo_un_nouveau_paiement_est_ouvert(string $statut): void
+    public function test_apres_un_refus_chez_moneroo_un_nouveau_paiement_est_ouvert(): void
     {
         $this->fakeMoneroo();
         $paymentId = $this->preparer()->json('payment.id');
-        $this->statut = $statut;
+        $this->statut = 'failed';
 
-        $this->verifier($paymentId, ['outcome' => 'failed'])
+        $this->verifier($paymentId)
             ->assertJsonPath('payment.status', 'failed')
             ->assertJsonPath('reservation_status', 'VALIDEE_PAIEMENT_REQUIS');
 
@@ -227,12 +226,27 @@ class MonerooPaymentTest extends TestCase
         $this->verifier($nouveau)->assertJsonPath('payment.status', 'success');
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function echecsDefinitifs(): array
+    public function test_annuler_sur_la_page_moneroo_laisse_le_paiement_en_attente(): void
     {
-        return ['refuse' => ['failed'], 'annule' => ['cancelled']];
+        $this->fakeMoneroo();
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->statut = 'cancelled';
+
+        // Rien n'a ete soumis a l'operateur : ce n'est pas un echec.
+        $this->verifier($paymentId, ['outcome' => 'failed'])
+            ->assertJsonPath('payment.status', 'pending')
+            ->assertJsonPath('reservation_status', 'VALIDEE_PAIEMENT_REQUIS');
+
+        // Reprise : meme paiement, nouvelle page Moneroo (l'ancienne est close).
+        $this->statut = 'initiated';
+        $this->preparer()
+            ->assertJsonPath('payment.id', $paymentId)
+            ->assertJsonPath('payment.status', 'pending')
+            ->assertJsonPath('moneroo.payment_url', 'https://checkout.moneroo.io/py_2');
+
+        $this->statut = 'success';
+        $this->verifier($paymentId)->assertJsonPath('payment.status', 'success');
+        $this->assertSame(1, Payment::count());
     }
 
     public function test_un_paiement_quitte_puis_repris_garde_la_meme_page(): void
@@ -240,8 +254,8 @@ class MonerooPaymentTest extends TestCase
         $this->fakeMoneroo();
         $paymentId = $this->preparer()->json('payment.id');
 
-        // Le client revient sans avoir paye : echec affiche, mais payable.
-        $this->verifier($paymentId, ['outcome' => 'failed'])->assertJsonPath('payment.status', 'failed');
+        // Le client revient sans avoir paye : toujours en attente, et payable.
+        $this->verifier($paymentId, ['outcome' => 'failed'])->assertJsonPath('payment.status', 'pending');
 
         $this->travel(5)->hours();
         $this->preparer()

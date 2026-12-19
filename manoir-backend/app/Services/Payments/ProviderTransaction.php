@@ -14,7 +14,8 @@ interface ProviderTransaction
 
     /**
      * SUCCESSFUL, FAILED (definitif), DECLINED (refuse, mais le
-     * client peut retenter sur le meme paiement) ou PENDING. Null si introuvable.
+     * client peut retenter sur le meme paiement), ABANDONED (annulee par le
+     * client avant de payer : pas un echec) ou PENDING. Null si introuvable.
      */
     public function status(): ?string;
 

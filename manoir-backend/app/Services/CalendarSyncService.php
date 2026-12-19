@@ -31,6 +31,9 @@ class CalendarSyncService
     /** Delai avant de relire un agenda en panne pour une simple consultation. */
     private const PAUSE_APRES_ECHEC = 30;
 
+    /** @var array<int, array<int, string>> evenements du site sans reservation, par appartement */
+    private array $orphelins = [];
+
     public function __construct(private IcalParser $parser, private GoogleCalendarClient $google) {}
 
     /**
@@ -97,6 +100,7 @@ class CalendarSyncService
         $lu = microtime(true);
         $depuis = $this->debutFenetre();
         $resultats = [];
+        $this->orphelins = [];
 
         foreach ($this->google->evenements($agendas, $depuis, $delai) as $numero => $evenements) {
             try {
@@ -253,7 +257,8 @@ class CalendarSyncService
         // pas pu supprimer garderait la periode barree dans l'agenda alors que
         // l'appartement est de nouveau libre sur le site.
         try {
-            $rapport['retires'] = app(GoogleCalendarWriter::class)->retirerEnRetard();
+            $rapport['retires'] = app(GoogleCalendarWriter::class)->retirerEnRetard()
+                + app(GoogleCalendarWriter::class)->retirerOrphelins($this->orphelins);
         } catch (\Throwable $e) {
             $rapport['retires'] = 0;
             Log::error('Rattrapage des suppressions agenda : '.$e->getMessage());
@@ -385,11 +390,23 @@ class CalendarSyncService
             ->pluck('external_id')
             ->flip();
 
+        // Reservations supprimees de la base alors que leur evenement est reste
+        // dans l'agenda : elles n'occupent plus l'appartement.
+        $references = array_filter(array_column($evenements, 'reservation_id'));
+        $supprimees = array_diff($references, Reservation::whereKey($references)->pluck('id')->all());
+
         $crees = $majs = $ignores = 0;
         $uidsVus = [];
 
         foreach ($evenements as $evenement) {
             if ($lesNotres->has($evenement['uid'])) {
+                $ignores++;
+
+                continue;
+            }
+
+            if (in_array($evenement['reservation_id'] ?? null, $supprimees, true)) {
+                $this->orphelins[$numero][] = $evenement['id'];
                 $ignores++;
 
                 continue;
