@@ -317,62 +317,15 @@ export function paymentLabel(payment: Payment): string {
   }
 }
 
-const channelLabels: Record<string, string> = {
-  mtn: "MTN Mobile Money",
-  moov: "Moov Money",
-  celtiis: "Celtiis Cash",
-  celtiis_bj: "Celtiis Cash",
-  orange: "Orange Money",
-  wave: "Wave",
-  togocom: "Mixx by Yas",
-  free: "Free Money",
-  bmo: "B-MO",
-  djamo: "Djamo",
-  coris: "Coris Money",
-  airtel: "Airtel Money",
-  vodafone: "Vodafone Cash",
-  card: "Carte bancaire",
-  crypto: "Cryptomonnaie",
-  // Paiements d'essai FedaPay et Moneroo (sandbox) : aucun opérateur réel.
-  momo_test: "Mobile Money (test)",
-  moneroo_test: "Paiement de test"
-};
-
-/**
- * Canal de paiement réellement utilisé (MTN, Moov, carte…), tel que
- * renvoyé par l'API. « — » tant que rien n'est payé.
- */
-export function paymentMethodLabel(payment: Payment): string {
-  if (payment.channel && channelLabels[payment.channel]) return channelLabels[payment.channel];
-  if (payment.payment_method === "card") return "Carte bancaire";
-  // Payé, mais le prestataire n'a pas précisé le moyen.
-  return payment.status === "success" ? "Paiement en ligne" : "—";
-}
-
 const methodLabels: Record<PaymentMethod, string> = {
-  MOBILE: "Paiement mobile",
-  CARD: "Paiement par carte",
-  WALLET: "Paiement wallet"
+  MOBILE: "Mobile",
+  CARD: "Carte",
+  WALLET: "Wallet"
 };
 
-/** Famille du moyen de paiement ; le libellé de l'opérateur si elle est inconnue. */
-export const paymentTypeLabel = (payment: Payment) =>
-  payment.method ? methodLabels[payment.method] : paymentMethodLabel(payment);
-
-/** Opérateur utilisé (MTN, Moov…), absent pour une carte ou s'il est inconnu. */
-export const paymentOperatorLabel = (payment: Payment) =>
-  payment.method && payment.method !== "CARD" ? paymentMethodLabel(payment) : null;
-
-const providerLabels: Record<string, string> = {
-  feexpay: "FeexPay",
-  fedapay: "FedaPay",
-  kkiapay: "KkiaPay",
-  moneroo: "Moneroo"
-};
-
-/** Prestataire qui a encaissé le paiement (FeexPay, FedaPay…). */
-export const paymentProviderLabel = (payment: Payment) =>
-  providerLabels[payment.provider] ?? payment.provider;
+/** Carte, Mobile ou Wallet ; « — » tant que rien n'est payé. */
+export const paymentMethodLabel = (payment: Payment) =>
+  payment.method ? methodLabels[payment.method] : "—";
 
 export const paymentStatus = {
   success: { label: "Réussi", tone: "success" },

@@ -238,7 +238,9 @@ class FeexPayPaymentTest extends TestCase
 
         $this->verifier($paymentId, ['transaction_id' => 'ref_162672_363738_yEGZHZHzh', 'outcome' => 'success'])
             ->assertOk()
-            ->assertJsonPath('payment.status', 'success');
+            ->assertJsonPath('payment.status', 'success')
+            // Seul le Mobile Money est simule par le SDK.
+            ->assertJsonPath('payment.method', 'MOBILE');
 
         $this->assertSame('SANDBOX', Payment::findOrFail($paymentId)->metadata['unverified_widget_result']);
     }
@@ -279,10 +281,11 @@ class FeexPayPaymentTest extends TestCase
 
     public function test_un_reseau_inconnu_n_est_pas_enregistre(): void
     {
-        Http::fake();
+        $this->enLive();
         $paymentId = $this->preparer()->json('payment.id');
+        $this->fakeStatut($paymentId);
 
-        $this->verifier($paymentId, ['transaction_id' => 'ref-1', 'outcome' => 'success', 'network' => '<b>test</b>'])
+        $this->verifier($paymentId, ['transaction_id' => 'fp-ref-1', 'outcome' => 'success', 'network' => '<b>test</b>'])
             ->assertOk()
             ->assertJsonPath('payment.channel', null)
             ->assertJsonPath('payment.method', null);

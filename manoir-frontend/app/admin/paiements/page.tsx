@@ -21,10 +21,8 @@ import {
   formatCurrency,
   formatDateTime,
   paymentLabel,
-  paymentOperatorLabel,
-  paymentProviderLabel,
+  paymentMethodLabel,
   paymentStatus,
-  paymentTypeLabel,
   reservationRef,
   reservationTitle
 } from "@/lib/reservationDisplay";
@@ -78,15 +76,9 @@ export default function AdminPaymentsPage() {
     },
     {
       key: "method",
-      header: "Moyen",
-      render: (payment) => (
-        <div>
-          <p>{paymentTypeLabel(payment)}</p>
-          <p className="text-xs text-cream/50">
-            {paymentOperatorLabel(payment) ?? paymentProviderLabel(payment)}
-          </p>
-        </div>
-      )
+      header: "Moyen de paiement",
+      headerClassName: "min-w-[120px] whitespace-normal",
+      render: (payment) => paymentMethodLabel(payment)
     },
     {
       key: "amount",

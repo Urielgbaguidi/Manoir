@@ -14,9 +14,8 @@ import {
   formatCurrency,
   formatShortDay,
   paymentLabel,
-  paymentOperatorLabel,
+  paymentMethodLabel,
   paymentStatus,
-  paymentTypeLabel,
   reservationRef,
   reservationTitle
 } from "@/lib/reservationDisplay";
@@ -55,8 +54,7 @@ export default function PaiementsPage() {
       [
         paymentLabel(payment),
         reservationTitle(reservation),
-        paymentTypeLabel(payment),
-        paymentOperatorLabel(payment) ?? "",
+        paymentMethodLabel(payment),
         paymentStatus[payment.status].label,
         formatShortDay(paymentDate(payment)),
         String(payment.amount),
@@ -65,7 +63,7 @@ export default function PaiementsPage() {
     sortValue: ({ payment }, key) => {
       if (key === "date") return new Date(paymentDate(payment)).getTime();
       if (key === "amount") return payment.amount;
-      if (key === "method") return paymentTypeLabel(payment);
+      if (key === "method") return paymentMethodLabel(payment);
       if (key === "status") return paymentStatus[payment.status].label;
       return null;
     }
@@ -94,12 +92,7 @@ export default function PaiementsPage() {
       key: "method",
       header: "Moyen de paiement",
       sortKey: "method",
-      render: ({ payment }) => (
-        <div>
-          <p>{paymentTypeLabel(payment)}</p>
-          <p className="text-xs text-cream/50">{paymentOperatorLabel(payment)}</p>
-        </div>
-      )
+      render: ({ payment }) => paymentMethodLabel(payment)
     },
     {
       key: "amount",
