@@ -272,9 +272,9 @@ export type StayPeriod = {
 };
 
 /**
- * Le séjour d'origine puis ses prolongations payées, dans l'ordre. Une fois
- * payée, une prolongation est présentée comme un séjour normal : la dernière
- * période est le séjour en cours, les autres sont les séjours précédents.
+ * Le séjour d'origine puis ses prolongations payées, dans l'ordre. Chaque
+ * prolongation ne couvre que les nuits ajoutées (elle repousse le départ) :
+ * sert à lister ses Bons de Séjour et son montant.
  */
 export function stayPeriods(reservation: Reservation): StayPeriod[] {
   const paid = (reservation.extensions || [])

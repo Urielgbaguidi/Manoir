@@ -1,11 +1,12 @@
 "use client";
 
-import { CheckCircle2, RefreshCw, XCircle } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "@/context/ToastContext";
 import { ApiError, api, type PaymentResult } from "@/lib/api";
 import { loadFedaPayCheckout, openFedaPayCheckout } from "@/lib/fedapayCheckout";
 import {
+  isFeexPayModalOpen,
   loadFeexPaySdk,
   prefillFeexPayModal,
   safeReference,
@@ -52,9 +53,12 @@ export const PAYMENT_SUCCESS_MESSAGE = "Paiement réussi. Votre Bon de Séjour e
 /** Échec, sans détail du prestataire. */
 export const PAYMENT_FAILED_MESSAGE =
   "Échec du paiement. Aucun montant n'a été validé : vous pouvez réessayer.";
-/** Paiement quitté avant la fin. Le client a pu valider sur son téléphone : on ne dit rien du débit. */
+/**
+ * Paiement quitté sans avoir été soumis : ce n'est pas un échec, il reste en
+ * attente et se reprend depuis le détail de la réservation.
+ */
 export const PAYMENT_ABANDONED_MESSAGE =
-  "Échec du paiement : vous avez quitté le paiement avant la fin.";
+  "Paiement non effectué. Il reste en attente : vous pouvez le reprendre quand vous voulez.";
 
 /** Instance FeexPay unique par page : dernier paiement initialisé. */
 let feexpayOwner: string | null = null;
@@ -152,7 +156,8 @@ export default function PaymentPanel({
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [voucher, setVoucher] = useState<PaymentResult["voucher"]>(null);
-  const [error, setError] = useState("");
+  /** Dernière erreur de préparation, annoncée au clic sur « Payer ». */
+  const prepareError = useRef<string | null>(null);
   /** Paiement préparé, suivi tant que la page reste ouverte. */
   const [watchedId, setWatchedId] = useState<number | null>(null);
   const { keyFor, reset } = useIdempotentIntent();
@@ -189,7 +194,6 @@ export default function PaymentPanel({
   const showFailure = useCallback(() => {
     stopPolling();
     forgetPrepared();
-    setError(PAYMENT_FAILED_MESSAGE);
     setPhase("failed");
     showToast(PAYMENT_FAILED_MESSAGE, "error");
   }, [forgetPrepared, showToast]);
@@ -235,7 +239,6 @@ export default function PaymentPanel({
           if (!isRetryableError(err)) {
             stopPolling();
             const message = errorMessage(err, "Le paiement n'a pas pu être vérifié.");
-            setError(message);
             setPhase("error");
             showToast(message, "error");
             return;
@@ -259,23 +262,24 @@ export default function PaymentPanel({
   );
 
   /**
-   * Paiement quitté sans résultat (fenêtre fermée, retour depuis la page
-   * de paiement) : une vérification, puis retour au bouton « Payer » avec un toast
-   * d'échec.
+   * Paiement quitté sans résultat (fenêtre fermée, retour depuis la page de
+   * paiement) : une vérification, puis retour au bouton « Payer ». Seule la
+   * réponse du prestataire peut dire « échec » ; sinon le paiement reste en
+   * attente.
    */
   const handleDismissed = useCallback(
     async (paymentId: number, transactionId?: string | null) => {
       forgetPrepared();
       setPhase("verifying");
       try {
-        const result = await api.verifyPayment(paymentId, transactionId, "failed");
-        if (result.payment.status === "success" && settle(result)) return;
+        const result = await api.verifyPayment(paymentId, transactionId);
+        if (settle(result)) return;
       } catch {
         // Statut inconnu : le suivi ci-dessous ou le prochain clic le dira.
       }
       if (!mounted.current) return;
       setPhase("idle");
-      showToast(PAYMENT_ABANDONED_MESSAGE, "error");
+      showToast(PAYMENT_ABANDONED_MESSAGE, "info");
     },
     [forgetPrepared, settle, showToast]
   );
@@ -367,12 +371,13 @@ export default function PaymentPanel({
         );
         if (!payable && settle(result)) return null;
         if (!payable) {
-          setError("Le paiement n'a pas pu être préparé. Réessayez.");
+          prepareError.current = "Le paiement n'a pas pu être préparé. Réessayez.";
           setPhase("error");
           return null;
         }
 
         prepared.current = result;
+        prepareError.current = null;
         setWatchedId(result.payment.id);
         // Module chargé en arrière-plan, avant le clic.
         if (hostedPaymentUrl(result)) {
@@ -392,7 +397,7 @@ export default function PaymentPanel({
           setPhase("unavailable");
           return null;
         }
-        setError(errorMessage(err, "Impossible de préparer le paiement."));
+        prepareError.current = errorMessage(err, "Impossible de préparer le paiement.");
         setPhase("error");
         return null;
       } finally {
@@ -452,13 +457,7 @@ export default function PaymentPanel({
 
     const check = async () => {
       // Fenêtre de paiement ouverte : c'est elle qui annonce le résultat.
-      if (
-        document.hidden ||
-        closePopup.current ||
-        document.querySelector(".feexpay-payment-overlay.active")
-      ) {
-        return;
-      }
+      if (document.hidden || closePopup.current || isFeexPayModalOpen()) return;
       try {
         const result = await api.getPaymentStatus(watchedId);
         if (WATCHED_PHASES.includes(phaseRef.current) && result.payment.status === "success") {
@@ -508,9 +507,11 @@ export default function PaymentPanel({
 
     const until = Date.now() + OPEN_TIMEOUT_MS;
 
+    // Le SDK n'ouvre la fenêtre qu'après avoir validé la boutique : on
+    // s'arrête au premier affichage (le client doit pouvoir la fermer).
     while (Date.now() < until) {
       sdk.showPaymentModal();
-      if (document.querySelector(".feexpay-payment-overlay.active")) {
+      if (isFeexPayModalOpen()) {
         if (result.feexpay) prefillFeexPayModal(result.feexpay.customer);
         return;
       }
@@ -574,12 +575,19 @@ export default function PaymentPanel({
   /** Clic sur « Payer » : ouverture de la fenêtre du prestataire. */
   const handlePayClick = async () => {
     if (phase === "opening" || phase === "verifying") return;
-    setError("");
     setPhase("opening");
 
     try {
       const result = prepared.current ?? (await prepare());
-      if (!result || !mounted.current) return;
+      if (!mounted.current) return;
+      if (!result) {
+        // Préparation impossible : le bouton reste, l'erreur passe par un toast.
+        if (prepareError.current) {
+          showToast(prepareError.current, "error");
+          setPhase("idle");
+        }
+        return;
+      }
       const paymentUrl = hostedPaymentUrl(result);
       if (paymentUrl) await openHostedPage(result, paymentUrl);
       else if (result.fedapay) await openFedaPay(result);
@@ -588,16 +596,12 @@ export default function PaymentPanel({
       if (mounted.current && phaseRef.current === "opening") setPhase("idle");
     } catch (err) {
       if (!mounted.current) return;
-      setError(errorMessage(err, "Impossible d'ouvrir la fenêtre de paiement."));
-      setPhase("error");
+      // Bouton « Payer » simple : l'erreur passe par un toast, le clic suivant réessaie.
+      forgetPrepared();
+      window.FeexPayButton?.hidePaymentModal?.();
+      setPhase("idle");
+      showToast(errorMessage(err, "Impossible d'ouvrir la fenêtre de paiement."), "error");
     }
-  };
-
-  /** Nouvel essai après un échec : nouvelle tentative de paiement. */
-  const handleRetry = () => {
-    forgetPrepared();
-    setPhase("idle");
-    void handlePayClick();
   };
 
   if (suspended) {
@@ -665,7 +669,7 @@ export default function PaymentPanel({
           "flex w-full items-center justify-center gap-3 rounded-full bg-gradient-to-br from-gold-light to-gold font-bold uppercase tracking-[0.2em] text-night shadow-lg shadow-gold/20 transition-all duration-300 ease-out",
           "hover:brightness-105 disabled:cursor-not-allowed",
           busy ? "scale-[1.04] py-5 text-sm" : "py-4 text-xs",
-          phase === "failed" || phase === "error" || phase === "waiting" ? "hidden" : ""
+          phase === "waiting" ? "hidden" : ""
         )}
       >
         {busy ? (
@@ -686,21 +690,6 @@ export default function PaymentPanel({
           Votre paiement n&apos;est pas encore confirmé. Cette page se met à jour dès qu&apos;il
           l&apos;est.
         </p>
-      )}
-
-      {(phase === "failed" || phase === "error") && (
-        <div className="space-y-3">
-          <p className="flex items-start gap-2 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-xs font-semibold text-terracotta-light">
-            <XCircle size={16} className="shrink-0" /> {error}
-          </p>
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-6 py-3 text-xs font-bold uppercase tracking-[0.2em] text-night"
-          >
-            <RefreshCw size={14} /> Réessayer
-          </button>
-        </div>
       )}
     </div>
   );

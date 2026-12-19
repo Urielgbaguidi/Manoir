@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Pencil, Plus, Star, X } from "lucide-react";
+import { Eye, Pencil, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +19,6 @@ import {
   PAYMENT_SUCCESS_MESSAGE
 } from "@/components/reservations/PaymentPanel";
 import ReservationDetail from "@/components/reservations/ReservationDetail";
-import ReviewModal from "@/components/reservations/ReviewModal";
 import { errorMessage, isRetryableError } from "@/components/reservations/useIdempotentIntent";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
@@ -65,24 +64,20 @@ const PAYMENT_PENDING_MESSAGE = "Paiement en attente de confirmation.";
 const RESUMABLE_PROVIDERS = ["moneroo", "fedapay"];
 
 /**
- * Message d'échec quand la page de paiement ramène un client qui n'a pas payé,
- * ou `null` si le serveur doit attendre la réponse du prestataire.
+ * La page de paiement ramène un client sans paiement abouti : une seule
+ * vérification suffit, inutile d'attendre l'opérateur. Le statut affiché
+ * vient toujours du serveur (échec seulement si le prestataire a refusé).
  */
-function unpaidReturnMessage(params: URLSearchParams): string | null {
+function returnedWithoutPayment(params: URLSearchParams): boolean {
   // Moneroo ajoute `paymentId` et `paymentStatus` : « initiated » si le client
   // n'a rien fait, « pending » si l'opérateur n'a pas encore répondu.
   if (params.has("paymentId")) {
     const status = params.get("paymentStatus") ?? params.get("status") ?? "";
-    if (["success", "pending"].includes(status)) return null;
-    return status === "failed" ? PAYMENT_FAILED_MESSAGE : PAYMENT_ABANDONED_MESSAGE;
+    return !["success", "pending"].includes(status);
   }
-  // Le bouton « Annuler » de FedaPay ramène avec `status=pending` : tout autre
-  // statut que payé est un échec.
+  // FedaPay : le bouton « Annuler » ramène avec `status=pending`.
   const status = params.get("status") ?? "";
-  if (["approved", "transferred"].includes(status)) return null;
-  return ["declined", "canceled"].includes(status)
-    ? PAYMENT_FAILED_MESSAGE
-    : PAYMENT_ABANDONED_MESSAGE;
+  return !["approved", "transferred"].includes(status);
 }
 
 /** Paiement relu dans l'URL après un retour du prestataire. */
@@ -90,11 +85,8 @@ type ReturnedPayment = {
   paymentId: number;
   reference: string | null;
   outcome?: "success" | "failed";
-  /**
-   * Message d'échec si le client revient sans avoir payé. Sert à ne
-   * pas le faire attendre : un succès, lui, vient toujours du serveur.
-   */
-  unpaidMessage: string | null;
+  /** Le client revient sans paiement abouti : pas d'attente de l'opérateur. */
+  unpaid: boolean;
   /** Réservation à rafraîchir (le paiement d'une prolongation la concerne aussi). */
   reservationId: string | null;
 };
@@ -128,7 +120,6 @@ function ReservationsContent() {
   const [loading, setLoading] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancellingReservation, setCancellingReservation] = useState<Reservation | null>(null);
-  const [reviewingReservation, setReviewingReservation] = useState<Reservation | null>(null);
   const [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const missingFetched = useRef<string | null>(null);
@@ -211,7 +202,7 @@ function ReservationsContent() {
         try {
           result = await api.verifyPayment(info.paymentId, info.reference, info.outcome);
           lastError = null;
-          if (result.payment.status !== "pending" || info.unpaidMessage) break;
+          if (result.payment.status !== "pending" || info.unpaid) break;
         } catch (error) {
           lastError = error;
           // Erreur définitive : inutile de réessayer.
@@ -234,9 +225,13 @@ function ReservationsContent() {
       } else if (result.payment.status === "success") {
         clearPendingFeexPay();
         showToast(PAYMENT_SUCCESS_MESSAGE, "success");
-      } else if (result.payment.status === "failed" || info.unpaidMessage) {
+      } else if (result.payment.status === "failed") {
         clearPendingFeexPay();
-        showToast(info.unpaidMessage ?? PAYMENT_FAILED_MESSAGE, "error");
+        showToast(PAYMENT_FAILED_MESSAGE, "error");
+      } else if (info.unpaid) {
+        // Rien n'a été soumis : le paiement reste en attente, à reprendre.
+        clearPendingFeexPay();
+        showToast(PAYMENT_ABANDONED_MESSAGE, "info");
       } else {
         showToast(PAYMENT_PENDING_MESSAGE, "info");
       }
@@ -269,15 +264,15 @@ function ReservationsContent() {
       const resultParam = params.get("payment_result");
 
       // Seul FeexPay annonce `payment_result`.
-      const unpaidMessage = resultParam ? null : unpaidReturnMessage(params);
+      const unpaid = resultParam ? false : returnedWithoutPayment(params);
       const announced =
         resultParam === "success" || resultParam === "failed" ? resultParam : samePending?.outcome;
 
       void verifyReturn({
         paymentId,
         reference: safeReference(params.get("ref")) ?? samePending?.reference ?? null,
-        outcome: unpaidMessage ? "failed" : announced,
-        unpaidMessage,
+        outcome: unpaid ? undefined : announced,
+        unpaid,
         reservationId: params.get("reservation") ?? params.get("payer")
       });
     },
@@ -434,14 +429,6 @@ function ReservationsContent() {
               onClick={() => setEditingReservation(reservation)}
             />
           )}
-          {reservation.can_review && (
-            <IconAction
-              label={reservation.review ? "Modifier mon avis" : "Donner mon avis"}
-              icon={Star}
-              tone="warning"
-              onClick={() => setReviewingReservation(reservation)}
-            />
-          )}
           {canCancel(reservation) && (
             <IconAction
               label="Annuler la réservation"
@@ -462,17 +449,6 @@ function ReservationsContent() {
       onSaved={(updated) => {
         if (editingReservation) upsert({ ...editingReservation, ...updated });
         setEditingReservation(null);
-      }}
-    />
-  );
-
-  const reviewModal = (
-    <ReviewModal
-      reservation={reviewingReservation}
-      onClose={() => setReviewingReservation(null)}
-      onSaved={(review) => {
-        if (reviewingReservation) upsert({ ...reviewingReservation, review });
-        setReviewingReservation(null);
       }}
     />
   );
@@ -533,13 +509,11 @@ function ReservationsContent() {
           onEdit={
             selected.status === "EN_ATTENTE" ? () => setEditingReservation(selected) : undefined
           }
-          onReview={selected.can_review ? () => setReviewingReservation(selected) : undefined}
           // La confirmation est annoncée par le panneau de paiement lui-même.
           onPaid={() => void refreshOne(selected.id)}
         />
         {cancelModal}
         {editModal}
-        {reviewModal}
       </div>
     );
   }
@@ -578,7 +552,6 @@ function ReservationsContent() {
 
       {cancelModal}
       {editModal}
-      {reviewModal}
     </div>
   );
 }

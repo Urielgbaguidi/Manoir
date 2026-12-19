@@ -2,7 +2,10 @@
 
 import { MessageSquareQuote, Star } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, type RoomReviews as RoomReviewsData } from "@/lib/api";
+import ReviewModal from "@/components/reservations/ReviewModal";
+import { useAuth } from "@/context/AuthContext";
+import { api, type Reservation, type RoomReviews as RoomReviewsData } from "@/lib/api";
+import { formatStayPeriod } from "@/lib/reservationDisplay";
 
 const monthYear = (iso: string | null) =>
   iso
@@ -32,14 +35,20 @@ function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
 /**
  * Avis publiés sur un appartement : note moyenne et commentaires des
  * clients qui y ont séjourné (prénom et initiale du nom).
+ *
+ * Le client connecté dont un séjour dans cet appartement est terminé donne
+ * (ou modifie) ici son avis, un par séjour.
  */
 export default function RoomReviews({ slug }: { slug: string }) {
+  const { user, isAdmin } = useAuth();
   const [data, setData] = useState<RoomReviewsData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [myStays, setMyStays] = useState<Reservation[]>([]);
+  const [reviewing, setReviewing] = useState<Reservation | null>(null);
 
   useEffect(() => {
     let active = true;
-    setData(null);
     setFailed(false);
     api
       .getRoomReviews(slug)
@@ -48,7 +57,29 @@ export default function RoomReviews({ slug }: { slug: string }) {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, reload]);
+
+  // Nouvel appartement affiché : pas d'avis de l'appartement précédent.
+  useEffect(() => setData(null), [slug]);
+
+  // Séjours terminés du client dans cet appartement.
+  const userId = user?.id;
+  useEffect(() => {
+    setMyStays([]);
+    if (!userId || isAdmin) return;
+    let active = true;
+    api
+      .getMyReservations()
+      .then(
+        (reservations) =>
+          active &&
+          setMyStays(reservations.filter((r) => r.can_review && r.room?.slug === slug))
+      )
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [slug, userId, isAdmin]);
 
   // Un incident de chargement ne doit pas encombrer la page de l'appartement.
   if (failed) return null;
@@ -73,12 +104,55 @@ export default function RoomReviews({ slug }: { slug: string }) {
         )}
       </div>
 
+      {myStays.map((stay) => (
+        <div
+          key={stay.id}
+          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-5"
+        >
+          <div className="min-w-0">
+            <p className="text-[10px] uppercase tracking-widest text-gold/70">
+              Votre séjour du {formatStayPeriod(stay)}
+            </p>
+            {stay.review ? (
+              <div className="mt-2 flex items-center gap-2 text-sm text-cream/75">
+                <Stars rating={stay.review.rating} />
+                <span>Merci pour votre avis.</span>
+              </div>
+            ) : (
+              <p className="mt-1 text-sm leading-6 text-cream/75">
+                Comment s&apos;est passé votre séjour ? Votre avis aide les prochains voyageurs.
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setReviewing(stay)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-5 py-2.5 text-[11px] font-black uppercase tracking-wider text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+          >
+            <Star size={14} />
+            {stay.review ? "Modifier mon avis" : "Donner mon avis"}
+          </button>
+        </div>
+      ))}
+
+      <ReviewModal
+        reservation={reviewing}
+        onClose={() => setReviewing(null)}
+        onSaved={(review) => {
+          setMyStays((stays) =>
+            stays.map((stay) => (stay.id === review.reservation_id ? { ...stay, review } : stay))
+          );
+          setReviewing(null);
+          setReload((value) => value + 1);
+        }}
+      />
+
       {data === null ? (
         <div className="h-24 animate-pulse rounded-2xl bg-white/5" />
       ) : data.count === 0 ? (
         <div className="rounded-2xl border border-dashed border-gold/20 bg-white/5 p-8 text-[15px] leading-6 text-cream/70">
-          Aucun avis pour le moment. Les voyageurs qui séjournent dans cet appartement peuvent
-          donner leur avis depuis leur espace client.
+          Aucun avis pour le moment. Les voyageurs qui ont séjourné dans cet appartement peuvent
+          donner leur avis sur cette page, une fois connectés.
         </div>
       ) : (
         <ul className="space-y-3">

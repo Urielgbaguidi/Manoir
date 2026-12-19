@@ -153,16 +153,13 @@ function fill(element: HTMLInputElement | HTMLSelectElement | null, value: strin
   element.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function hide(element: Element | null | undefined): void {
-  if (element instanceof HTMLElement) element.style.display = "none";
-}
-
 const HIDDEN_FIELDS_STYLE_ID = "manoir-feexpay-hidden-fields";
 
 /**
  * Masque les informations personnelles déjà connues du compte (nom, prénom,
- * e-mail) **sans retirer leurs valeurs** : le SDK continue de les lire dans les
- * champs et de les envoyer à l'API.
+ * e-mail) et l'adresse de facturation facultative, **sans retirer leurs
+ * valeurs** : le SDK continue de les lire dans les champs et de les envoyer à
+ * l'API. Seul le numéro reste demandé.
  *
  * `!important` résiste aux changements d'onglet du SDK, qui réaffiche la
  * section « Informations personnelles » du Mobile Money.
@@ -173,24 +170,41 @@ function hideKnownCustomerFields(): void {
   const style = document.createElement("style");
   style.id = HIDDEN_FIELDS_STYLE_ID;
   style.textContent = `
-    #feexpay-personal-info { display: none !important; }
-    .fx-group:has(#feexpay-firstname-input) label.fx-field:has(#feexpay-firstname-input),
-    .fx-group:has(#feexpay-firstname-input) label.fx-field:has(#feexpay-lastname-input),
-    .fx-group:has(#feexpay-firstname-input) label.fx-field:has(#feexpay-card-email-input) {
-      display: none !important;
-    }
+    #feexpay-personal-info,
+    #feexpay-name-input,
+    #feexpay-email-input,
+    .fp-grid-2:has(#feexpay-firstname-input),
+    #feexpay-firstname-input,
+    #feexpay-lastname-input,
+    #feexpay-card-email-input,
+    #feexpay-card-adress-input,
+    .fp-grid-2:has(#feexpay-card-city-input),
+    #feexpay-card-city-input,
+    #feexpay-card-zip-input { display: none !important; }
   `;
   document.head.appendChild(style);
+}
+
+/** Fenêtre de paiement FeexPay ouverte à l'écran. */
+export function isFeexPayModalOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  const overlay = document
+    .getElementById("feexpay-close-btn")
+    ?.closest(".feexpay-modal-overlay, .feexpay-payment-overlay");
+  return Boolean(
+    overlay?.classList.contains("active") ||
+      document.querySelector(".feexpay-payment-overlay.active")
+  );
 }
 
 /**
  * Pré-remplit la fenêtre FeexPay ouverte avec le compte du client (API) :
  *
- * - Mobile Money : nom et e-mail du compte (non modifiables), numéro du
- *   compte pré-rempli et modifiable ;
- * - Carte : prénom, nom et e-mail remplis depuis le compte et masqués ;
- *   téléphone pré-rempli ; adresse masquée. Le client ne choisit que le réseau
- *   de sa carte et son pays, puis saisit sa carte sur la page sécurisée.
+ * - Mobile Money : nom et e-mail du compte, masqués ; seul le numéro (pré-rempli,
+ *   modifiable) est demandé ;
+ * - Carte : prénom, nom et e-mail du compte, masqués ; téléphone pré-rempli ;
+ *   adresse masquée. Le client ne choisit que le réseau de sa carte et son
+ *   pays, puis saisit sa carte sur la page sécurisée.
  *
  * Le design de la fenêtre FeexPay n'est pas modifié.
  */
@@ -228,21 +242,10 @@ export function prefillFeexPayModal(customer: FeexpayCheckoutConfig["customer"])
   fill(lastName, (customer.last_name || customer.first_name).toUpperCase());
   fill(cardEmail, customer.email);
   fill(field("feexpay-card-phone-input"), customer.phone ? `+229 ${customer.phone}` : "");
-  hide(firstName?.closest("label"));
-  hide(lastName?.closest("label"));
-  hide(cardEmail?.closest("label"));
 
-  // Carte : seul le pays reste demandé (Bénin par défaut).
+  // Carte : seul le pays reste dans l'adresse (Bénin par défaut).
   const country = field("feexpay-card-country-input");
   if (country && !country.value) fill(country, "BJ");
-  for (const id of [
-    "feexpay-card-adress-input",
-    "feexpay-card-city-input",
-    "feexpay-card-zip-input"
-  ]) {
-    hide(field(id)?.closest("label"));
-  }
-  hide(country?.closest(".fx-group")?.querySelector(".fx-group-title"));
 }
 
 /** Paiement FeexPay en cours (relu par la page de retour après redirection). */

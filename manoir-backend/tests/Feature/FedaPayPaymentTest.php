@@ -204,12 +204,11 @@ class FedaPayPaymentTest extends TestCase
         Http::assertNotSent(fn (HttpRequest $request) => str_contains($request->url(), '9999'));
     }
 
-    #[DataProvider('refus')]
-    public function test_un_refus_ou_une_annulation_est_un_echec_qui_peut_etre_retente(string $statut): void
+    public function test_un_refus_est_un_echec_qui_peut_etre_retente(): void
     {
         $this->fakeFedaPay();
         $paymentId = $this->preparer()->json('payment.id');
-        $this->statut = $statut;
+        $this->statut = 'declined';
 
         $this->verifier($paymentId)
             ->assertJsonPath('payment.status', 'failed')
@@ -228,19 +227,11 @@ class FedaPayPaymentTest extends TestCase
         $this->assertNull(Payment::sole()->failure_reason);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function refus(): array
-    {
-        return ['refuse' => ['declined'], 'annule' => ['canceled']];
-    }
-
     public function test_un_nouvel_essai_en_cours_remet_le_paiement_en_attente(): void
     {
         $this->fakeFedaPay();
         $paymentId = $this->preparer()->json('payment.id');
-        $this->statut = 'canceled';
+        $this->statut = 'declined';
         $this->verifier($paymentId)->assertJsonPath('payment.status', 'failed');
 
         $this->statut = 'pending';
@@ -248,26 +239,38 @@ class FedaPayPaymentTest extends TestCase
         $this->verifier($paymentId)->assertJsonPath('payment.status', 'pending');
     }
 
-    public function test_annuler_sur_la_page_fedapay_enregistre_un_echec_meme_si_elle_reste_pending(): void
+    #[DataProvider('sansPaiement')]
+    public function test_quitter_ou_annuler_sans_payer_laisse_le_paiement_en_attente(string $statut): void
     {
         $this->fakeFedaPay();
         $paymentId = $this->preparer()->json('payment.id');
+        $this->statut = $statut;
 
+        // Rien n'a ete soumis : ce n'est pas un echec.
         $this->verifier($paymentId, ['outcome' => 'failed'])
             ->assertOk()
-            ->assertJsonPath('payment.status', 'failed')
+            ->assertJsonPath('payment.status', 'pending')
             ->assertJsonPath('reservation_status', 'VALIDEE_PAIEMENT_REQUIS');
 
-        // La page prepare aussitot le bouton « Payer » : toujours en echec, mais payable.
+        // Reprise depuis le detail de la reservation : meme transaction.
         $this->preparer()
             ->assertJsonPath('payment.id', $paymentId)
-            ->assertJsonPath('payment.status', 'failed')
+            ->assertJsonPath('payment.status', 'pending')
             ->assertJsonPath('fedapay.transaction_id', 4242);
 
         // Le client avait tout de meme valide sur son telephone.
         $this->statut = 'approved';
         $this->webhook()->assertOk();
         $this->assertSame(Payment::STATUS_SUCCESS, Payment::sole()->status);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function sansPaiement(): array
+    {
+        // « Annuler » sur la page FedaPay laisse la transaction « pending ».
+        return ['page quittee' => ['pending'], 'annule' => ['canceled']];
     }
 
     public function test_un_paiement_interrompu_est_repris_puis_confirme_par_le_webhook(): void
@@ -302,13 +305,13 @@ class FedaPayPaymentTest extends TestCase
         $this->verifier($paymentId, ['outcome' => 'failed'])->assertJsonPath('payment.status', 'success');
     }
 
-    public function test_le_webhook_enregistre_l_annulation_puis_le_paiement_accepte(): void
+    public function test_le_webhook_enregistre_le_refus_puis_le_paiement_accepte(): void
     {
         $this->fakeFedaPay();
         $this->preparer();
 
-        $this->statut = 'canceled';
-        $this->webhook('transaction.canceled')->assertOk();
+        $this->statut = 'declined';
+        $this->webhook('transaction.declined')->assertOk();
         $this->assertSame(Payment::STATUS_FAILED, Payment::sole()->status);
 
         $this->statut = 'approved';

@@ -208,8 +208,9 @@ class PaymentService
      * Le SDK annonce une transaction : le serveur la verifie aupres de
      * FeexPay avant toute chose (statut, montant, reference du paiement).
      *
-     * `$widgetOutcome` (success / failed) n'est utilise qu'en SANDBOX, ou le
-     * SDK officiel simule le paiement sans appeler FeexPay.
+     * `$widgetOutcome` (success / failed) n'est utilise qu'en SANDBOX, quand
+     * FeexPay ne connait pas la transaction : le SDK officiel simule alors le
+     * Mobile Money. Une carte y cree une vraie transaction, verifiee comme en LIVE.
      *
      * @throws PaymentException
      */
@@ -230,13 +231,13 @@ class PaymentService
 
         $this->ensureProviderReady($gateway);
 
-        if ($gateway->trustsWidgetResult()) {
-            return $this->confirmFromWidget($payment, $transactionId, $widgetOutcome);
-        }
-
         $transaction = $gateway->verifyTransaction($transactionId);
 
         if (! $transaction->found()) {
+            if ($gateway->trustsWidgetResult()) {
+                return $this->confirmFromWidget($payment, $transactionId, $widgetOutcome);
+            }
+
             // Transaction inconnue de FeexPay (ou FeexPay injoignable) : le
             // paiement reste en attente, rien n'est valide.
             if ($transaction->reachedProvider()) {
@@ -276,10 +277,9 @@ class PaymentService
      * Le client revient du prestataire. `$abandoned` : il a annule ou quitte le
      * paiement avant la fin.
      *
-     * Le bouton « Annuler » de la page FedaPay ramene le client en laissant la
-     * transaction « pending » : sans cette information, le paiement resterait en
-     * attente. L'echec n'est pas definitif, un paiement accepte ensuite le
-     * remplace : l'annonce du navigateur ne peut donc rien faire perdre.
+     * Seule la reponse du prestataire fait echouer un paiement. Un client qui
+     * quitte la page sans avoir soumis son paiement le laisse « en attente » :
+     * il le reprend depuis le detail de sa reservation, sur la meme transaction.
      *
      * @throws PaymentException
      */
@@ -290,16 +290,7 @@ class PaymentService
             $this->reopen($payment);
         }
 
-        $payment = $this->refresh($payment->fresh());
-
-        if (! $abandoned
-            || $payment->status !== Payment::STATUS_PENDING
-            || ! $this->gateways->for($payment->provider)?->opensTransactionServerSide()
-            || in_array($payment->provider_status, self::MISMATCH_STATUSES, true)) {
-            return $payment;
-        }
-
-        return $this->applyProviderStatus($payment, Payment::PROVIDER_DECLINED, 'Paiement annule ou quitte par le client.');
+        return $this->refresh($payment->fresh());
     }
 
     /** Un essai refuse redevient « en attente ». Sans effet sur un etat definitif. */
@@ -325,11 +316,6 @@ class PaymentService
         }
 
         $this->ensureProviderReady($gateway);
-
-        if ($gateway->trustsWidgetResult()) {
-            // SANDBOX : FeexPay ne connait pas les transactions simulees par le SDK.
-            return $payment;
-        }
 
         return $this->applyVerified($payment, $gateway->verifyTransaction($payment->provider_reference));
     }
@@ -763,8 +749,26 @@ class PaymentService
             // DECLINED (refus ou annulation) : en echec, mais un nouvel essai
             // accepte sur la meme transaction confirmera encore le paiement.
             'FAILED', Payment::PROVIDER_DECLINED => $this->applyProviderStatus($payment, $status, $transaction->failureMessage()),
+            Payment::PROVIDER_ABANDONED => $this->restartAttempt($payment),
             default => $this->applyProviderStatus($payment, 'PENDING'),
         };
+    }
+
+    /**
+     * Transaction close par le client avant tout paiement (bouton « Annuler »
+     * de la page Moneroo) : ce n'est pas un echec. Le paiement reste en attente
+     * et le prochain clic sur « Payer » ouvre une nouvelle transaction.
+     */
+    private function restartAttempt(Payment $payment): Payment
+    {
+        Payment::whereKey($payment->id)->open()->update([
+            'status' => Payment::STATUS_PENDING,
+            'provider_status' => 'PENDING',
+            'provider_reference' => null,
+            'failure_reason' => null,
+        ]);
+
+        return $payment->fresh();
     }
 
     /**

@@ -8,7 +8,6 @@ import {
   Hourglass,
   Mail,
   Pencil,
-  Star,
   Users,
   X,
   XCircle
@@ -51,7 +50,6 @@ export default function ReservationDetail({
   onRefresh,
   onCancel,
   onEdit,
-  onReview,
   onPaid
 }: {
   reservation: Reservation;
@@ -66,22 +64,18 @@ export default function ReservationDetail({
   onCancel: () => void;
   /** Demande en attente : ouvre la fenêtre de modification. */
   onEdit?: () => void;
-  /** Séjour terminé : ouvre la fenêtre d'avis. */
-  onReview?: () => void;
   onPaid: () => void;
 }) {
   const amount = stayAmountOf(reservation);
   const showExtensions = isPaidStatus(status) && Boolean(reservation.room_id);
-  // Une prolongation payée devient le séjour affiché.
-  const stay = showExtensions
-    ? stayPeriods(reservation).at(-1)!
-    : {
-        checkIn: reservation.check_in,
-        checkOut: reservation.check_out,
-        nights: countNights(reservation.check_in, reservation.check_out),
-        amount,
-        extension: null
-      };
+  // Un seul séjour : une prolongation payée repousse seulement le départ
+  // (check_out) et n'ajoute que ses nuits au montant.
+  const stay = {
+    checkIn: reservation.check_in,
+    checkOut: reservation.check_out,
+    nights: countNights(reservation.check_in, reservation.check_out),
+    amount
+  };
   const { nights } = stay;
 
   return (
@@ -192,11 +186,6 @@ export default function ReservationDetail({
               <p className="mt-1 font-display text-2xl font-bold text-cream">
                 {formatCurrency(stay.amount)}
               </p>
-              {stay.extension && (
-                <p className="mt-1 text-[11px] leading-4 text-cream/55">
-                  Total depuis le {formatDay(reservation.check_in)} : {formatCurrency(amount)}
-                </p>
-              )}
               {status === "CONFIRMEE" && reservation.deposit_amount ? (
                 <p className="mt-1 text-[11px] text-cream/50">
                   Acompte versé : {formatCurrency(reservation.deposit_amount)}
@@ -248,50 +237,9 @@ export default function ReservationDetail({
               </div>
             )}
 
-            {onReview && (
-              <div className="rounded-2xl border border-gold/20 bg-gold/[0.06] p-4">
-                <p className="text-[9px] uppercase tracking-widest text-gold/70">Votre avis</p>
-                {reservation.review ? (
-                  <>
-                    <StarRow rating={reservation.review.rating} />
-                    <p className="mt-2 text-xs leading-5 text-cream/75">
-                      {reservation.review.comment}
-                    </p>
-                  </>
-                ) : (
-                  <p className="mt-1 text-xs leading-5 text-cream/70">
-                    Comment s&apos;est passé votre séjour ? Votre avis aide les prochains voyageurs.
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={onReview}
-                  className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-                >
-                  <Star size={14} />
-                  {reservation.review ? "Modifier mon avis" : "Donner mon avis"}
-                </button>
-              </div>
-            )}
           </aside>
         </div>
       </article>
-    </div>
-  );
-}
-
-/** Note en étoiles (lecture seule). */
-function StarRow({ rating }: { rating: number }) {
-  return (
-    <div className="mt-2 flex items-center gap-0.5" aria-label={`Note ${rating} sur 5`}>
-      {[1, 2, 3, 4, 5].map((value) => (
-        <Star
-          key={value}
-          size={15}
-          aria-hidden
-          className={value <= rating ? "fill-gold-light text-gold-light" : "text-cream/20"}
-        />
-      ))}
     </div>
   );
 }
@@ -358,8 +306,11 @@ function StatusPanel({
   }
 
   if (isPaidStatus(status)) {
-    const current = stayPeriods(reservation).at(-1)!;
-    const main = current.voucher;
+    // Un seul bouton : le Bon de Séjour le plus récent (les anciens restent
+    // dans la page Factures).
+    const periods = stayPeriods(reservation);
+    const extended = periods.length > 1;
+    const main = periods.findLast((period) => period.voucher)?.voucher ?? null;
 
     return (
       <Panel icon={<CheckCircle2 size={20} />} title="Séjour confirmé" tone="olive">
@@ -367,8 +318,8 @@ function StatusPanel({
           <div className="space-y-3">
             <p>
               Paiement reçu le {formatDateTime(main.issued_at)}.{" "}
-              {current.extension
-                ? `Votre séjour continue jusqu'au ${formatDay(current.checkOut)}.`
+              {extended
+                ? `Votre départ est prévu le ${formatDay(reservation.check_out)}.`
                 : "Présentez votre Bon de Séjour à votre arrivée."}
             </p>
             <div className="flex flex-wrap items-center gap-3">

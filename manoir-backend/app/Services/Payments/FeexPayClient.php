@@ -43,8 +43,8 @@ class FeexPayClient implements PaymentGateway
     }
 
     /**
-     * En SANDBOX, le SDK officiel simule le paiement (reference factice) :
-     * aucune verification serveur n'est possible. Jamais en LIVE.
+     * En SANDBOX, le SDK officiel simule le Mobile Money (reference factice,
+     * inconnue de FeexPay) : son resultat est alors retenu. Jamais en LIVE.
      */
     public function trustsWidgetResult(): bool
     {

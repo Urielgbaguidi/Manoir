@@ -58,8 +58,10 @@ final readonly class FedaPayTransaction implements ProviderTransaction
         return match (strtolower((string) $this->body['status'])) {
             // `transferred` : deja paye, puis verse sur le compte marchand.
             'approved', 'transferred' => 'SUCCESSFUL',
-            // Non definitifs chez FedaPay : le client peut retenter.
-            'declined', 'canceled' => 'DECLINED',
+            // Refus : non definitif chez FedaPay, le client peut retenter.
+            'declined' => 'DECLINED',
+            // Annule par le client sans payer : la meme transaction reste payable.
+            'canceled' => 'PENDING',
             'expired', 'refunded' => 'FAILED',
             default => 'PENDING',
         };

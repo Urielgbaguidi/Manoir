@@ -21,7 +21,8 @@ use Tests\TestCase;
  *
  * - LIVE : le SDK annonce une reference, le serveur la verifie sur la route
  *   de statut FeexPay (statut, montant, reference du paiement) ;
- * - SANDBOX : le SDK officiel simule le paiement, son resultat est retenu.
+ * - SANDBOX : le SDK officiel simule le Mobile Money (transaction inconnue de
+ *   FeexPay), son resultat est retenu ; une carte est verifiee comme en LIVE.
  *
  * Toutes les reponses FeexPay sont simulees : aucun appel reel n'est emis.
  */
@@ -30,6 +31,8 @@ class FeexPayPaymentTest extends TestCase
     use RefreshDatabase;
 
     private const LIVE_STATUS_URL = 'https://api-v2.feexpay.me/api/transactions/public/single/status/*';
+
+    private const SANDBOX_STATUS_URL = 'https://sandbox-api.feexpay.me/api/transactions/public/single/status/*';
 
     private User $client;
 
@@ -238,7 +241,34 @@ class FeexPayPaymentTest extends TestCase
             ->assertJsonPath('payment.status', 'success');
 
         $this->assertSame('SANDBOX', Payment::findOrFail($paymentId)->metadata['unverified_widget_result']);
-        Http::assertNothingSent();
+    }
+
+    public function test_en_sandbox_une_carte_est_suivie_chez_feexpay_jusqu_a_sa_validation(): void
+    {
+        $paymentId = $this->preparer()->json('payment.id');
+        $statut = fn (string $status) => [
+            'reference' => 'NrcVVshHPDWB',
+            'amount' => 30000,
+            'status' => $status,
+            'callback_info' => ['manoir_payment' => Payment::findOrFail($paymentId)->transaction_id],
+        ];
+        Http::fake([self::SANDBOX_STATUS_URL => Http::sequence()
+            ->push($statut('PENDING'))
+            ->push($statut('PENDING'))
+            ->push($statut('SUCCESSFUL'))]);
+
+        // Page de carte ouverte : meme un succes annonce ne suffit pas.
+        $this->verifier($paymentId, ['transaction_id' => 'NrcVVshHPDWB'])->assertJsonPath('payment.status', 'pending');
+        $this->verifier($paymentId, ['transaction_id' => 'NrcVVshHPDWB', 'outcome' => 'success'])
+            ->assertJsonPath('payment.status', 'pending');
+
+        // Carte acceptee : connue sans que le client ait quitte la page de recu.
+        $this->verifier($paymentId, ['transaction_id' => 'NrcVVshHPDWB'])
+            ->assertJsonPath('payment.status', 'success')
+            ->assertJsonPath('reservation_status', 'SEJOUR_PAYE');
+
+        $this->assertSame('NrcVVshHPDWB', StayVoucher::sole()->transaction_reference);
+        $this->assertArrayNotHasKey('unverified_widget_result', (array) Payment::sole()->metadata);
     }
 
     public function test_en_sandbox_la_reference_factice_du_sdk_peut_servir_a_plusieurs_paiements(): void
