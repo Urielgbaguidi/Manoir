@@ -212,10 +212,21 @@ class PaymentService
      * FeexPay ne connait pas la transaction : le SDK officiel simule alors le
      * Mobile Money. Une carte y cree une vraie transaction, verifiee comme en LIVE.
      *
+     * `$widgetNetwork` : reseau renvoye par la fenetre FeexPay. Le statut lu
+     * chez le prestataire reste prioritaire quand il precise le moyen.
+     *
      * @throws PaymentException
      */
-    public function confirm(Payment $payment, string $transactionId, ?string $widgetOutcome = null): Payment
+    public function confirm(Payment $payment, string $transactionId, ?string $widgetOutcome = null, ?string $widgetNetwork = null): Payment
     {
+        $channel = PaymentChannel::normalize($widgetNetwork);
+
+        // Deja conclu (webhook plus rapide que le navigateur) : on complete
+        // seulement un moyen de paiement inconnu.
+        if ($channel !== null && ($payment->channel === null || ! $payment->isFinal())) {
+            $payment->forceFill(['channel' => $channel])->save();
+        }
+
         if ($payment->isFinal()) {
             return $payment;
         }

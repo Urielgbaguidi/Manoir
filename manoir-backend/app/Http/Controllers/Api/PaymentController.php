@@ -76,7 +76,7 @@ class PaymentController extends Controller
 
         return $this->respond(
             fn () => $transactionId
-                ? $this->payments->confirm($payment, $transactionId, $request->validated('outcome'))
+                ? $this->payments->confirm($payment, $transactionId, $request->validated('outcome'), $request->validated('network'))
                 : $this->payments->verifyReturn($payment, $request->validated('outcome') === 'failed'),
             200
         );
@@ -158,6 +158,7 @@ class PaymentController extends Controller
                 'provider_status' => $payment->provider_status,
                 'payment_method' => $payment->payment_method,
                 'channel' => $payment->channel,
+                'method' => $payment->method,
                 'payment_type' => $payment->payment_type,
                 'amount' => $payment->amount,
                 'reference' => $payment->provider_reference,

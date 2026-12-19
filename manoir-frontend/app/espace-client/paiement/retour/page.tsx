@@ -49,7 +49,12 @@ function PaymentReturn() {
     const tick = async () => {
       try {
         // La référence annoncée est contrôlée par le serveur.
-        const response = await api.verifyPayment(paymentId, reference, pending?.outcome);
+        const response = await api.verifyPayment(
+          paymentId,
+          reference,
+          pending?.outcome,
+          pending?.network
+        );
         if (!mounted.current) return;
         setResult(response);
         if (response.payment.status === "success") {

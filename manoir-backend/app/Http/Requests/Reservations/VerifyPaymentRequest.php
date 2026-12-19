@@ -36,6 +36,9 @@ class VerifyPaymentRequest extends FormRequest
             // « failed » : le client a annule ou quitte la page de paiement. Un
             // « success » n'est retenu qu'avec le SDK FeexPay en SANDBOX.
             'outcome' => ['nullable', Rule::in(['success', 'failed'])],
+            // Reseau renvoye par la fenetre FeexPay (MTN, MOOV, CARD...) : simple
+            // information, la route de statut ne le donne pas.
+            'network' => ['nullable', 'string', 'max:40'],
         ];
     }
 }

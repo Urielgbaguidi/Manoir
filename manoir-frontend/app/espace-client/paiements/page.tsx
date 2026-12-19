@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import DataTable, {
   TableBadge,
   useLocalTable,
-  type BadgeTone,
   type DataTableColumn
 } from "@/components/dashboard/admin/DataTable";
 import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
@@ -15,18 +14,14 @@ import {
   formatCurrency,
   formatShortDay,
   paymentLabel,
-  paymentMethodLabel,
+  paymentOperatorLabel,
+  paymentStatus,
+  paymentTypeLabel,
   reservationRef,
   reservationTitle
 } from "@/lib/reservationDisplay";
 
 type PaymentRow = { payment: Payment; reservation: Reservation };
-
-const paymentStatus: Record<Payment["status"], { label: string; tone: BadgeTone }> = {
-  success: { label: "Réussi", tone: "success" },
-  pending: { label: "En attente", tone: "warning" },
-  failed: { label: "Échec", tone: "error" }
-};
 
 const paymentDate = (payment: Payment) => payment.paid_at || payment.created_at;
 
@@ -60,7 +55,8 @@ export default function PaiementsPage() {
       [
         paymentLabel(payment),
         reservationTitle(reservation),
-        paymentMethodLabel(payment),
+        paymentTypeLabel(payment),
+        paymentOperatorLabel(payment) ?? "",
         paymentStatus[payment.status].label,
         formatShortDay(paymentDate(payment)),
         String(payment.amount),
@@ -69,7 +65,7 @@ export default function PaiementsPage() {
     sortValue: ({ payment }, key) => {
       if (key === "date") return new Date(paymentDate(payment)).getTime();
       if (key === "amount") return payment.amount;
-      if (key === "method") return paymentMethodLabel(payment);
+      if (key === "method") return paymentTypeLabel(payment);
       if (key === "status") return paymentStatus[payment.status].label;
       return null;
     }
@@ -98,7 +94,12 @@ export default function PaiementsPage() {
       key: "method",
       header: "Moyen de paiement",
       sortKey: "method",
-      render: ({ payment }) => paymentMethodLabel(payment)
+      render: ({ payment }) => (
+        <div>
+          <p>{paymentTypeLabel(payment)}</p>
+          <p className="text-xs text-cream/50">{paymentOperatorLabel(payment)}</p>
+        </div>
+      )
     },
     {
       key: "amount",

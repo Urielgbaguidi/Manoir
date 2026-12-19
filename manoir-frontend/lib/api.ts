@@ -247,6 +247,8 @@ export interface StayVoucher {
   issued_at: string;
 }
 
+export type PaymentMethod = "MOBILE" | "CARD" | "WALLET";
+
 export interface Payment {
   id: number;
   reservation_id: number;
@@ -254,6 +256,8 @@ export interface Payment {
   payment_method: string;
   provider: string;
   channel?: string | null;
+  /** Famille du moyen de paiement, d'après le réseau renvoyé par le prestataire. */
+  method?: PaymentMethod | null;
   transaction_id: string;
   provider_reference?: string | null;
   payment_type?: "deposit" | "stay" | "extension";
@@ -264,6 +268,17 @@ export interface Payment {
   paid_at?: string;
   created_at: string;
   updated_at: string;
+}
+
+/** Paiement vu par l'administration, avec son client et sa facture. */
+export interface AdminPayment extends Payment {
+  reservation: Reservation;
+  voucher: StayVoucher | null;
+}
+
+/** Facture vue par l'administration, avec son client. */
+export interface AdminVoucher extends StayVoucher {
+  reservation: Reservation;
 }
 
 /** Reponse des routes de paiement. */
@@ -434,13 +449,6 @@ export interface AdminInvitationItem {
   name: string;
   expires_at: string;
   created_at: string | null;
-}
-
-export interface AdminCandidate {
-  id: number;
-  name: string;
-  email: string;
-  created_at: string;
 }
 
 export interface RegisterResponse {
@@ -858,13 +866,16 @@ class ApiClient {
   async verifyPayment(
     paymentId: number | string,
     transactionId?: string | null,
-    outcome?: "success" | "failed"
+    outcome?: "success" | "failed",
+    /** Réseau renvoyé par la fenêtre FeexPay (MTN, MOOV, CARD…). */
+    network?: string
   ): Promise<PaymentResult> {
     return this.request<PaymentResult>(`/payments/${paymentId}/verify`, {
       method: "POST",
       body: JSON.stringify({
         ...(transactionId ? { transaction_id: transactionId } : {}),
-        ...(outcome ? { outcome } : {})
+        ...(outcome ? { outcome } : {}),
+        ...(network ? { network } : {})
       })
     });
   }
@@ -1303,7 +1314,20 @@ class ApiClient {
     return this.request<Paginated<Reservation>>(`/admin/reservations${this.tableQuery(params)}`);
   }
 
-  /** Demandes de prolongation, filtrees et paginees cote serveur. */
+  /** Paiements de tous les clients. Statuts : PENDING, SUCCESS, FAILED. */
+  async getAdminPayments(params?: AdminTableQuery): Promise<Paginated<AdminPayment>> {
+    return this.request<Paginated<AdminPayment>>(`/admin/payments${this.tableQuery(params)}`);
+  }
+
+  /** Factures (Bons de Sejour) de tous les clients. */
+  async getAdminVouchers(params?: AdminTableQuery): Promise<Paginated<AdminVoucher>> {
+    return this.request<Paginated<AdminVoucher>>(`/admin/vouchers${this.tableQuery(params)}`);
+  }
+
+  async downloadAdminVoucherPdf(voucherId: number): Promise<{ blob: Blob; filename: string }> {
+    return this.download(`/admin/vouchers/${voucherId}/pdf`, `bon-de-sejour-${voucherId}.pdf`);
+  }
+
   /** Avis des clients (modération). Statuts : VISIBLE, MASQUE. */
   async getAdminReviews(params?: AdminTableQuery): Promise<Paginated<Review>> {
     return this.request<Paginated<Review>>(`/admin/reviews${this.tableQuery(params)}`);
@@ -1321,6 +1345,7 @@ class ApiClient {
     });
   }
 
+  /** Demandes de prolongation, filtrees et paginees cote serveur. */
   async getAdminExtensions(params?: AdminTableQuery): Promise<Paginated<StayExtension>> {
     return this.request<Paginated<StayExtension>>(`/admin/extensions${this.tableQuery(params)}`);
   }
@@ -1500,14 +1525,6 @@ class ApiClient {
 
   async cancelAdminInvitation(id: number): Promise<{ message: string }> {
     return this.request(`/admin/administrators/invitations/${id}`, { method: "DELETE" });
-  }
-
-  async searchAdminCandidates(search: string): Promise<{ users: AdminCandidate[] }> {
-    return this.request(`/admin/administrators/candidates?search=${encodeURIComponent(search)}`);
-  }
-
-  async promoteAdministrator(id: number): Promise<{ message: string }> {
-    return this.request(`/admin/administrators/${id}/promote`, { method: "POST" });
   }
 
   async revokeAdministrator(id: number): Promise<{ message: string }> {

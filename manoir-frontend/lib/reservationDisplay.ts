@@ -1,5 +1,6 @@
 import type {
   Payment,
+  PaymentMethod,
   Reservation,
   ReservationStatus,
   StayExtension,
@@ -326,6 +327,7 @@ const channelLabels: Record<string, string> = {
   togocom: "Mixx by Yas",
   free: "Free Money",
   bmo: "B-MO",
+  djamo: "Djamo",
   coris: "Coris Money",
   airtel: "Airtel Money",
   vodafone: "Vodafone Cash",
@@ -346,6 +348,37 @@ export function paymentMethodLabel(payment: Payment): string {
   // Payé, mais le prestataire n'a pas précisé le moyen.
   return payment.status === "success" ? "Paiement en ligne" : "—";
 }
+
+const methodLabels: Record<PaymentMethod, string> = {
+  MOBILE: "Paiement mobile",
+  CARD: "Paiement par carte",
+  WALLET: "Paiement wallet"
+};
+
+/** Famille du moyen de paiement ; le libellé de l'opérateur si elle est inconnue. */
+export const paymentTypeLabel = (payment: Payment) =>
+  payment.method ? methodLabels[payment.method] : paymentMethodLabel(payment);
+
+/** Opérateur utilisé (MTN, Moov…), absent pour une carte ou s'il est inconnu. */
+export const paymentOperatorLabel = (payment: Payment) =>
+  payment.method && payment.method !== "CARD" ? paymentMethodLabel(payment) : null;
+
+const providerLabels: Record<string, string> = {
+  feexpay: "FeexPay",
+  fedapay: "FedaPay",
+  kkiapay: "KkiaPay",
+  moneroo: "Moneroo"
+};
+
+/** Prestataire qui a encaissé le paiement (FeexPay, FedaPay…). */
+export const paymentProviderLabel = (payment: Payment) =>
+  providerLabels[payment.provider] ?? payment.provider;
+
+export const paymentStatus = {
+  success: { label: "Réussi", tone: "success" },
+  pending: { label: "En attente", tone: "warning" },
+  failed: { label: "Échec", tone: "error" }
+} as const satisfies Record<Payment["status"], { label: string; tone: string }>;
 
 /* --------------------------------- Bons de Séjour --------------------------------- */
 

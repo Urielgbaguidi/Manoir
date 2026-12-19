@@ -85,6 +85,8 @@ type ReturnedPayment = {
   paymentId: number;
   reference: string | null;
   outcome?: "success" | "failed";
+  /** Réseau renvoyé par la fenêtre FeexPay. */
+  network?: string;
   /** Le client revient sans paiement abouti : pas d'attente de l'opérateur. */
   unpaid: boolean;
   /** Réservation à rafraîchir (le paiement d'une prolongation la concerne aussi). */
@@ -200,7 +202,12 @@ function ReservationsContent() {
 
       for (;;) {
         try {
-          result = await api.verifyPayment(info.paymentId, info.reference, info.outcome);
+          result = await api.verifyPayment(
+            info.paymentId,
+            info.reference,
+            info.outcome,
+            info.network
+          );
           lastError = null;
           if (result.payment.status !== "pending" || info.unpaid) break;
         } catch (error) {
@@ -263,15 +270,21 @@ function ReservationsContent() {
       const samePending = pending?.paymentId === paymentId ? pending : null;
       const resultParam = params.get("payment_result");
 
-      // Seul FeexPay annonce `payment_result`.
-      const unpaid = resultParam ? false : returnedWithoutPayment(params);
+      const reference = safeReference(params.get("ref")) ?? samePending?.reference ?? null;
+
+      // Seul FeexPay annonce `payment_result`. Un refus sans référence : aucune
+      // transaction n'existe chez FeexPay, il n'y a donc rien à attendre.
+      const unpaid = resultParam
+        ? resultParam === "failed" && !reference
+        : returnedWithoutPayment(params);
       const announced =
         resultParam === "success" || resultParam === "failed" ? resultParam : samePending?.outcome;
 
       void verifyReturn({
         paymentId,
-        reference: safeReference(params.get("ref")) ?? samePending?.reference ?? null,
+        reference,
         outcome: unpaid ? undefined : announced,
+        network: samePending?.network,
         unpaid,
         reservationId: params.get("reservation") ?? params.get("payer")
       });
