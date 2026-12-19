@@ -82,21 +82,19 @@ export default function ReservationDetail({
     <div className="space-y-6">
       <Link
         href="/espace-client/reservations"
-        className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-cream/60 transition hover:text-gold-light"
+        className="inline-flex items-center gap-2 text-xs font-semibold text-cream/60 transition hover:text-gold-light"
       >
         <ArrowLeft size={14} /> Toutes mes réservations
       </Link>
 
-      <article className="glass-warm glass-edge space-y-8 rounded-3xl p-5 sm:p-8">
+      <article className="glass-warm space-y-8 rounded-3xl p-5 sm:p-8">
         <header>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <p className="text-[10px] uppercase tracking-widest text-cream/45">
-                Réservation {reservationRef(reservation)}
-              </p>
+              <p className="text-xs text-cream/45">Réservation {reservationRef(reservation)}</p>
               <span
                 className={cn(
-                  "rounded-full border px-3 py-1 text-[10px] font-bold uppercase tracking-wider",
+                  "rounded-full border px-3 py-1 text-xs font-bold",
                   statusTone(status)
                 )}
               >
@@ -122,7 +120,7 @@ export default function ReservationDetail({
               )}
             </div>
           </div>
-          <h2 className="mt-2 font-display text-2xl font-bold uppercase tracking-wide text-cream sm:text-3xl">
+          <h2 className="mt-2 font-display text-2xl font-bold text-cream sm:text-3xl">
             {reservationTitle(reservation)}
           </h2>
         </header>
@@ -180,14 +178,12 @@ export default function ReservationDetail({
             />
 
             <div className="rounded-2xl border border-gold/10 bg-white/5 p-4">
-              <p className="text-[9px] uppercase tracking-widest text-cream/45">
-                Montant du séjour
-              </p>
+              <p className="text-xs text-cream/45">Montant du séjour</p>
               <p className="mt-1 font-display text-2xl font-bold text-cream">
                 {formatCurrency(stay.amount)}
               </p>
               {status === "CONFIRMEE" && reservation.deposit_amount ? (
-                <p className="mt-1 text-[11px] text-cream/50">
+                <p className="mt-1 text-xs text-cream/50">
                   Acompte versé : {formatCurrency(reservation.deposit_amount)}
                 </p>
               ) : null}
@@ -195,16 +191,14 @@ export default function ReservationDetail({
 
             {reservation.special_requests && (
               <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
-                <span className="mb-1 block text-[9px] uppercase tracking-wider text-gold/70">
-                  Demandes spéciales
-                </span>
+                <span className="mb-1 block text-xs text-gold/70">Demandes spéciales</span>
                 {reservation.special_requests}
               </div>
             )}
 
             {reservation.admin_notes && (
               <div className="rounded-2xl border border-gold/20 bg-gold/[0.06] p-4 text-xs text-cream/75">
-                <span className="mb-1 block text-[9px] uppercase tracking-wider text-gold/70">
+                <span className="mb-1 block text-xs text-gold/70">
                   {status === "REFUSEE" ? "Motif du refus" : "Message du Manoir"}
                 </span>
                 {reservation.admin_notes}
@@ -213,7 +207,7 @@ export default function ReservationDetail({
 
             {reservation.cancellation_reason && (
               <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
-                <span className="mb-1 block text-[9px] uppercase tracking-wider text-gold/70">
+                <span className="mb-1 block text-xs text-gold/70">
                   Votre motif d&apos;annulation
                 </span>
                 {reservation.cancellation_reason}
@@ -222,21 +216,18 @@ export default function ReservationDetail({
 
             {availableDocuments(reservation).length > 0 && (
               <div className="space-y-2">
-                <p className="text-[9px] uppercase tracking-widest text-cream/45">
-                  Autres documents
-                </p>
+                <p className="text-xs text-cream/45">Autres documents</p>
                 {availableDocuments(reservation).map((kind) => (
                   <Link
                     key={kind}
                     href={documentHref(reservation, kind)}
-                    className="flex items-center gap-2 rounded-xl border border-gold/20 px-4 py-2.5 text-[10px] font-black uppercase tracking-wider text-cream transition hover:border-gold/40 hover:bg-white/10 hover:text-gold-light"
+                    className="flex items-center gap-2 rounded-xl border border-gold/20 px-4 py-2.5 text-xs font-semibold text-cream transition hover:border-gold/40 hover:bg-white/10 hover:text-gold-light"
                   >
                     <FileText size={14} /> {documentLabels[kind]}
                   </Link>
                 ))}
               </div>
             )}
-
           </aside>
         </div>
       </article>
@@ -324,7 +315,7 @@ function StatusPanel({
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <VoucherButton voucherId={main.id} />
-              <span className="text-[11px] text-cream/50">N° {main.number}</span>
+              <span className="text-xs text-cream/50">N° {main.number}</span>
             </div>
           </div>
         ) : status === "CONFIRMEE" ? (
@@ -358,7 +349,7 @@ function StatusPanel({
       <p>{messages[status] ?? "Cette réservation est close."}</p>
       <Link
         href="/rooms"
-        className="mt-4 inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-5 py-2.5 text-[11px] font-bold uppercase tracking-[0.14em] text-night transition hover:brightness-105"
+        className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-xs font-bold text-night transition hover:brightness-105"
       >
         Nouvelle demande
       </Link>
@@ -403,8 +394,8 @@ function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-[10px] uppercase tracking-widest text-cream/45">{label}</p>
-        <p className="font-semibold capitalize text-cream">{value}</p>
+        <p className="text-xs text-cream/45">{label}</p>
+        <p className="font-semibold text-cream first-letter:uppercase">{value}</p>
       </div>
     </div>
   );

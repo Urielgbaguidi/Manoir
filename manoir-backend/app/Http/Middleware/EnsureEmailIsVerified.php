@@ -25,7 +25,7 @@ class EnsureEmailIsVerified
 
         if (! $user->hasVerifiedEmail()) {
             return response()->json([
-                'message' => 'Confirmez votre adresse email pour acceder a votre espace. Un lien de confirmation vous a ete envoye par e-mail.',
+                'message' => 'Confirmez votre adresse email pour accéder à votre espace. Un lien de confirmation vous a été envoyé par e-mail.',
                 'reason' => 'email_not_verified',
             ], 403);
         }

@@ -25,7 +25,7 @@ class MonerooClient implements PaymentGateway
     /** Cle de `payments.metadata` (chez nous) qui garde le lien de la page. */
     private const CHECKOUT_URL_KEY = 'moneroo_checkout_url';
 
-    private const UNAVAILABLE_MESSAGE = 'Le service de paiement ne repond pas. Aucun montant n\'a ete debite : reessayez dans un instant.';
+    private const UNAVAILABLE_MESSAGE = 'Le service de paiement ne répond pas. Aucun montant n\'a été débité : réessayez dans un instant.';
 
     public function name(): string
     {
@@ -136,7 +136,7 @@ class MonerooClient implements PaymentGateway
             ? 'Moneroo : MONEROO_SECRET_KEY est une cle de test alors que MONEROO_SANDBOX=false.'
             : 'Moneroo : MONEROO_SECRET_KEY est une cle reelle alors que MONEROO_SANDBOX=true.');
 
-        throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Reessayez plus tard.', 503);
+        throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Réessayez plus tard.', 503);
     }
 
     /** Le client n'est envoye que vers Moneroo. */
@@ -202,7 +202,7 @@ class MonerooClient implements PaymentGateway
         }
 
         if ($response?->status() === 401) {
-            Log::error('Moneroo refuse la cle : verifier MONEROO_SECRET_KEY.');
+            Log::error('Moneroo refuse la clé : vérifier MONEROO_SECRET_KEY.');
         }
 
         return new MonerooTransaction(

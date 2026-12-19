@@ -72,10 +72,10 @@ export default function DeadlineCountdown({
               minute: "2-digit"
             })}
           </p>
-          <p className="mt-1 text-[10px] uppercase tracking-widest opacity-60">{label}</p>
+          <p className="mt-1 text-xs opacity-60">{label}</p>
 
           {expired ? (
-            <p className="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/15 px-3 py-2 text-[11px] font-bold">
+            <p className="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/15 px-3 py-2 text-xs font-bold">
               Délai expiré : le paiement est fermé et l&apos;appartement est de nouveau proposé à la
               location.
             </p>
@@ -87,19 +87,17 @@ export default function DeadlineCountdown({
                     key={item.label}
                     className="rounded-xl border border-current/10 bg-white/5 px-3 py-2 text-center"
                   >
-                    <p className="font-display text-lg font-bold leading-none">
+                    <p className="font-display text-lg font-bold leading-tight">
                       {String(item.value).padStart(2, "0")}
                     </p>
-                    <p className="mt-1 text-[8px] font-black uppercase tracking-widest opacity-55">
-                      {item.label}
-                    </p>
+                    <p className="mt-1 text-xs font-semibold opacity-55">{item.label}</p>
                   </div>
                 ))}
               </div>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-current/10">
                 <div
                   className={cn(
-                    "h-full rounded-full transition-all duration-500",
+                    "h-full rounded-full transition-colors duration-500",
                     urgent ? "bg-terracotta" : "bg-gold"
                   )}
                   style={{ width: `${Math.max(0, Math.min(100, (remainingMs / totalMs) * 100))}%` }}

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { api, Payment, Reservation } from "@/lib/api";
 import { paymentMethodLabel } from "@/lib/reservationDisplay";
 import { useAuth } from "@/context/AuthContext";
+import { CONTACT_EMAIL, CONTACT_PHONE } from "@/lib/site";
 
 type DocumentType = "booking" | "deposit" | "stay-voucher" | "stay" | "cancellation";
 
@@ -28,8 +29,8 @@ const hotel = {
   name: "LE MANOIR",
   tagline: "Ce lieu a été façonné par des mains, porté par des cœurs...",
   address: "Cotonou, Bénin",
-  phone: "+229 01 00 00 00 00",
-  email: "contact@manoir.com"
+  phone: CONTACT_PHONE,
+  email: CONTACT_EMAIL
 };
 
 const formatCurrency = (value = 0) => `${Number(value || 0).toLocaleString("fr-FR")} FCFA`;

@@ -673,7 +673,7 @@ export default function PaymentPanel({
         disabled={busy}
         aria-busy={busy}
         className={cn(
-          "flex w-full items-center justify-center gap-3 rounded-full bg-gradient-to-br from-gold-light to-gold font-bold uppercase tracking-[0.2em] text-night shadow-lg shadow-gold/20 transition-all duration-300 ease-out",
+          "flex w-full items-center justify-center gap-3 rounded-full bg-gold font-bold text-night shadow-lg shadow-gold/20 transition-all duration-300 ease-out",
           "hover:brightness-105 disabled:cursor-not-allowed",
           busy ? "scale-[1.04] py-5 text-sm" : "py-4 text-xs",
           phase === "waiting" ? "hidden" : ""

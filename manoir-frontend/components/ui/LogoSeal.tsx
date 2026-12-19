@@ -14,8 +14,8 @@ type LogoSealProps = {
 };
 
 /**
- * Sceau circulaire "liquid glass" du Manoir. Au clic, ouvre le logo en grand
- * dans une lightbox, en conservant les bords glassmorphisme circulaires.
+ * Sceau circulaire du Manoir. Au clic, ouvre le logo en grand
+ * dans une lightbox, en conservant son bord circulaire.
  * Fermeture : bouton X, clic à côté du logo ou touche Échap.
  */
 export default function LogoSeal({
@@ -29,12 +29,10 @@ export default function LogoSeal({
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
-    document.body.classList.toggle("overlay-open", open);
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
     if (open) document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
-      document.body.classList.remove("overlay-open");
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
@@ -47,10 +45,7 @@ export default function LogoSeal({
         aria-label="Agrandir le logo Le Manoir"
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.96 }}
-        className={cn(
-          "glass-warm glass-edge animate-float group relative cursor-zoom-in rounded-full p-1.5 shadow-glass",
-          className
-        )}
+        className={cn("glass-warm group relative cursor-zoom-in rounded-full p-1.5", className)}
       >
         <span
           className={cn(
@@ -75,56 +70,55 @@ export default function LogoSeal({
           du z-index du hero, passe sous la navbar fixe, et le X ne répond plus. */}
       {mounted &&
         createPortal(
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            key="logo-lightbox"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Logo Le Manoir"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3 }}
-            onClick={() => setOpen(false)}
-            className="on-dark fixed inset-0 z-[200] grid cursor-zoom-out place-items-center bg-night/95 p-6 backdrop-blur-2xl"
-          >
-            <motion.div
-              initial={{ scale: 0.6, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.7, opacity: 0 }}
-              transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-              onClick={(event) => event.stopPropagation()}
-              className="glass-warm glass-edge relative grid aspect-square w-[min(84vw,84vh,540px)] cursor-default place-items-center rounded-full p-3 shadow-glass-lg"
-            >
-              <span className="grid size-full place-items-center overflow-hidden rounded-full border border-gold/40 bg-cream">
-                <Image
-                  src="/assets/logo.jpg"
-                  alt="Le Manoir"
-                  width={900}
-                  height={900}
-                  className="size-full object-cover"
-                  priority
-                />
-              </span>
-              <span className="sheen" />
-            </motion.div>
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                key="logo-lightbox"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Logo Le Manoir"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3 }}
+                onClick={() => setOpen(false)}
+                className="on-dark fixed inset-0 z-[200] grid cursor-zoom-out place-items-center bg-night/95 p-6 backdrop-blur-2xl"
+              >
+                <motion.div
+                  initial={{ scale: 0.6, opacity: 0, y: 20 }}
+                  animate={{ scale: 1, opacity: 1, y: 0 }}
+                  exit={{ scale: 0.7, opacity: 0 }}
+                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                  onClick={(event) => event.stopPropagation()}
+                  className="glass-warm relative grid aspect-square w-[min(84vw,84vh,540px)] cursor-default place-items-center rounded-full p-3"
+                >
+                  <span className="grid size-full place-items-center overflow-hidden rounded-full border border-gold/40 bg-cream">
+                    <Image
+                      src="/assets/logo.jpg"
+                      alt="Le Manoir"
+                      width={900}
+                      height={900}
+                      className="size-full object-cover"
+                      priority
+                    />
+                  </span>
+                </motion.div>
 
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                setOpen(false);
-              }}
-              aria-label="Fermer"
-              autoFocus
-              className="absolute right-4 top-4 z-10 grid size-12 place-items-center rounded-full border border-gold/40 bg-night/60 text-cream transition hover:border-gold hover:bg-gold/15 md:right-6 md:top-6"
-            >
-              <X size={22} />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>,
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setOpen(false);
+                  }}
+                  aria-label="Fermer"
+                  autoFocus
+                  className="absolute right-4 top-4 z-10 grid size-12 place-items-center rounded-full border border-gold/40 bg-night/60 text-cream transition hover:border-gold hover:bg-gold/15 md:right-6 md:top-6"
+                >
+                  <X size={22} />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>,
           document.body
         )}
     </>

@@ -23,7 +23,7 @@ class FedaPayClient implements PaymentGateway
     /** Cle de `custom_metadata` qui porte la reference de notre paiement. */
     public const PAYMENT_REFERENCE_KEY = 'manoir_payment';
 
-    private const UNAVAILABLE_MESSAGE = 'Le service de paiement ne repond pas. Aucun montant n\'a ete debite : reessayez dans un instant.';
+    private const UNAVAILABLE_MESSAGE = 'Le service de paiement ne répond pas. Aucun montant n\'a été débité : réessayez dans un instant.';
 
     public function name(): string
     {

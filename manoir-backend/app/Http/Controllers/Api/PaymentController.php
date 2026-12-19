@@ -27,7 +27,7 @@ use Illuminate\Http\Request;
 class PaymentController extends Controller
 {
     /** Message d'echec montre au client, sans detail technique du prestataire. */
-    private const PUBLIC_FAILURE_MESSAGE = 'Le paiement n\'a pas abouti. Aucun montant n\'a ete valide : vous pouvez reessayer.';
+    private const PUBLIC_FAILURE_MESSAGE = 'Le paiement n\'a pas abouti. Aucun montant n\'a été validé : vous pouvez réessayer.';
 
     public function __construct(private readonly PaymentService $payments) {}
 
@@ -132,7 +132,7 @@ class PaymentController extends Controller
         $payment->loadMissing(['reservation', 'stayExtension', 'voucher']);
 
         $message = match ($payment->status) {
-            Payment::STATUS_SUCCESS => 'Paiement confirme. Votre Bon de Sejour est disponible.',
+            Payment::STATUS_SUCCESS => 'Paiement confirmé. Votre Bon de Séjour est disponible.',
             Payment::STATUS_FAILED => self::PUBLIC_FAILURE_MESSAGE,
             default => 'Finalisez le paiement dans la fenetre de paiement.',
         };

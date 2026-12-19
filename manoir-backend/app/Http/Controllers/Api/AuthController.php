@@ -89,7 +89,7 @@ class AuthController extends Controller
             $this->securityLogger->info('auth.register_unverified_email', ['user_id' => $existing->id]);
 
             return response()->json([
-                'message' => 'Un compte en attente de confirmation existe deja pour cette adresse : nous venons de vous renvoyer le lien de confirmation.',
+                'message' => 'Un compte en attente de confirmation existe déjà pour cette adresse : nous venons de vous renvoyer le lien de confirmation.',
                 'email' => $existing->email,
                 'verification_required' => true,
                 'already_pending' => true,
@@ -110,7 +110,7 @@ class AuthController extends Controller
         $this->securityLogger->info('auth.registered', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Compte cree. Un lien de confirmation vient d\'etre envoye a votre adresse e-mail.',
+            'message' => 'Compte créé. Un lien de confirmation vient d\'être envoyé à votre adresse e-mail.',
             'email' => $user->email,
             'verification_required' => true,
         ], 202);
@@ -164,13 +164,13 @@ class AuthController extends Controller
         $user = User::where('email', $request->validated('email'))->first();
 
         return match ($this->consumeVerificationToken($user, $request->validated('token'))) {
-            'verified' => $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmee. Bienvenue !'),
+            'verified' => $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmée. Bienvenue !'),
             'already_verified' => response()->json([
-                'message' => 'Cette adresse est deja confirmee. Connectez-vous pour acceder a votre espace.',
+                'message' => 'Cette adresse est déjà confirmée. Connectez-vous pour accéder à votre espace.',
                 'reason' => 'already_verified',
             ], 409),
             default => response()->json([
-                'message' => 'Ce lien de confirmation est invalide ou a expire. Demandez-en un nouveau.',
+                'message' => 'Ce lien de confirmation est invalide ou a expiré. Demandez-en un nouveau.',
                 'reason' => 'invalid_link',
             ], 422),
         };
@@ -226,7 +226,7 @@ class AuthController extends Controller
         }
 
         return response()->json([
-            'message' => 'Si un compte en attente de confirmation existe pour cette adresse, un nouveau lien vient d\'y etre envoye.',
+            'message' => 'Si un compte en attente de confirmation existe pour cette adresse, un nouveau lien vient d\'y être envoyé.',
             'expires_in_minutes' => EmailVerificationCode::DUREE_MINUTES,
         ]);
     }
@@ -261,7 +261,7 @@ class AuthController extends Controller
             $this->safely(fn () => $user->sendEmailVerificationNotification());
 
             return response()->json([
-                'message' => 'Confirmez votre adresse e-mail : un nouveau lien de confirmation vient de vous etre envoye.',
+                'message' => 'Confirmez votre adresse e-mail : un nouveau lien de confirmation vient de vous être envoyé.',
                 'reason' => 'email_not_verified',
                 'email' => $user->email,
             ], 403);
@@ -285,7 +285,7 @@ class AuthController extends Controller
         $user = $claims ? User::find((int) $claims['sub']) : null;
 
         if (! $user || ! $user->hasTwoFactorEnabled()) {
-            return response()->json(['message' => 'Session de connexion expiree. Recommencez.'], 401);
+            return response()->json(['message' => 'Session de connexion expirée. Recommencez.'], 401);
         }
 
         $throttleKey = '2fa:'.$user->id;
@@ -302,7 +302,7 @@ class AuthController extends Controller
             $this->throttle->recordFailure($throttleKey, $request);
             $this->securityLogger->warning('auth.two_factor_failed', ['user_id' => $user->id]);
 
-            return response()->json(['message' => 'Code de verification incorrect.'], 422);
+            return response()->json(['message' => 'Code de vérification incorrect.'], 422);
         }
 
         $this->throttle->clear($throttleKey);
@@ -328,7 +328,7 @@ class AuthController extends Controller
         if (! $identity) {
             $this->securityLogger->warning('auth.google_token_rejected');
 
-            return response()->json(['message' => 'Connexion Google impossible. Reessayez.'], 401);
+            return response()->json(['message' => 'Connexion Google impossible. Réessayez.'], 401);
         }
 
         $user = User::where('google_id', $identity['sub'])->first()
@@ -402,7 +402,7 @@ class AuthController extends Controller
                 // Un autre onglet vient de renouveler : ses cookies sont deja
                 // en place, il suffit de rejouer la requete.
                 return response()->json([
-                    'message' => 'Session deja renouvelee.',
+                    'message' => 'Session déjà renouvelée.',
                     'reason' => 'refresh_in_progress',
                 ], 409);
             }
@@ -482,7 +482,7 @@ class AuthController extends Controller
         $minutes = max(1, (int) ceil($retryAfter / 60));
 
         return response()->json([
-            'message' => "Trop de tentatives. Reessayez dans {$minutes} minute(s).",
+            'message' => "Trop de tentatives. Réessayez dans {$minutes} minute(s).",
             'retry_after' => $retryAfter,
         ], 429, ['Retry-After' => (string) $retryAfter]);
     }

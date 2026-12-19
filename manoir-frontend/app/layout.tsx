@@ -3,7 +3,7 @@ import { Bricolage_Grotesque, Inter } from "next/font/google";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import SiteChrome from "@/components/layout/SiteChrome";
-import AmbientBackground from "@/components/visual/AmbientBackground";
+import MotionProvider from "@/components/ui/MotionProvider";
 import NavigationProgress from "@/components/ui/NavigationProgress";
 import { AuthProvider } from "@/context/AuthContext";
 import { ToastProvider } from "@/context/ToastContext";
@@ -72,19 +72,20 @@ export default function RootLayout({
         suppressHydrationWarning
         className="relative min-h-screen bg-night font-body text-cream/90 antialiased"
       >
-        <AmbientBackground />
         <NavigationProgress />
-        <AuthProvider>
-          <ToastProvider>
-            <SiteChrome>
-              <Navbar />
-            </SiteChrome>
-            {children}
-            <SiteChrome>
-              <Footer />
-            </SiteChrome>
-          </ToastProvider>
-        </AuthProvider>
+        <MotionProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <SiteChrome>
+                <Navbar />
+              </SiteChrome>
+              {children}
+              <SiteChrome>
+                <Footer />
+              </SiteChrome>
+            </ToastProvider>
+          </AuthProvider>
+        </MotionProvider>
       </body>
     </html>
   );

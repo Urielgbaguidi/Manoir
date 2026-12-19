@@ -1,280 +1,155 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  CalendarCheck,
-  CheckCircle2,
-  Clock3,
-  CreditCard,
-  FileText,
-  ShieldCheck,
-  UserPlus,
-  XCircle
-} from "lucide-react";
+import type { ReservationStatus } from "@/lib/api";
+import { statusLabels } from "@/lib/reservationDisplay";
 
-const reservationSteps = [
+const steps = [
   {
-    title: "Dates et appartement",
-    text: "Le client consulte les categories, les photos, les videos et le prix par nuit, choisit l'appartement precis qui l'interesse puis ses dates d'arrivee et de depart. La disponibilite s'affiche aussitot.",
-    icon: CalendarCheck
+    title: "Choisissez l'appartement et vos dates",
+    text: "Regardez les photos, les vidéos et le prix par nuit. La disponibilité s'affiche aussitôt."
   },
   {
-    title: "Vos informations",
-    text: "Le client se connecte ou cree son compte (email confirme et telephone obligatoires), indique le nombre de voyageurs et ses demandes speciales, puis verifie le recapitulatif.",
-    icon: UserPlus
+    title: "Complétez vos informations",
+    text: "Connectez-vous ou créez un compte, avec un e-mail confirmé et un numéro de téléphone. Indiquez le nombre de voyageurs."
   },
   {
-    title: "Demande envoyee",
-    text: "La demande est gratuite : rien n'est paye a cette etape. Elle passe en attente de validation par l'equipe du Manoir, et le client est prevenu par email des qu'elle est traitee.",
-    icon: FileText
+    title: "Envoyez votre demande",
+    text: "C'est gratuit : rien n'est payé à cette étape. L'équipe du Manoir l'étudie et vous prévient par e-mail."
   },
   {
-    title: "Paiement du sejour",
-    text: "Une fois la demande validee, le paiement s'ouvre dans l'espace client, avec une heure limite. Le client regle le sejour complet en ligne, par Mobile Money ou par carte bancaire.",
-    icon: CreditCard
+    title: "Payez votre séjour",
+    text: "Une fois la demande validée, réglez le séjour complet dans votre espace client, par Mobile Money ou par carte, avant l'heure limite affichée."
   },
   {
-    title: "Confirme et Bon de Sejour",
-    text: "Des que le paiement est confirme, la reservation est confirmee et le Bon de Sejour est disponible au telechargement. Il est a presenter a l'arrivee.",
-    icon: CheckCircle2
+    title: "Recevez votre Bon de Séjour",
+    text: "Il est prêt à télécharger dès que le paiement est confirmé. Présentez-le à votre arrivée."
   }
 ];
 
-const keyRules = [
+const questions = [
   {
-    title: "Validation avant paiement",
-    text: "Aucun paiement n'est demande a l'envoi de la demande. Le paiement ne s'ouvre qu'apres validation par l'equipe du Manoir.",
-    icon: ShieldCheck
+    question: "Et si je dépasse le délai de paiement ?",
+    answer:
+      "La demande expire et l'appartement est remis à la location. C'est aussi le cas si la date d'arrivée passe sans paiement. Vous pouvez refaire une demande."
   },
   {
-    title: "Delai de paiement",
-    text: "Apres validation, le sejour doit etre regle avant l'heure limite affichee. Passe ce delai, ou si la date d'arrivee est depassee, la demande expire et l'appartement est remis a la location.",
-    icon: Clock3
+    question: "Puis-je annuler ?",
+    answer:
+      "Oui. Tant que rien n'est payé, l'annulation est sans frais jusqu'au jour de l'arrivée inclus. Un séjour déjà payé s'annule jusqu'à la veille de l'arrivée : vous indiquez votre motif et l'équipe vous contacte pour la suite."
   },
   {
-    title: "Annulation",
-    text: "Une demande pas encore payee peut etre annulee sans frais jusqu'au jour de l'arrivee inclus. Un sejour deja paye s'annule jusqu'a la veille de l'arrivee, avec un motif transmis a l'equipe du Manoir.",
-    icon: XCircle
+    question: "Puis-je prolonger mon séjour ?",
+    answer:
+      "Oui, après au moins une journée sur place et avant votre date de départ. L'équipe valide la demande, vous la réglez en ligne, puis un nouveau Bon de Séjour est émis."
   },
   {
-    title: "Prolongation du sejour",
-    text: "Pendant un sejour paye, apres au moins une journee sur place et avant la date de depart, le client peut demander une prolongation. Elle est validee par l'equipe, puis reglee en ligne : un nouveau Bon de Sejour est alors emis.",
-    icon: CalendarCheck
+    question: "Comment est calculé le prix ?",
+    answer:
+      "Nombre de nuits multiplié par le prix par nuit, payé en une fois. Chaque paiement est vérifié auprès du prestataire avant d'être confirmé."
   }
 ];
 
-const statusRows = [
-  [
-    "EN_ATTENTE",
-    "La demande est envoyee et attend la validation de l'equipe du Manoir. Rien n'est a payer."
-  ],
-  [
-    "VALIDEE_PAIEMENT_REQUIS",
-    "La demande est validee. Le paiement du sejour est ouvert dans l'espace client et doit etre fait avant l'heure limite affichee."
-  ],
-  ["SEJOUR_PAYE", "Le sejour est paye et confirme. Le Bon de Sejour est disponible."],
-  ["CONFIRMEE", "Ancien parcours : reservation confirmee par le versement d'un acompte."],
-  ["REFUSEE", "La demande a ete refusee par l'administration."],
-  [
-    "EXPIREE",
-    "Le delai de paiement est depasse, ou la date d'arrivee est passee sans paiement. Le paiement est ferme et l'appartement est libere."
-  ],
-  ["ANNULEE", "Le client a annule sa demande avant le debut du sejour."],
-  [
-    "LIBEREE",
-    "L'occupation a ete terminee par l'administration. L'appartement est de nouveau disponible."
-  ]
+// Les libellés sont ceux de l'espace client : le guide ne peut pas en diverger.
+const statuses: Array<[ReservationStatus, string]> = [
+  ["EN_ATTENTE", "L'équipe du Manoir étudie votre demande. Rien n'est à payer."],
+  ["VALIDEE_PAIEMENT_REQUIS", "Votre demande est validée. Payez avant l'heure limite affichée."],
+  ["SEJOUR_PAYE", "Votre séjour est confirmé et le Bon de Séjour est disponible."],
+  ["REFUSEE", "L'équipe n'a pas pu accepter la demande. Le motif vous est envoyé."],
+  ["EXPIREE", "Le délai de paiement ou la date d'arrivée est passé. L'appartement est libéré."],
+  ["ANNULEE", "Vous avez annulé avant le début du séjour."],
+  ["LIBEREE", "Votre séjour est fini, l'appartement est de nouveau disponible."]
 ];
 
-const documentRows = [
-  ["Bon de Sejour", "Emis automatiquement des que le paiement du sejour est confirme."],
-  [
-    "Bon de Sejour de prolongation",
-    "Emis pour chaque prolongation payee, avec la nouvelle date de depart."
-  ],
-  ["Bon d'Annulation", "Visible si le client annule sa reservation."]
-];
+const sectionTitle =
+  "font-display text-[clamp(2rem,4vw,3.25rem)] font-semibold leading-[1.05] tracking-[-0.03em]";
 
 export default function HowToReservePage() {
   return (
-    <main className="relative min-h-screen px-6 py-32 text-cream md:px-10">
+    <main className="relative min-h-screen px-4 pb-24 pt-28 text-cream sm:px-6 md:px-10 md:pb-32 md:pt-36">
       <div className="mx-auto max-w-7xl">
-        <section className="grid gap-10 border-b border-gold/15 pb-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+        <header className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div>
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-gold/25 bg-white/5 px-4 py-2 backdrop-blur-md">
-              <FileText className="h-4 w-4 text-gold-light" />
-              <span className="text-[10px] font-semibold uppercase tracking-[0.32em] text-cream/85">
-                Guide client
-              </span>
-            </div>
-            <h1 className="font-display text-[clamp(3rem,8vw,7rem)] font-semibold uppercase leading-[0.88] tracking-[-0.045em] text-cream">
-              Comment <span className="text-gradient-gold">reserver</span> au Manoir
+            <h1 className="max-w-4xl font-display text-[clamp(2.4rem,6vw,4.75rem)] font-semibold leading-[1.02] tracking-[-0.04em]">
+              Comment réserver au Manoir
             </h1>
-            <p className="mt-6 max-w-3xl text-lg leading-8 text-cream/70">
-              Cette page explique tout le parcours : choix de l'appartement et des dates, envoi de
-              la demande, validation par l'equipe du Manoir, paiement en ligne du sejour, Bon de
-              Sejour, annulation et prolongation.
+            <p className="mt-5 max-w-xl text-lg leading-8 text-cream/75">
+              Demander est gratuit. Vous ne payez qu&apos;après la validation de l&apos;équipe.
             </p>
           </div>
+          <Link
+            href="/rooms"
+            className="inline-flex h-12 w-fit items-center justify-center whitespace-nowrap rounded-full bg-gold px-7 text-[15px] font-semibold text-night transition-colors hover:bg-gold-light"
+          >
+            Voir les appartements
+          </Link>
+        </header>
 
-          <div className="glass-dark glass-edge rounded-2xl p-7 text-cream">
-            <div className="flex items-start gap-4">
-              <Clock3 className="mt-1 h-6 w-6 flex-shrink-0 text-gold-light" />
-              <div>
-                <h2 className="font-display text-3xl font-semibold uppercase leading-none">
-                  Payer apres <span className="text-gradient-gold">validation</span>
-                </h2>
-                <p className="mt-4 text-sm leading-7 text-cream/70">
-                  Envoyer une demande est gratuit. Des qu'elle est validee, vous etes prevenu par
-                  email et le paiement du sejour s'ouvre dans votre espace client, avec une heure
-                  limite. Passe ce delai sans paiement, la demande expire et l'appartement repart a
-                  la location.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="py-14">
-          <div className="mb-8 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="eyebrow">Processus</p>
-              <h2 className="mt-3 font-display text-4xl font-semibold uppercase text-cream md:text-5xl">
-                Les <span className="text-gradient-gold">etapes</span>
-              </h2>
-            </div>
-            <Link
-              href="/rooms"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-6 py-4 text-xs font-bold uppercase tracking-[0.22em] text-night transition hover:brightness-105"
-            >
-              Voir les appartements <ArrowRight size={16} />
-            </Link>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {reservationSteps.map((step, index) => (
-              <article
+        <section className="mt-16 md:mt-24" aria-labelledby="etapes">
+          <h2 id="etapes" className="sr-only">
+            Les étapes
+          </h2>
+          <ol className="border-b border-gold/25">
+            {steps.map((step, index) => (
+              <li
                 key={step.title}
-                className="glass-warm glass-edge glass-hover rounded-2xl p-6"
+                className="grid gap-x-8 gap-y-2 border-t border-gold/25 py-8 md:grid-cols-[4rem_minmax(0,5fr)_minmax(0,6fr)] md:items-baseline md:py-10"
               >
-                <div className="mb-7 flex items-center justify-between">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-gold/70">
-                    Etape {index + 1}
-                  </span>
-                  <span className="grid size-11 place-items-center rounded-full bg-gradient-to-br from-gold-light to-gold text-night">
-                    <step.icon size={18} />
-                  </span>
-                </div>
-                <h3 className="font-display text-3xl font-semibold uppercase leading-none text-cream">
+                <span
+                  aria-hidden
+                  className="font-display text-4xl font-semibold tabular-nums leading-none text-gold-light"
+                >
+                  {index + 1}
+                </span>
+                <h3 className="font-display text-[clamp(1.5rem,2.4vw,2rem)] font-semibold leading-tight tracking-[-0.02em]">
                   {step.title}
                 </h3>
-                <p className="mt-4 text-sm leading-7 text-cream/70">{step.text}</p>
-              </article>
+                <p className="max-w-[36rem] text-[17px] leading-8 text-cream/75">{step.text}</p>
+              </li>
             ))}
-          </div>
+          </ol>
         </section>
 
-        <section className="border-y border-gold/15 py-12">
-          <div className="mb-8">
-            <p className="eyebrow">Regles importantes</p>
-            <h2 className="mt-3 font-display text-4xl font-semibold uppercase text-cream md:text-5xl">
-              A <span className="text-gradient-gold">retenir</span>
-            </h2>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {keyRules.map((rule) => (
-              <article
-                key={rule.title}
-                className="glass-warm glass-edge glass-hover rounded-2xl p-6"
+        <section className="mt-24 grid gap-10 md:mt-36 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+          <h2 id="questions" className={`${sectionTitle} scroll-mt-28`}>
+            Les questions fréquentes
+          </h2>
+          <div className="border-b border-gold/25">
+            {questions.map((item, index) => (
+              <details
+                key={item.question}
+                open={index === 0}
+                className="group border-t border-gold/25"
               >
-                <span className="mb-5 grid size-11 place-items-center rounded-full bg-gradient-to-br from-gold-light to-gold text-night">
-                  <rule.icon size={18} />
-                </span>
-                <h3 className="font-display text-2xl font-semibold uppercase leading-none text-cream">
-                  {rule.title}
-                </h3>
-                <p className="mt-4 text-sm leading-7 text-cream/70">{rule.text}</p>
-              </article>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 font-display text-xl font-semibold [&::-webkit-details-marker]:hidden">
+                  {item.question}
+                  <span aria-hidden className="text-2xl font-normal leading-none text-gold-light">
+                    <span className="group-open:hidden">+</span>
+                    <span className="hidden group-open:inline">−</span>
+                  </span>
+                </summary>
+                <p className="max-w-[40rem] pb-6 text-[17px] leading-8 text-cream/75">
+                  {item.answer}
+                </p>
+              </details>
             ))}
           </div>
         </section>
 
-        <section className="grid gap-6 py-12 lg:grid-cols-[0.85fr_1.15fr]">
-          <div className="glass-warm glass-edge rounded-2xl p-7">
-            <h2 className="font-display text-4xl font-semibold uppercase leading-none text-cream">
-              Paiements et <span className="text-gradient-gold">documents</span>
-            </h2>
-            <div className="mt-7 space-y-5 text-sm leading-7 text-cream/70">
-              <p>
-                Le sejour se paie en une fois, apres validation de la demande : nombre de nuits
-                multiplie par le prix par nuit. Mobile Money ou carte bancaire, sur une
-                plateforme de paiement securisee.
-              </p>
-              <p>
-                Le paiement est toujours verifie aupres du prestataire de paiement avant d'etre
-                confirme. Le Bon de Sejour est ensuite disponible dans l'espace client.
-              </p>
-            </div>
-            <div className="mt-7 divide-y divide-gold/10 rounded-2xl border border-gold/15 bg-white/5">
-              {documentRows.map(([title, text]) => (
-                <div key={title} className="p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold/80">
-                    {title}
-                  </p>
-                  <p className="mt-1 text-sm leading-6 text-cream/60">{text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="glass-warm glass-edge rounded-2xl p-7">
-            <h2 className="font-display text-4xl font-semibold uppercase leading-none text-cream">
-              Statuts de <span className="text-gradient-gold">suivi</span>
-            </h2>
-            <div className="mt-6 divide-y divide-gold/10">
-              {statusRows.map(([status, description]) => (
-                <div key={status} className="grid gap-2 py-4 md:grid-cols-[0.45fr_1fr]">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold/80">
-                    {status}
-                  </p>
-                  <p className="text-sm leading-6 text-cream/70">{description}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-6 py-10 md:grid-cols-2">
-          <div className="glass-edge rounded-2xl border border-terracotta/25 bg-terracotta/10 p-7">
-            <div className="flex items-start gap-4">
-              <XCircle className="mt-1 h-6 w-6 flex-shrink-0 text-terracotta-light" />
-              <div>
-                <h2 className="font-display text-3xl font-semibold uppercase text-cream">
-                  Annulation
-                </h2>
-                <p className="mt-3 text-sm leading-7 text-cream/70">
-                  Une demande en attente de validation ou de paiement peut etre annulee sans frais
-                  jusqu'au jour de l'arrivee inclus : l'appartement se relibere aussitot. Un
-                  sejour deja paye s'annule jusqu'a la veille de l'arrivee : vous donnez votre motif
-                  et l'equipe du Manoir vous contacte pour la suite.
-                </p>
+        <section className="mt-24 md:mt-32">
+          <h2 className={sectionTitle}>Suivre votre demande</h2>
+          <p className="mt-4 max-w-xl text-[17px] leading-8 text-cream/75">
+            Votre espace client affiche toujours où vous en êtes.
+          </p>
+          <dl className="glass-warm mt-8 rounded-2xl px-5 md:px-8">
+            {statuses.map(([status, text], index) => (
+              <div
+                key={status}
+                className={`grid gap-1 py-5 md:grid-cols-[16rem_minmax(0,1fr)] md:gap-8 ${index > 0 ? "border-t border-gold/15" : ""}`}
+              >
+                <dt className="text-base font-semibold">{statusLabels[status]}</dt>
+                <dd className="text-base leading-7 text-cream/75">{text}</dd>
               </div>
-            </div>
-          </div>
-
-          <div className="glass-edge rounded-2xl border border-olive/30 bg-olive/10 p-7">
-            <div className="flex items-start gap-4">
-              <CheckCircle2 className="mt-1 h-6 w-6 flex-shrink-0 text-olive-light" />
-              <div>
-                <h2 className="font-display text-3xl font-semibold uppercase text-cream">
-                  Espace <span className="text-gradient-gold">client</span>
-                </h2>
-                <p className="mt-3 text-sm leading-7 text-cream/70">
-                  L'espace client suit chaque demande etape par etape : validation, paiement avec
-                  compte a rebours, Bons de Sejour, historique, profil et demandes de prolongation.
-                </p>
-              </div>
-            </div>
-          </div>
+            ))}
+          </dl>
         </section>
       </div>
     </main>

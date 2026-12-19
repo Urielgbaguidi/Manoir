@@ -172,7 +172,7 @@ export default function NavigationProgress() {
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[200] h-[3px]">
       <div
-        className="h-full bg-gradient-to-r from-gold-light via-gold to-olive-light transition-[width] duration-200 ease-out"
+        className="h-full bg-gold transition-[width] duration-200 ease-out"
         style={{
           width: `${progression}%`,
           boxShadow: "0 0 10px rgba(196, 154, 74, 0.65)"

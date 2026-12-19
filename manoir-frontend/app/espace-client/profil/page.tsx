@@ -72,7 +72,7 @@ export default function ProfilePage() {
             </div>
 
             <div className="mt-5 flex items-center gap-4 sm:gap-6">
-              <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-xl font-semibold text-night sm:size-20 sm:text-2xl">
+              <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-gold text-xl font-semibold text-night sm:size-20 sm:text-2xl">
                 {initialsOf(user.name)}
               </span>
               <div className="flex min-w-0 flex-col gap-1">

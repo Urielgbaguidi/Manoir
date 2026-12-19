@@ -24,7 +24,7 @@ class RoomCategoryController extends Controller
         $roomCategory = RoomCategory::findBySlugOrType($category);
 
         if (! $roomCategory) {
-            return response()->json(['message' => 'Categorie introuvable.'], 404);
+            return response()->json(['message' => 'Catégorie introuvable.'], 404);
         }
 
         return response()->json($this->withUnits($roomCategory));
@@ -41,7 +41,7 @@ class RoomCategoryController extends Controller
         $roomCategory = RoomCategory::findBySlugOrType($category);
 
         if (! $roomCategory) {
-            return response()->json(['message' => 'Categorie introuvable.'], 404);
+            return response()->json(['message' => 'Catégorie introuvable.'], 404);
         }
 
         $nights = max(1, Carbon::parse($request->check_in)->diffInDays(Carbon::parse($request->check_out)));

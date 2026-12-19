@@ -24,7 +24,7 @@ class ReservationApproved extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Votre demande a ete acceptee - Le Manoir',
+            subject: 'Votre demande a été acceptée - Le Manoir',
         );
     }
 
@@ -36,18 +36,18 @@ class ReservationApproved extends Mailable
 
         return new Content(
             htmlString: "
-                <h2>Votre demande a ete acceptee</h2>
+                <h2>Votre demande a été acceptée</h2>
                 <p>Bonjour {$this->reservation->user->name},</p>
-                <p>Votre demande pour <strong>{$label}</strong> a ete acceptee.</p>
+                <p>Votre demande pour <strong>{$label}</strong> a été acceptée.</p>
                 <ul>
-                    <li>Arrivee : {$this->reservation->check_in}</li>
-                    <li>Depart : {$this->reservation->check_out}</li>
-                    <li>Acompte a regler : {$deposit} FCFA</li>
-                    <li>Montant du sejour : {$stay} FCFA</li>
+                    <li>Arrivée : {$this->reservation->check_in}</li>
+                    <li>Départ : {$this->reservation->check_out}</li>
+                    <li>Acompte à régler : {$deposit} FCFA</li>
+                    <li>Montant du séjour : {$stay} FCFA</li>
                 </ul>
                 <p>Autorisation de payer valable 24h depuis la validation.</p>
-                <p>Connectez-vous a votre espace client pour regler l'acompte et confirmer definitivement votre reservation.</p>
-                <p>L'equipe du Manoir</p>
+                <p>Connectez-vous à votre espace client pour régler l'acompte et confirmer définitivement votre réservation.</p>
+                <p>L'équipe du Manoir</p>
             ",
         );
     }

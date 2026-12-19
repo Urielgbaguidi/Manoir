@@ -81,7 +81,7 @@ function InvitationContent() {
           </div>
           <Link
             href="/auth/login"
-            className="flex h-12 w-full items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-sm font-bold tracking-wide text-night transition hover:brightness-105"
+            className="flex h-12 w-full items-center justify-center rounded-full bg-gold text-sm font-bold text-night transition hover:brightness-105"
           >
             Aller à la connexion
           </Link>

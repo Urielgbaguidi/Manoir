@@ -24,7 +24,7 @@ class ReservationRejected extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Votre demande de reservation - Le Manoir',
+            subject: 'Votre demande de réservation - Le Manoir',
         );
     }
 
@@ -35,13 +35,13 @@ class ReservationRejected extends Mailable
         return new Content(
             htmlString: "
                 <h2>Bonjour {$this->reservation->user->name},</h2>
-                <p>Votre demande pour <strong>{$label}</strong> a ete examinee.</p>
-                <p>Elle ne peut pas etre confirmee pour le motif suivant :</p>
+                <p>Votre demande pour <strong>{$label}</strong> a été examinée.</p>
+                <p>Elle ne peut pas être confirmée pour le motif suivant :</p>
                 <blockquote style='background:#f8f4eb;border-left:4px solid #7f1d1d;padding:12px;margin:16px 0;'>
                     {$this->reservation->admin_notes}
                 </blockquote>
                 <p>Dates demandees : du {$this->reservation->check_in} au {$this->reservation->check_out}</p>
-                <p>L'equipe du Manoir</p>
+                <p>L'équipe du Manoir</p>
             ",
         );
     }

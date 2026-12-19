@@ -124,7 +124,7 @@ export default function EspaceClientAccueil() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="text-balance pt-2 text-center font-display text-[clamp(1.6rem,3.6vw,2.5rem)] font-semibold leading-tight tracking-[-0.02em] text-gradient-gold"
+        className="text-balance pt-2 text-center font-display text-[clamp(1.6rem,3.6vw,2.5rem)] font-semibold leading-tight tracking-[-0.02em]"
       >
         Bienvenue sur votre Espace Client du Manoir
       </motion.h1>
@@ -196,7 +196,7 @@ export default function EspaceClientAccueil() {
           </div>
           <Link
             href={reservationHref(reservation.id)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-5 py-3 text-sm font-bold text-night transition hover:brightness-105"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-semibold text-night transition hover:brightness-105"
           >
             Payer {formatCurrency(stayAmountOf(reservation))}
             <ArrowRight size={16} />
@@ -211,7 +211,7 @@ export default function EspaceClientAccueil() {
       */}
       <div className="grid items-stretch gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,380px)]">
         {/* Informations — façon « annonces » */}
-        <section className="glass-warm glass-edge rounded-3xl p-6 sm:p-8">
+        <section className="glass-warm rounded-3xl p-6 sm:p-8">
           <div className="grid gap-x-10 gap-y-7 text-[15px] leading-7 text-cream/75 md:grid-cols-2">
             <InfoBlock index={1} title="Réservations">
               {loading ? (
@@ -288,19 +288,14 @@ function StatCard({
   href: string;
 }) {
   return (
-    <Link
-      href={href}
-      className="glass-warm glass-edge flex items-start gap-4 rounded-3xl p-5 lg:p-4 xl:p-6"
-    >
+    <Link href={href} className="glass-warm flex items-start gap-4 rounded-3xl p-5 lg:p-4 xl:p-6">
       <span className={cn("grid size-12 shrink-0 place-items-center rounded-2xl", statTones[tone])}>
         <Icon size={22} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-semibold uppercase leading-4 tracking-[0.08em] text-cream/60">
-          {label}
-        </p>
+        <p className="text-xs font-semibold leading-4 text-cream/60">{label}</p>
         <p
-          className="mt-1.5 whitespace-nowrap font-display text-[1.75rem] font-bold leading-none text-cream md:text-xl xl:text-[1.75rem]"
+          className="mt-1.5 whitespace-nowrap font-display text-[1.75rem] font-bold leading-tight text-cream md:text-xl xl:text-[1.75rem]"
           title={value}
         >
           {value}
@@ -343,7 +338,7 @@ function InlineLink({ href, children }: { href: string; children: ReactNode }) {
 
 function HelpCard() {
   return (
-    <div className="glass-warm glass-edge flex h-full flex-col gap-4 rounded-3xl p-6">
+    <div className="glass-warm flex h-full flex-col gap-4 rounded-3xl p-6">
       <div className="flex items-start gap-4">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-olive/15 text-olive-light">
           <LifeBuoy size={22} />
@@ -379,7 +374,7 @@ function NextStayCard({
 
   if (!next) {
     return (
-      <div className="glass-warm glass-edge flex h-full min-h-56 flex-col items-center justify-center rounded-3xl p-6 text-center">
+      <div className="glass-warm flex h-full min-h-56 flex-col items-center justify-center rounded-3xl p-6 text-center">
         <span className="grid size-12 place-items-center rounded-2xl bg-gold/15 text-gold-light">
           <BedDouble size={22} />
         </span>
@@ -387,7 +382,7 @@ function NextStayCard({
         <p className="mt-2 text-sm leading-6 text-cream/65">Aucun séjour à venir pour le moment.</p>
         <Link
           href="/rooms"
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-gradient-to-br from-gold-light to-gold px-5 py-2.5 text-sm font-bold text-night transition hover:brightness-105"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-sm font-bold text-night transition hover:brightness-105"
         >
           Voir nos appartements <ArrowRight size={15} />
         </Link>
@@ -413,7 +408,7 @@ function NextStayCard({
         alt=""
         fill
         sizes="(min-width: 1280px) 380px, (min-width: 768px) 50vw, 100vw"
-        className="object-cover transition duration-700 group-hover:scale-105"
+        className="object-cover"
       />
       <div className="absolute inset-0 bg-gradient-to-t from-night via-night/60 to-night/10" />
       <div className="relative p-5">
@@ -421,7 +416,7 @@ function NextStayCard({
           <span className="eyebrow">Prochain séjour</span>
           <span
             className={cn(
-              "rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+              "rounded-full border px-2.5 py-0.5 text-xs font-bold",
               statusTone(status)
             )}
           >
@@ -431,9 +426,7 @@ function NextStayCard({
         <p className="mt-2 font-display text-xl font-semibold leading-tight text-cream">
           {reservationTitle(reservation)}
         </p>
-        <p className="mt-1 text-sm text-cream/75">
-          du {formatStayPeriod(reservation)}
-        </p>
+        <p className="mt-1 text-sm text-cream/75">du {formatStayPeriod(reservation)}</p>
         {daysLeft !== null && (
           <p className="mt-3 text-sm font-semibold text-gold-light">
             {daysLeft > 1

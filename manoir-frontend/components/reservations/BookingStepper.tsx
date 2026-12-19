@@ -53,8 +53,8 @@ export function StatusStepper({
       <div className="flex items-center gap-3 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-xs text-terracotta-light">
         <XCircle className="h-5 w-5 shrink-0" />
         <div>
-          <p className="font-bold uppercase tracking-wider">{failure}</p>
-          <p className="mt-0.5 text-[11px] text-cream/60">
+          <p className="font-bold">{failure}</p>
+          <p className="mt-0.5 text-xs text-cream/60">
             Vous pouvez faire une nouvelle demande depuis le catalogue.
           </p>
         </div>
@@ -93,7 +93,7 @@ export default function BookingStepper({
         <span aria-hidden className="absolute left-3 right-3 top-3 h-0.5 bg-white/10" />
         <span
           aria-hidden
-          className="absolute left-3 top-3 h-0.5 bg-gradient-to-r from-gold-light to-gold transition-all duration-700"
+          className="absolute left-3 top-3 h-0.5 bg-gold"
           style={{ width: `calc((100% - 1.5rem) * ${allDone ? 1 : progress})` }}
         />
         {labels.map((label, index) => {
@@ -111,7 +111,7 @@ export default function BookingStepper({
                 className={cn(
                   "flex h-6 w-6 items-center justify-center rounded-full border-2",
                   isDone
-                    ? "border-gold bg-gradient-to-br from-gold-light to-gold text-night"
+                    ? "border-gold bg-gold text-night"
                     : isActive
                       ? "border-gold bg-white/5 text-gold-light ring-4 ring-gold/15"
                       : "border-gold/20 bg-white/5 text-cream/35"
@@ -120,14 +120,14 @@ export default function BookingStepper({
                 {isDone ? (
                   <Check className="h-3.5 w-3.5" strokeWidth={3} />
                 ) : (
-                  <span className="text-[9px] font-bold">{index + 1}</span>
+                  <span className="text-xs font-bold">{index + 1}</span>
                 )}
               </span>
               {!compact && (
                 <span
                   aria-hidden
                   className={cn(
-                    "absolute top-8 hidden w-24 text-[9px] uppercase leading-tight tracking-wider sm:block",
+                    "absolute top-8 hidden w-24 text-xs leading-tight sm:block",
                     index === 0
                       ? "left-0 text-left"
                       : index === lastIndex
@@ -143,12 +143,7 @@ export default function BookingStepper({
           );
         })}
       </ol>
-      <p
-        className={cn(
-          "mt-3 text-[10px] font-bold uppercase tracking-[0.18em] text-gold-light",
-          !compact && "sm:hidden"
-        )}
-      >
+      <p className={cn("mt-3 text-xs font-bold text-gold-light", !compact && "sm:hidden")}>
         {allDone
           ? "Parcours terminé"
           : `Étape ${current + 1} sur ${labels.length} · ${labels[current]}`}

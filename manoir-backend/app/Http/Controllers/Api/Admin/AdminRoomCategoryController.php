@@ -23,7 +23,7 @@ class AdminRoomCategoryController extends Controller
         $roomCategory = RoomCategory::findBySlugOrType($category);
 
         if (! $roomCategory) {
-            return response()->json(['message' => 'Categorie introuvable.'], 404);
+            return response()->json(['message' => 'Catégorie introuvable.'], 404);
         }
 
         $data = $request->validate([
@@ -43,7 +43,7 @@ class AdminRoomCategoryController extends Controller
         $roomCategory->update($data);
 
         return response()->json([
-            'message' => 'Categorie mise a jour avec succes.',
+            'message' => 'Catégorie mise à jour avec succès.',
             'category' => $this->withUnits($roomCategory->fresh()),
         ]);
     }
@@ -53,7 +53,7 @@ class AdminRoomCategoryController extends Controller
         $roomCategory = RoomCategory::findBySlugOrType($category);
 
         if (! $roomCategory) {
-            return response()->json(['message' => 'Categorie introuvable.'], 404);
+            return response()->json(['message' => 'Catégorie introuvable.'], 404);
         }
 
         $data = $request->validate([
@@ -69,7 +69,7 @@ class AdminRoomCategoryController extends Controller
 
         $path = $request->file('file')->store("room-categories/{$roomCategory->type}/{$data['kind']}", 'public');
         $url = Storage::url($path);
-        if (!str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
+        if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
             $url = $request->getSchemeAndHttpHost().$url;
         }
         $media = $roomCategory->{$data['kind']} ?? [];
@@ -81,8 +81,8 @@ class AdminRoomCategoryController extends Controller
 
         return response()->json([
             'message' => $data['kind'] === 'images'
-                ? 'Photo ajoutee avec succes.'
-                : 'Video ajoutee avec succes.',
+                ? 'Photo ajoutée avec succès.'
+                : 'Vidéo ajoutée avec succès.',
             'url' => $url,
             'category' => $this->withUnits($roomCategory->fresh()),
         ], 201);

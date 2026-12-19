@@ -44,7 +44,7 @@ class VerifyApiCsrfToken
             $this->securityLogger->warning('auth.csrf_rejected', ['user_id' => $session->user_id]);
 
             return response()->json([
-                'message' => 'Requete refusee. Rechargez la page et reessayez.',
+                'message' => 'Requête refusée. Rechargez la page et réessayez.',
                 'reason' => 'csrf_token_mismatch',
             ], 419);
         }

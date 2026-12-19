@@ -35,7 +35,7 @@ class ReservationController extends Controller
 
         if ($category->is_blocked) {
             return response()->json([
-                'message' => 'Cette categorie est indisponible pour le moment.',
+                'message' => 'Cette catégorie est indisponible pour le moment.',
             ], 422);
         }
 
@@ -71,7 +71,7 @@ class ReservationController extends Controller
 
                 return response()->json([
                     'message' => $libres->isEmpty()
-                        ? 'Cet appartement n\'est pas disponible sur ces dates, et aucun autre de cette categorie ne l\'est non plus.'
+                        ? 'Cet appartement n\'est pas disponible sur ces dates, et aucun autre de cette catégorie ne l\'est non plus.'
                         : 'Cet appartement n\'est pas disponible sur ces dates. Appartement(s) libre(s) : N°'.$libres->join(', N°'),
                     'alternatives' => $libres->all(),
                 ], 422);
@@ -89,7 +89,7 @@ class ReservationController extends Controller
         // Garde-fou: duree de sejour raisonnable.
         if ($nights > (int) config('booking.max_nights', 90)) {
             return response()->json([
-                'message' => 'La duree du sejour ne peut exceder '.config('booking.max_nights', 90).' nuits.',
+                'message' => 'La durée du séjour ne peut excéder '.config('booking.max_nights', 90).' nuits.',
             ], 422);
         }
 
@@ -128,7 +128,7 @@ class ReservationController extends Controller
         $mailer->newReservationRequest($reservation);
 
         return response()->json([
-            'message' => 'Votre demande a bien ete envoyee. Vous serez prevenu par email des sa validation ; aucun paiement n\'est demande avant.',
+            'message' => 'Votre demande a bien été envoyée. Vous serez prévenu par email dès sa validation ; aucun paiement n\'est demandé avant.',
             'reservation' => $reservation->load('room'),
         ], 201);
     }
@@ -262,13 +262,13 @@ class ReservationController extends Controller
 
         if (! $reservation->peutEtreMasquee()) {
             return response()->json([
-                'message' => 'Cette reservation est encore en cours : elle ne peut pas etre retiree de votre historique.',
+                'message' => 'Cette réservation est encore en cours : elle ne peut pas être retirée de votre historique.',
             ], 422);
         }
 
         $reservation->forceFill(['client_hidden_at' => now()])->save();
 
-        return response()->json(['message' => 'Reservation retiree de votre historique.']);
+        return response()->json(['message' => 'Réservation retirée de votre historique.']);
     }
 
     /**
@@ -292,10 +292,10 @@ class ReservationController extends Controller
 
         return response()->json([
             'message' => $nombre === 0
-                ? 'Votre historique est deja vide.'
+                ? 'Votre historique est déjà vide.'
                 : ($nombre === 1
-                    ? 'Une reservation a ete retiree de votre historique.'
-                    : "{$nombre} reservations ont ete retirees de votre historique."),
+                    ? 'Une réservation a été retirée de votre historique.'
+                    : "{$nombre} réservations ont été retirées de votre historique."),
             'hidden' => $nombre,
         ]);
     }
@@ -341,7 +341,7 @@ class ReservationController extends Controller
 
         if (! in_array($reservation->status, Reservation::ACTIVE_STATUSES, true)) {
             return response()->json([
-                'message' => 'Cette reservation ne peut pas etre annulee.',
+                'message' => 'Cette réservation ne peut pas être annulée.',
             ], 422);
         }
 
@@ -366,7 +366,7 @@ class ReservationController extends Controller
         // soir meme. Seule une date d'arrivee DEPASSEE ferme l'annulation.
         if ($reservation->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
             return response()->json([
-                'message' => 'La date d\'arrivee est passee. Cette reservation ne peut plus etre annulee.',
+                'message' => 'La date d\'arrivée est passée. Cette réservation ne peut plus être annulée.',
             ], 422);
         }
 
@@ -395,7 +395,7 @@ class ReservationController extends Controller
         $mailer->reservationCancelled($reservation);
 
         return response()->json([
-            'message' => 'Reservation annulee avec succes.',
+            'message' => 'Réservation annulée avec succès.',
             'reservation' => $reservation,
         ]);
     }

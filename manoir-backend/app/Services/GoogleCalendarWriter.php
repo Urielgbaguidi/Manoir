@@ -271,12 +271,12 @@ class GoogleCalendarWriter
         $client = $reservation->user;
 
         $details = array_filter([
-            'Reservation #'.$reservation->id.' (site web)',
+            'Réservation #'.$reservation->id.' (site web)',
             $client?->name ? 'Client : '.$client->name : null,
-            $client?->phone ? 'Telephone : '.$client->phone : null,
+            $client?->phone ? 'Téléphone : '.$client->phone : null,
             $client?->email ? 'Email : '.$client->email : null,
             $reservation->guests ? 'Personnes : '.$reservation->guests : null,
-            'Arrivee : '.$arrivee->format('d/m/Y').' - Depart : '.$depart->format('d/m/Y'),
+            'Arrivée : '.$arrivee->format('d/m/Y').' - Départ : '.$depart->format('d/m/Y'),
             $reservation->special_requests ? 'Demandes : '.$reservation->special_requests : null,
         ]);
 

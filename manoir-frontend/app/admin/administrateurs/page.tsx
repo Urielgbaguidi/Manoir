@@ -156,7 +156,7 @@ function AdministratorsContent() {
           <button
             type="button"
             onClick={() => firstNameRef.current?.focus()}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold px-4 text-sm font-bold text-night transition hover:brightness-105"
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-gold px-4 text-sm font-bold text-night transition hover:brightness-105"
           >
             <UserPlus size={17} />
             Inviter un administrateur
@@ -413,7 +413,7 @@ function InviteCard({
         <button
           type="submit"
           disabled={sending}
-          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-gold-light to-gold text-sm font-bold text-night transition hover:brightness-105 disabled:opacity-60"
+          className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gold text-sm font-bold text-night transition hover:brightness-105 disabled:opacity-60"
         >
           {sending ? <Spinner /> : <UserPlus size={17} />}
           Envoyer l&apos;invitation
@@ -461,7 +461,7 @@ function StatCard({
         {icon}
       </span>
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-cream/55">{label}</p>
+        <p className="text-xs font-semibold text-cream/55">{label}</p>
         <p className="mt-1 font-display text-3xl font-semibold text-cream">{value}</p>
         {detail && <p className="mt-1 text-sm text-cream/55">{detail}</p>}
       </div>
@@ -471,7 +471,7 @@ function StatCard({
 
 function Avatar({ name }: { name: string }) {
   return (
-    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light to-gold text-base font-semibold text-night">
+    <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-gold text-base font-semibold text-night">
       {initialsOf(name)}
     </span>
   );

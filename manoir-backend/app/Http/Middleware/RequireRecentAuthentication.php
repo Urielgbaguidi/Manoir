@@ -23,7 +23,7 @@ class RequireRecentAuthentication
 
         if (! $session || ! $session->wasRecentlyReauthenticated()) {
             return response()->json([
-                'message' => 'Confirmez votre identite pour effectuer cette action.',
+                'message' => 'Confirmez votre identité pour effectuer cette action.',
                 'reason' => 'reauthentication_required',
             ], 403);
         }

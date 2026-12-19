@@ -304,9 +304,7 @@ export default function AdminDashboardPage() {
 
             {/* Séjours en cours : la liste prend la hauteur restante et défile au besoin */}
             <div className="mt-5 flex min-h-[200px] flex-1 flex-col pb-5">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-cream/45">
-                En ce moment
-              </p>
+              <p className="mb-2 text-xs font-semibold text-cream/45">En ce moment</p>
               <div className="relative flex flex-1 flex-col">
                 <div className="flex flex-1 flex-col xl:absolute xl:inset-0 xl:overflow-y-auto">
                   {occupied.length === 0 ? (

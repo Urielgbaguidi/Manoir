@@ -131,7 +131,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         onMouseEnter={() => !expanded && setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={cn(
-          "admin-sidebar fixed left-0 top-0 z-[100] flex h-screen flex-col border-r border-gold/15 px-5 transition-all duration-300 ease-in-out",
+          "admin-sidebar fixed left-0 top-0 z-[100] flex h-screen flex-col border-r border-gold/15 px-5 transition-[width,transform] duration-300 ease-in-out",
           showLabels ? "w-[290px]" : "w-[90px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
@@ -157,9 +157,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
                 <span className="block font-display text-base font-semibold uppercase tracking-[0.28em]">
                   Le Manoir
                 </span>
-                <span className="block text-[10px] uppercase tracking-[0.22em] text-cream/50">
-                  Back-office
-                </span>
+                <span className="block text-xs text-cream/50">Back-office</span>
               </span>
             )}
           </Link>
@@ -170,7 +168,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             <div key={group.title} className="mb-6">
               <h2
                 className={cn(
-                  "mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-cream/40",
+                  "mb-3 text-xs font-semibold text-cream/40",
                   showLabels ? "px-3" : "text-center"
                 )}
               >
@@ -223,7 +221,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
             </p>
             <Link
               href="/admin/reservations"
-              className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-gradient-to-br from-gold-light to-gold px-3 py-2 text-xs font-bold text-night transition hover:brightness-105"
+              className="mt-3 inline-flex w-full items-center justify-center rounded-lg bg-gold px-3 py-2 text-xs font-bold text-night transition hover:brightness-105"
             >
               Ouvrir les réservations
             </Link>
@@ -233,7 +231,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
 
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col transition-all duration-300 ease-in-out",
+          "flex min-w-0 flex-1 flex-col transition-[margin] duration-300 ease-in-out",
           expanded ? "lg:ml-[290px]" : "lg:ml-[90px]"
         )}
       >
@@ -298,7 +296,7 @@ function UserMenu() {
         aria-haspopup="menu"
         className="flex items-center gap-2 rounded-full p-0.5 pr-1 text-cream/80"
       >
-        <span className="grid size-10 place-items-center rounded-full bg-gradient-to-br from-gold-light to-gold text-sm font-bold text-night">
+        <span className="grid size-10 place-items-center rounded-full bg-gold text-sm font-bold text-night">
           {initialsOf(user?.name)}
         </span>
         <span className="hidden max-w-[140px] truncate text-sm font-medium sm:block">
@@ -315,12 +313,12 @@ function UserMenu() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16 }}
-            className="admin-panel absolute right-0 top-[calc(100%+12px)] w-[260px] rounded-2xl border border-gold/15 p-3 shadow-glass-lg"
+            className="admin-panel absolute right-0 top-[calc(100%+12px)] w-[260px] rounded-2xl border border-gold/15 p-3"
           >
             <div className="px-2 pb-3">
               <p className="truncate text-sm font-semibold text-cream">{user?.name}</p>
               <p className="truncate text-xs text-cream/55">{user?.email}</p>
-              <p className="mt-1 text-[11px] uppercase tracking-wider text-gold-light">
+              <p className="mt-1 text-xs text-gold-light">
                 {user?.is_super_admin ? "Super administrateur" : "Administrateur"}
               </p>
             </div>

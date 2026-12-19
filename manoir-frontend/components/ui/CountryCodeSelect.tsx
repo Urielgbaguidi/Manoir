@@ -50,11 +50,15 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
 
   // Sans recherche : suggestions en tête, puis tous les pays.
   const rows = useMemo<Row[]>(() => {
-    if (query.trim()) return filterDialCountries(query).map((country) => ({ country, group: "all" as const }));
+    if (query.trim())
+      return filterDialCountries(query).map((country) => ({ country, group: "all" as const }));
     const suggested = SUGGESTED_DIAL_COUNTRIES.map(getDialCountry)
       .filter((country): country is DialCountry => Boolean(country))
       .map((country) => ({ country, group: "suggested" as const }));
-    return [...suggested, ...filterDialCountries("").map((country) => ({ country, group: "all" as const }))];
+    return [
+      ...suggested,
+      ...filterDialCountries("").map((country) => ({ country, group: "all" as const }))
+    ];
   }, [query]);
 
   const activeRow = rows[activeIndex];
@@ -100,7 +104,9 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
 
   useEffect(() => {
     if (!open) return;
-    listRef.current?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-index="${activeIndex}"]`)
+      ?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, open, rows]);
 
   const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -141,11 +147,16 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
         className="glass-input flex h-12 w-[128px] items-center gap-1.5 rounded-xl pl-3 pr-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-gold/50"
       >
         <CountryFlag code={selected.code} />
-        <span className="min-w-0 flex-1 truncate text-left font-medium tabular-nums">{selected.dial}</span>
+        <span className="min-w-0 flex-1 truncate text-left font-medium tabular-nums">
+          {selected.dial}
+        </span>
         <ChevronDown
           size={15}
           aria-hidden="true"
-          className={cn("shrink-0 text-cream/50 transition-transform duration-300", open && "rotate-180")}
+          className={cn(
+            "shrink-0 text-cream/50 transition-transform duration-300",
+            open && "rotate-180"
+          )}
         />
       </button>
 
@@ -159,7 +170,7 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
           />
           <div
             className={cn(
-              "admin-panel z-50 overflow-hidden rounded-2xl border border-gold/20 shadow-glass-lg",
+              "admin-panel z-50 overflow-hidden rounded-2xl border border-gold/20",
               "fixed inset-x-3 bottom-3 max-h-[80vh]",
               "sm:absolute sm:inset-x-auto sm:left-0 sm:w-80 sm:max-h-none",
               placement === "top" ? "sm:bottom-full sm:mb-2" : "sm:bottom-auto sm:top-full sm:mt-2"
@@ -232,9 +243,13 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
                       >
                         <CountryFlag code={row.country.code} />
                         <span className="min-w-0 flex-1 truncate">{row.country.name}</span>
-                        <span className="shrink-0 text-xs tabular-nums text-cream/50">{row.country.dial}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-cream/50">
+                          {row.country.dial}
+                        </span>
                         <span className="flex w-4 shrink-0 justify-center">
-                          {isSelected && <Check size={15} aria-hidden="true" className="text-gold-light" />}
+                          {isSelected && (
+                            <Check size={15} aria-hidden="true" className="text-gold-light" />
+                          )}
                         </span>
                       </div>
                     </li>
@@ -250,7 +265,5 @@ export default function CountryCodeSelect({ value, onChange, className }: Countr
 }
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-cream/40">{children}</p>
-  );
+  return <p className="px-3 pb-1 pt-2 text-xs font-semibold text-cream/40">{children}</p>;
 }

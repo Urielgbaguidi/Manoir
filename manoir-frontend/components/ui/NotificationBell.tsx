@@ -33,7 +33,7 @@ const isUnread = (notification: Notification) => notification.status !== "read";
  * Récupère les notifications au montage, ouvre un dropdown en verre au clic,
  * et se ferme au clic extérieur ou avec Échap.
  */
-export default function NotificationBell() {
+export default function NotificationBell({ onDark = false }: { onDark?: boolean }) {
   const { user } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -152,36 +152,36 @@ export default function NotificationBell() {
 
   return (
     <div ref={containerRef} className="relative">
-      <button
-        type="button"
-        onClick={toggleOpen}
-        aria-label="Notifications"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        title="Notifications"
-        className="relative grid size-10 place-items-center rounded-full border border-gold/25 bg-white/5 text-cream backdrop-blur-md transition hover:border-gold/60 hover:bg-gold/15"
-      >
-        <Bell size={17} />
-        {unreadCount > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-gold px-1 text-[10px] font-bold leading-none text-night">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
-        )}
-      </button>
+      <div className={cn(onDark && "on-dark")}>
+        <button
+          type="button"
+          onClick={toggleOpen}
+          aria-label="Notifications"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          title="Notifications"
+          className="relative grid size-10 place-items-center rounded-full border border-gold/25 bg-white/5 text-cream transition hover:border-gold/60 hover:bg-gold/15"
+        >
+          <Bell size={17} />
+          {unreadCount > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-gold px-1 text-xs font-bold leading-none text-night">
+              {unreadCount > 9 ? "9+" : unreadCount}
+            </span>
+          )}
+        </button>
+      </div>
 
       {open && (
         <div
           role="menu"
-          className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[100] w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-gold/20 shadow-glass-lg"
+          className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[100] w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-gold/20"
         >
           <div className="flex items-center justify-between border-b border-gold/15 px-4 py-3">
-            <span className="font-display text-sm uppercase tracking-[0.16em] text-cream">
-              Notifications
-            </span>
+            <span className="font-display text-sm text-cream">Notifications</span>
             {notifications.some(isUnread) && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-gold-light">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-gold-light">
                 <Check size={12} />
-                Marquees lues
+                Marquées lues
               </span>
             )}
           </div>
@@ -223,7 +223,7 @@ export default function NotificationBell() {
                           </span>
                           <span
                             className={cn(
-                              "mt-1 block text-[11px] uppercase tracking-[0.1em]",
+                              "mt-1 block text-xs",
                               unread ? "text-gold-light" : "text-cream/40"
                             )}
                           >

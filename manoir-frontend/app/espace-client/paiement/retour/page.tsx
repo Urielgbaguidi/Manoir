@@ -155,7 +155,7 @@ function PaymentReturn() {
 
         <Link
           href={backHref}
-          className="inline-flex rounded-xl border border-gold/20 px-6 py-3 text-xs font-bold uppercase tracking-[0.16em] text-cream hover:border-gold/50"
+          className="inline-flex rounded-xl border border-gold/20 px-6 py-3 text-xs font-bold text-cream hover:border-gold/50"
         >
           Retour à ma réservation
         </Link>

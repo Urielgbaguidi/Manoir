@@ -98,7 +98,7 @@ class AdminUserController extends Controller
         ]);
 
         return response()->json([
-            'message' => 'Nom utilisateur mis a jour avec succes.',
+            'message' => 'Nom utilisateur mis à jour avec succès.',
             'user' => $user->fresh(),
         ]);
     }

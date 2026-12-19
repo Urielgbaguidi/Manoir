@@ -182,7 +182,7 @@ class GoogleCalendarLiveAvailabilityTest extends TestCase
         $this->actingAsJwt($client)->withIdempotencyKey()
             ->postJson('/api/extensions/'.StayExtension::sole()->id.'/payments')
             ->assertUnprocessable()
-            ->assertJsonPath('message', 'L\'appartement n\'est plus disponible sur ces nuits. Aucun paiement n\'a ete engage.');
+            ->assertJsonPath('message', 'L\'appartement n\'est plus disponible sur ces nuits. Aucun paiement n\'a été engagé.');
         $this->assertSame(0, $reservation->payments()->count());
     }
 

@@ -1,8 +1,9 @@
 /*
  * Copie SANDBOX du SDK JavaScript officiel FeexPay (https://api-v2.feexpay.me/feexpay-javascript-sdk/index.js).
  * Modifications : baseUrl -> https://sandbox-api.feexpay.me ; retour marchand immédiat (pas
- * d'écran de confirmation après un paiement réussi ou échoué) ; URL de retour du paiement = callback_url.
- * Générée par scripts/feexpay-sandbox-sdk.mjs le 2026-11-30. Ne pas modifier à la main.
+ * d'écran de confirmation après un paiement réussi ou échoué) ; URL de retour
+ * du paiement = callback_url ; callback_info transmis au paiement par carte.
+ * Générée par scripts/feexpay-sandbox-sdk.mjs le 2026-12-18. Ne pas modifier à la main.
  */
 
 /**
@@ -18,10 +19,7 @@
 
   // Store SDK configuration
   const FeexPayConfig = {
-    //  baseUrl: 'https://testnet-api.feexpay.me',
     baseUrl: 'https://sandbox-api.feexpay.me',
-    // baseUrl :'http://localhost:5009',
-
     containerId: null,
     options: {},
     modalElement: null,
@@ -63,6 +61,11 @@
     'Congo-Brazzaville': {
       'MTN': 'mtn cg'
     },
+    // Nigeria (Korapay) : paiement bancaire en NGN, sans numéro de téléphone
+    'Nigeria': {
+      'Virement bancaire': 'bank transfer ng',
+      'Pay with Bank': 'pay with bank ng'
+    },
     'Ghana': {
       'MTN': 'mtn gh',
       'AIRTEL': 'airtel gh',
@@ -80,6 +83,24 @@
     'Côte d\'Ivoire': ['WAVE', 'DJAMO'],
     'Senegal': ['WAVE'],
     'Burkina Faso': ['WAVE']
+  };
+
+  // FeexPay logo embedded so the checkout never depends on an external asset URL
+  const FP_LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA58AAADQCAYAAACA99VYAAAAGXRFWHRTb2Z0d2FyZQBBZG9iZSBJbWFnZVJlYWR5ccllPAAAAyNpVFh0WE1MOmNvbS5hZG9iZS54bXAAAAAAADw/eHBhY2tldCBiZWdpbj0i77u/IiBpZD0iVzVNME1wQ2VoaUh6cmVTek5UY3prYzlkIj8+IDx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iIHg6eG1wdGs9IkFkb2JlIFhNUCBDb3JlIDYuMC1jMDAyIDc5LjE2NDQ4OCwgMjAyMC8wNy8xMC0yMjowNjo1MyAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczp4bXBNTT0iaHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wL21tLyIgeG1sbnM6c3RSZWY9Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9zVHlwZS9SZXNvdXJjZVJlZiMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDIyLjAgKFdpbmRvd3MpIiB4bXBNTTpJbnN0YW5jZUlEPSJ4bXAuaWlkOkUzRTQ3MkI3QUJGRTExRUY5RjEwQkU1RERBMzdFRkFEIiB4bXBNTTpEb2N1bWVudElEPSJ4bXAuZGlkOkUzRTQ3MkI4QUJGRTExRUY5RjEwQkU1RERBMzdFRkFEIj4gPHhtcE1NOkRlcml2ZWRGcm9tIHN0UmVmOmluc3RhbmNlSUQ9InhtcC5paWQ6RTNFNDcyQjVBQkZFMTFFRjlGMTBCRTVEREEzN0VGQUQiIHN0UmVmOmRvY3VtZW50SUQ9InhtcC5kaWQ6RTNFNDcyQjZBQkZFMTFFRjlGMTBCRTVEREEzN0VGQUQiLz4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz7YFQZzAAAfW0lEQVR42uzdP24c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';
+
+  // Icons shared by the checkout templates (same shapes as the Quicklink checkout).
+  // Tab icons use currentColor: the active colour comes from .feexpay-method-btn.active.
+  const FP_ICONS = {
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    mobile: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3" fill="currentColor"/><rect x="9.5" y="4" width="5" height="1" rx="0.5" fill="white" fill-opacity="0.5"/><rect x="8" y="6.5" width="8" height="10" rx="1" fill="white" fill-opacity="0.2"/><rect x="10" y="19" width="4" height="1" rx="0.5" fill="white" fill-opacity="0.5"/></svg>',
+    card: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5" fill="currentColor"/><rect x="2" y="9" width="20" height="3" fill="white" fill-opacity="0.35"/><rect x="4" y="14" width="4.5" height="3" rx="0.8" fill="white" fill-opacity="0.5"/><circle cx="12.5" cy="15.5" r="0.9" fill="white" fill-opacity="0.4"/><circle cx="15" cy="15.5" r="0.9" fill="white" fill-opacity="0.4"/><circle cx="17.5" cy="15.5" r="0.9" fill="white" fill-opacity="0.4"/></svg>',
+    wallet: '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8a2 2 0 012-2h14a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" fill="currentColor"/><path d="M7 6V5a2 2 0 012-2h6a2 2 0 012 2v1" fill="currentColor"/><rect x="14" y="10" width="7" height="5" rx="1" fill="white" fill-opacity="0.2"/><circle cx="17.5" cy="12.5" r="1.6" fill="white" fill-opacity="0.35"/></svg>',
+    back: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5M5 12l7 7M5 12l7-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    shield: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0f7b3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>',
+    success: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 13l4 4L19 7" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    error: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#dc2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    info: '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#d45d01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5h.01"/></svg>',
+    otp: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d45d01" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
   };
 
   // <feexpay-shared> — logique commune avec modal.js (plugin WordPress, maintenu dans son
@@ -484,37 +505,68 @@
     injectStyles: function() {
       FeexPayConfig.styles = document.createElement('style');
       FeexPayConfig.styles.textContent = `
-      @import url('https://fonts.cdnfonts.com/css/gilroy-bold');
-   
-@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap');
+      @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap');
+
+        /* Design aligned with the FeexPay Quicklink checkout */
+        .feexpay-root,
+        .feexpay-root *,
+        .feexpay-root *::before,
+        .feexpay-root *::after {
+          box-sizing: border-box;
+        }
+
+        .feexpay-root {
+          font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+          color: #1a1a2e;
+          -webkit-font-smoothing: antialiased;
+          line-height: 1.4;
+        }
+
+        .feexpay-root p,
+        .feexpay-root h3 {
+          margin: 0;
+        }
+
+        .feexpay-root button,
+        .feexpay-root input,
+        .feexpay-root select {
+          font-family: inherit;
+        }
 
         .feexpay-button {
-          background-color: #D45D00;
+          background-color: #d45d01;
           color: white;
           border: none;
-          border-radius: 4px;
-          padding: 10px 16px;
-         font-family: 'Gilroy-Bold', sans-serif;
+          border-radius: 12px;
+          padding: 12px 24px;
+          font-family: 'Nunito', system-ui, sans-serif;
           font-size: 14px;
-          font-weight: 500;
+          font-weight: 700;
           cursor: pointer;
-          transition: background-color 0.2s;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+          transition: background-color 0.2s, box-shadow 0.2s, transform 0.1s;
           display: inline-flex;
           align-items: center;
           justify-content: center;
         }
-        
+
         .feexpay-button:hover {
-          background-color: #ea580c;
+          background-color: #b84f01;
+          box-shadow: 0 4px 10px rgba(212, 93, 1, 0.25);
         }
-        
+
+        .feexpay-button:active {
+          transform: scale(0.98);
+        }
+
         .feexpay-modal-overlay {
           position: fixed;
           top: 0;
           left: 0;
           right: 0;
           bottom: 0;
-          background-color: rgba(0, 0, 0, 0.5);
+          padding: 16px;
+          background-color: rgba(17, 44, 86, 0.45);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -523,238 +575,589 @@
           visibility: hidden;
           transition: opacity 0.3s, visibility 0.3s;
         }
-        
+
         .feexpay-modal-overlay.active {
           opacity: 1;
           visibility: visible;
         }
-        
-        .feexpay-modal-overlay {
-          padding: 16px;
-          box-sizing: border-box;
-          background-color: rgba(15, 23, 42, 0.55) !important;
-          -webkit-backdrop-filter: blur(3px);
-          backdrop-filter: blur(3px);
-        }
 
         .feexpay-modal {
-          font-family: 'Poppins', sans-serif;
-          font-weight: 400;
-          color: #1f2937;
-          background-color: #ffffff;
+          background-color: white;
+          border: 1px solid #f3f4f6;
           border-radius: 16px;
-          max-width: 440px;
+          max-width: 460px;
           width: 100%;
           max-height: calc(100vh - 32px);
           overflow-y: auto;
-          box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
-          transform: translateY(16px) scale(0.98);
-          transition: transform 0.3s ease;
-          -webkit-font-smoothing: antialiased;
+          box-shadow: 0 20px 40px -12px rgba(17, 44, 86, 0.25);
+          transform: translateY(20px);
+          transition: transform 0.3s;
         }
 
         .feexpay-modal-overlay.active .feexpay-modal {
-          transform: translateY(0) scale(1);
+          transform: translateY(0);
         }
 
-        .feexpay-modal *,
-        .feexpay-modal *::before,
-        .feexpay-modal *::after { box-sizing: border-box; }
-
-        /* Typographie limitée aux modals FeexPay (ne pas styler la page du marchand) */
-        .feexpay-modal-overlay h1,
-        .feexpay-otp-modal-overlay h1 { font-family: 'Gilroy-Bold', sans-serif; font-size: 20px; font-weight: 600; }
-        .feexpay-modal-overlay h2,
-        .feexpay-otp-modal-overlay h2 { font-family: 'Gilroy-Bold', sans-serif; font-size: 18px; font-weight: 600; }
-        .feexpay-modal-overlay h3,
-        .feexpay-otp-modal-overlay h3 { font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 500; }
-        .feexpay-modal-overlay p,
-        .feexpay-otp-modal-overlay p { font-family: 'Poppins', sans-serif; font-size: 10px; font-weight: 400; }
-        .feexpay-modal-overlay span,
-        .feexpay-otp-modal-overlay span { font-family: 'Poppins', sans-serif; font-size: 14px; font-weight: 400; }
-
-        /* En-tête */
-        .feexpay-modal .fx-header {
-          display: flex; align-items: center; gap: 12px;
-          padding: 18px 20px 14px;
-          border-bottom: 1px solid #f1f2f4;
-        }
-        .feexpay-modal .fx-logo { width: 112px; height: auto; display: block; }
-        .feexpay-modal .fx-merchant {
-          margin-left: auto; text-align: right; line-height: 1.35; min-width: 0;
-        }
-        .feexpay-modal .fx-merchant-name {
-          display: block; font-size: 13px; font-weight: 600; color: #112C56;
-          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;
-        }
-        .feexpay-modal .fx-merchant-id {
-          display: block; font-size: 11px; color: #9ca3af; letter-spacing: .02em;
-        }
-        .feexpay-modal .fx-close {
-          flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
-          width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%;
-          background: #f3f4f6; color: #4b5563; cursor: pointer;
-          transition: background-color .15s, color .15s;
-        }
-        .feexpay-modal .fx-header .fx-logo + .fx-close { margin-left: auto; }
-        .feexpay-modal .fx-close:hover { background: #e5e7eb; color: #111827; }
-
-        .feexpay-modal .fx-body { padding: 16px 20px 20px; }
-        .feexpay-modal .fx-intro {
-          margin: 0 0 16px; text-align: center; font-size: 13px; color: #6b7280;
+        /* Header */
+        .fp-close {
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          width: 32px;
+          height: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: none;
+          border-radius: 999px;
+          background: transparent;
+          color: #9ca3af;
+          cursor: pointer;
+          z-index: 2;
+          transition: background-color 0.2s, color 0.2s;
         }
 
-        /* Choix du moyen de paiement */
-        .feexpay-modal .fx-methods {
-          display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
-          margin-bottom: 20px;
+        .fp-close:hover {
+          background-color: #f3f4f6;
+          color: #374151;
         }
-        .feexpay-modal .fx-methods.fx-single { display: flex; justify-content: center; }
-        .feexpay-modal .fx-methods.fx-single .feexpay-method-btn { min-width: 140px; }
-        .feexpay-modal .feexpay-method-btn {
-          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-          padding: 12px 6px; cursor: pointer;
-          font-family: 'Poppins', sans-serif; color: #374151;
-          background: #ffffff; border: 1.5px solid #e5e7eb; border-radius: 12px;
-          transition: border-color .15s, background-color .15s, box-shadow .15s, color .15s;
-        }
-        .feexpay-modal .feexpay-method-btn svg { stroke: #9ca3af; transition: stroke .15s; }
-        .feexpay-modal .feexpay-method-btn span { font-size: 12px; font-weight: 500; color: inherit; }
-        .feexpay-modal .feexpay-method-btn:hover { border-color: #f3b98a; }
-        .feexpay-modal .feexpay-method-btn.active {
-          color: #D45D00; border-color: #D45D00; background: #fff7ed;
-          box-shadow: 0 0 0 3px rgba(212, 93, 0, .12);
-        }
-        .feexpay-modal .feexpay-method-btn.active svg { stroke: #D45D00; }
 
-        /* Sections numérotées */
-        .feexpay-modal .fx-section { margin-bottom: 16px; }
-        .feexpay-modal .fx-section-head {
-          display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+        .fp-header {
+          padding: 28px 24px 8px;
         }
-        .feexpay-modal .fx-step {
-          display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-          width: 24px; height: 24px; border-radius: 50%;
-          background: #fff1e6; color: #D45D00; font-size: 12px; font-weight: 600;
-        }
-        .feexpay-modal .fx-section-title {
-          margin: 0; font-family: 'Poppins', sans-serif; font-size: 15px; font-weight: 600; color: #112C56;
-        }
-        .feexpay-modal .fx-stack { display: flex; flex-direction: column; gap: 10px; }
-        .feexpay-modal .fx-row-2 { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
 
-        /* Champs */
-        .feexpay-modal .fx-input {
-          width: 100%; height: 44px; padding: 0 12px; margin: 0;
-          font-family: 'Poppins', sans-serif; font-size: 14px; color: #111827;
-          background-color: #fff; border: 1px solid #d1d5db; border-radius: 10px;
-          outline: none; transition: border-color .15s, box-shadow .15s;
-          -webkit-appearance: none; appearance: none;
+        .fp-logo-row {
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
-        .feexpay-modal .fx-input::placeholder { color: #9ca3af; }
-        .feexpay-modal .fx-input:hover { border-color: #9ca3af; }
-        .feexpay-modal .fx-input:focus {
-          border-color: #D45D00; box-shadow: 0 0 0 3px rgba(212, 93, 0, .15);
-        }
-        /* Neutralise le fond bleu de l'autocomplétion du navigateur */
-        .feexpay-modal .fx-input:-webkit-autofill {
-          -webkit-box-shadow: 0 0 0 1000px #fff inset;
-          -webkit-text-fill-color: #111827;
-        }
-        .feexpay-modal select.fx-input {
-          padding-right: 34px; cursor: pointer; text-overflow: ellipsis;
-          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-          background-repeat: no-repeat; background-position: right 12px center;
-        }
-        .feexpay-modal .fx-upper { text-transform: uppercase; }
-        .feexpay-modal .fx-phone {
-          display: flex; align-items: stretch;
-          border: 1px solid #d1d5db; border-radius: 10px; background: #fff; overflow: hidden;
-          transition: border-color .15s, box-shadow .15s;
-        }
-        .feexpay-modal .fx-phone:hover { border-color: #9ca3af; }
-        .feexpay-modal .fx-phone:focus-within {
-          border-color: #D45D00; box-shadow: 0 0 0 3px rgba(212, 93, 0, .15);
-        }
-        .feexpay-modal .fx-dial {
-          display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-          min-width: 62px; padding: 0 10px; background: #f9fafb; border-right: 1px solid #e5e7eb;
-        }
-        .feexpay-modal .fx-dial span { font-size: 14px; font-weight: 500; color: #4b5563; }
-        .feexpay-modal .fx-phone input {
-          flex: 1; min-width: 0; height: 42px; padding: 0 12px; margin: 0;
-          border: none; outline: none; background: transparent;
-          font-family: 'Poppins', sans-serif; font-size: 14px; color: #111827;
-        }
-        .feexpay-modal .fx-phone input::placeholder { color: #9ca3af; }
-        .feexpay-modal .fx-phone input:-webkit-autofill {
-          -webkit-box-shadow: 0 0 0 1000px #fff inset;
-          -webkit-text-fill-color: #111827;
-        }
-        .feexpay-modal .fx-hint { margin: 6px 2px 0; font-size: 12px; color: #6b7280; }
 
-        /* Récapitulatif */
-        .feexpay-modal .fx-recap {
-          margin: 4px 0 20px; padding: 14px 16px;
-          background: #f9fafb; border: 1px solid #eef0f3; border-radius: 12px;
+        .fp-logo-row::before {
+          content: '';
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 50%;
+          height: 1px;
+          background-color: #e5e7eb;
         }
-        .feexpay-modal .fx-recap-row {
-          display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-          padding: 3px 0;
+
+        .fp-logo-wrap {
+          position: relative;
+          background-color: white;
+          padding: 0 20px;
         }
-        .feexpay-modal .fx-recap-row span { font-size: 13px; color: #6b7280; }
-        .feexpay-modal .fx-recap-row span:last-child { color: #111827; font-weight: 500; }
-        .feexpay-modal .fx-recap-row.fx-total {
-          margin-top: 8px; padding-top: 10px; border-top: 1px dashed #d1d5db;
+
+        .fp-logo-wrap img {
+          display: block;
+          width: 140px;
+          height: auto;
         }
-        .feexpay-modal .fx-recap-row.fx-total span { font-size: 14px; font-weight: 600; color: #112C56; }
-        .feexpay-modal .fx-recap-row.fx-total span:last-child { font-size: 16px; color: #D45D00; }
-        .feexpay-modal .fx-recap-note { margin: 8px 0 0; font-size: 11px; color: #9ca3af; }
+
+        .fp-subtitle {
+          margin: 16px 0 4px !important;
+          font-size: 14px;
+          color: #000;
+          text-align: center;
+          line-height: 1.35;
+        }
+
+        .fp-merchant {
+          margin-top: 4px !important;
+          font-size: 12px;
+          color: #6b7280;
+          text-align: center;
+        }
+
+        .fp-merchant strong {
+          color: #112c56;
+          font-weight: 700;
+        }
+
+        /* Amount band */
+        .fp-amount-band {
+          margin-top: 12px;
+          padding: 16px 24px;
+          background-color: rgba(255, 247, 237, 0.6);
+          border-top: 1px solid #ffedd5;
+          border-bottom: 1px solid #ffedd5;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          font-size: 14px;
+          color: #000;
+        }
+
+        .fp-amount-band strong {
+          font-weight: 700;
+          color: #111827;
+        }
+
+        /* Method tabs */
+        .fp-tabs {
+          padding: 20px 24px;
+          display: flex;
+          gap: 12px;
+        }
+
+        .feexpay-method-btn {
+          flex: 1 1 0;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+          padding: 16px 8px;
+          border: 1.5px solid #e5e7eb;
+          border-radius: 12px;
+          background-color: #f9fafb;
+          color: #112c56;
+          cursor: pointer;
+          transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+        }
+
+        .feexpay-method-btn:hover {
+          border-color: #d1d5db;
+        }
+
+        .feexpay-method-btn.active {
+          border-color: #d45d01;
+          background-color: rgba(255, 247, 237, 0.5);
+          color: #d45d01;
+        }
+
+        .feexpay-method-btn svg {
+          display: block;
+        }
+
+        .feexpay-method-btn .fp-tab-label {
+          font-size: 11px;
+          font-weight: 700;
+          line-height: 1.2;
+          text-align: center;
+          color: inherit;
+        }
+
+        .fp-divider {
+          height: 1px;
+          background-color: #f3f4f6;
+        }
+
+        /* Sections */
+        .fp-section-title {
+          margin-top: 16px;
+          padding: 12px 24px;
+          background-color: #f7f8fa;
+          font-size: 14px;
+          font-weight: 700;
+          color: #000;
+        }
+
+        .fp-section-body {
+          padding: 20px 24px;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+
+        .fp-grid-2 {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 12px;
+        }
+
+        .fp-input,
+        .fp-select {
+          width: 100%;
+          padding: 12px 16px;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          background-color: white;
+          font-size: 14px;
+          color: #1f2937;
+          outline: none;
+          transition: border-color 0.2s;
+        }
+
+        .fp-select {
+          padding-left: 12px;
+          padding-right: 30px;
+          -webkit-appearance: none;
+          -moz-appearance: none;
+          appearance: none;
+          cursor: pointer;
+          text-overflow: ellipsis;
+          background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+          background-repeat: no-repeat;
+          background-position: right 10px center;
+        }
+
+        .fp-input::placeholder {
+          color: #9ca3af;
+        }
+
+        .fp-input:focus,
+        .fp-select:focus {
+          border-color: #d45d01;
+        }
+
+        .fp-phone {
+          display: flex;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          overflow: hidden;
+          background-color: white;
+          transition: border-color 0.2s;
+        }
+
+        .fp-phone:focus-within {
+          border-color: #d45d01;
+        }
+
+        .fp-phone-prefix {
+          width: 96px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background-color: #f9fafb;
+          border-right: 1px solid #e5e7eb;
+          user-select: none;
+        }
+
+        .fp-phone-prefix span {
+          font-size: 14px;
+          font-weight: 600;
+          color: #4b5563;
+        }
+
+        .fp-phone input {
+          flex: 1;
+          min-width: 0;
+          padding: 12px;
+          border: none;
+          background: transparent;
+          font-size: 14px;
+          color: #1f2937;
+          outline: none;
+        }
+
+        .fp-phone input::placeholder {
+          color: #9ca3af;
+        }
+
+        .fp-hint {
+          margin-top: 4px !important;
+          font-size: 11px;
+          color: #9ca3af;
+          line-height: 1.5;
+        }
+
+        /* Summary */
+        /* Block layout: the SDK toggles summaries with style.display = 'block' */
+        .fp-summary {
+          padding: 16px 24px;
+          border-top: 1px solid #f3f4f6;
+        }
+
+        .fp-summary-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          font-size: 14px;
+          color: #000;
+        }
+
+        .fp-summary-row + .fp-summary-row {
+          margin-top: 6px;
+        }
+
+        .fp-summary-total {
+          margin-top: 10px !important;
+          font-weight: 700;
+          color: #111827;
+        }
+
+        .fp-summary > .fp-note:first-child {
+          margin-top: 0 !important;
+        }
+
+        /* Two sections in a row: no extra gap before the second title */
+        .fp-section-body + .fp-section-title,
+        #feexpay-personal-info:not([style*="none"]) + #feexpay-payment-methods > .fp-section-title,
+        #feexpay-personal-info:not([style*="none"]) ~ #feexpay-wallet-section > .fp-section-title:first-child {
+          margin-top: 0;
+        }
+
+        .fp-note {
+          margin-top: 6px !important;
+          font-size: 11px;
+          color: #9ca3af;
+          line-height: 1.6;
+        }
+
+        .fp-note a {
+          color: #d45d01;
+          text-decoration: underline;
+        }
 
         /* Actions */
-        .feexpay-modal .fx-actions { display: flex; align-items: center; gap: 10px; }
-        .feexpay-modal .fx-back {
-          display: inline-flex; align-items: center; gap: 4px; height: 46px; padding: 0 14px;
-          color: #4b5563; background: transparent; border: 1px solid #e5e7eb; border-radius: 10px;
-          cursor: pointer; transition: background-color .15s;
-        }
-        .feexpay-modal .fx-back span { font-size: 14px; font-weight: 500; color: inherit; }
-        .feexpay-modal .fx-back:hover { background: #f3f4f6; }
-        .feexpay-modal .fx-pay {
-          flex: 1; display: inline-flex; align-items: center; justify-content: center;
-          height: 46px; padding: 0 16px;
-          font-family: 'Poppins', sans-serif; font-size: 15px; font-weight: 600; color: #fff;
-          background: #D45D00; border: none; border-radius: 10px; cursor: pointer;
-          box-shadow: 0 6px 16px -6px rgba(212, 93, 0, .6);
-          transition: background-color .15s, transform .1s;
-        }
-        .feexpay-modal .fx-pay:hover { background: #bf5300; }
-        .feexpay-modal .fx-pay:active { transform: translateY(1px); }
-        .feexpay-modal .fx-pay:disabled { opacity: .7; cursor: not-allowed; }
-
-        /* Pied de page */
-        .feexpay-modal .fx-footer {
-          padding: 12px 20px 14px; text-align: center;
-          background: #f9fafb; border-top: 1px solid #f1f2f4;
-        }
-        .feexpay-modal .fx-footer p { margin: 0; font-size: 11px; color: #9ca3af; line-height: 1.6; }
-        .feexpay-modal .fx-footer .fx-secured {
-          display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: #6b7280;
-        }
-        .feexpay-modal .fx-footer a { color: #D45D00; text-decoration: none; }
-        .feexpay-modal .fx-footer a:hover { text-decoration: underline; }
-
-        @media (max-width: 420px) {
-          .feexpay-modal-overlay.feexpay-payment-overlay { padding: 0; align-items: flex-end; }
-          .feexpay-modal { max-height: 100vh; border-radius: 16px 16px 0 0; }
-          .feexpay-modal .fx-body { padding: 14px 16px 18px; }
-          .feexpay-modal .fx-header { padding: 14px 16px 12px; }
-          .feexpay-modal .fx-merchant-name { max-width: 130px; }
-          .feexpay-modal .fx-row-2 { grid-template-columns: 1fr; }
+        .fp-actions {
+          padding: 20px 24px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
         }
 
-        /* Additional styles for modal content will be added dynamically */
-        
+        .fp-back {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0;
+          border: none;
+          background: transparent;
+          font-size: 14px;
+          color: #6b7280;
+          cursor: pointer;
+          transition: color 0.2s;
+        }
+
+        .fp-back:hover {
+          color: #374151;
+        }
+
+        .fp-pay {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 12px 24px;
+          border: none;
+          border-radius: 12px;
+          background-color: #d45d01;
+          color: white;
+          font-size: 14px;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+          transition: background-color 0.2s, box-shadow 0.2s, transform 0.1s;
+        }
+
+        .fp-pay:hover:not(:disabled) {
+          background-color: #b84f01;
+          box-shadow: 0 4px 10px rgba(212, 93, 1, 0.25);
+        }
+
+        .fp-pay:active:not(:disabled) {
+          transform: scale(0.98);
+        }
+
+        .fp-pay:disabled {
+          opacity: 0.75;
+          cursor: not-allowed;
+        }
+
+        .fp-btn-secondary {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 12px 24px;
+          border: 1px solid #e5e7eb;
+          border-radius: 12px;
+          background-color: white;
+          color: #4b5563;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: border-color 0.2s, color 0.2s;
+        }
+
+        .fp-btn-secondary:hover {
+          border-color: #d1d5db;
+          color: #1f2937;
+        }
+
+        /* Footer */
+        .fp-footer {
+          padding: 20px 24px;
+          border-top: 1px solid #f3f4f6;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          text-align: center;
+        }
+
+        .fp-footer-secure {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          font-size: 11px;
+          color: #6b7280;
+          line-height: 1;
+        }
+
+        .fp-footer-secure svg {
+          flex-shrink: 0;
+        }
+
+        .fp-footer-brand {
+          font-size: 13px;
+          font-weight: 700;
+          color: #d45d01;
+        }
+
+        .fp-footer-terms {
+          font-size: 11px;
+          color: #9ca3af;
+          line-height: 1.5;
+        }
+
+        .fp-footer-terms a {
+          color: #112c56;
+          text-decoration: underline;
+        }
+
+        /* Result & OTP dialogs */
+        .fp-dialog {
+          padding: 40px 24px 28px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+          text-align: center;
+        }
+
+        .fp-status-icon {
+          width: 80px;
+          height: 80px;
+          border-radius: 999px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          animation: feexpay-bounce 1s infinite;
+        }
+
+        .fp-status-icon.success { background-color: #dcfce7; }
+        .fp-status-icon.error   { background-color: #fee2e2; }
+        .fp-status-icon.info    { background-color: #ffedd5; animation: none; }
+
+        .fp-dialog-title {
+          font-size: 16px;
+          font-weight: 700;
+          color: #111827;
+        }
+
+        .fp-dialog-text {
+          margin-top: 8px !important;
+          max-width: 320px;
+          font-size: 14px;
+          color: #6b7280;
+          line-height: 1.6;
+        }
+
+        .fp-dialog-ref {
+          font-size: 12px;
+          color: #6b7280;
+          background-color: #f9fafb;
+          border: 1px solid #f3f4f6;
+          border-radius: 8px;
+          padding: 6px 12px;
+          word-break: break-all;
+        }
+
+        .fp-dialog-actions {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          margin-top: 8px;
+        }
+
+        .fp-otp-input {
+          width: 208px;
+          padding: 12px 16px;
+          border: 1px solid #e5e7eb;
+          border-radius: 12px;
+          text-align: center;
+          font-size: 18px;
+          font-weight: 700;
+          letter-spacing: 0.4em;
+          outline: none;
+          transition: border-color 0.2s;
+        }
+
+        .fp-otp-input:focus {
+          border-color: #d45d01;
+        }
+
+        .fp-otp-input::placeholder {
+          font-size: 14px;
+          font-weight: 400;
+          letter-spacing: normal;
+          color: #9ca3af;
+        }
+
+        .fp-error-text {
+          min-height: 18px;
+          font-size: 12px;
+          color: #ef4444;
+        }
+
+        /* Card network picker (VISA / MASTERCARD) */
+        .fx-brands {
+          display: flex;
+          gap: 12px;
+        }
+
+        .fx-brand {
+          flex: 1 1 0;
+          height: 48px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border: 1.5px solid #e5e7eb;
+          border-radius: 12px;
+          background-color: #f9fafb;
+          cursor: pointer;
+          transition: border-color 0.2s, background-color 0.2s;
+        }
+
+        .fx-brand:hover {
+          border-color: #d1d5db;
+        }
+
+        .fx-brand.active {
+          border-color: #d45d01;
+          background-color: rgba(255, 247, 237, 0.5);
+        }
+
+        .fx-brand-visa {
+          font-family: Arial, sans-serif;
+          font-size: 16px;
+          font-weight: 900;
+          font-style: italic;
+          letter-spacing: 0.5px;
+          color: #1a1f71;
+        }
+
+        .fp-optional {
+          font-size: 12px;
+          font-weight: 400;
+          color: #9ca3af;
+        }
+
+        .fp-redirect-note {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+
         .feexpay-loading-spinner {
           display: inline-block;
           width: 16px;
@@ -771,79 +1174,16 @@
           to { transform: rotate(360deg); }
         }
 
-        /* Formulaire carte bancaire */
-        #feexpay-card-section { padding: 0; }
-        #feexpay-card-section * { box-sizing: border-box; }
-        #feexpay-card-section .fx-card-head {
-          display: flex; align-items: center; justify-content: space-between;
-          margin-bottom: 16px;
+        @keyframes feexpay-bounce {
+          0%, 100% { transform: translateY(-8%); animation-timing-function: cubic-bezier(0.8, 0, 1, 1); }
+          50%      { transform: translateY(0);   animation-timing-function: cubic-bezier(0, 0, 0.2, 1); }
         }
-        #feexpay-card-section .fx-card-title {
-          margin: 0; font-family: 'Poppins', sans-serif; font-size: 16px;
-          font-weight: 600; color: #112C56;
-        }
-        #feexpay-card-section .fx-card-subtitle {
-          margin: 2px 0 0; font-size: 12px; color: #6b7280;
-        }
-        #feexpay-card-section .fx-brands { display: flex; gap: 8px; }
-        #feexpay-card-section .fx-brand {
-          display: flex; align-items: center; justify-content: center;
-          width: 64px; height: 40px; padding: 0;
-          border: 1.5px solid #e5e7eb; border-radius: 8px; background: #fff;
-          cursor: pointer; transition: border-color .15s, box-shadow .15s;
-        }
-        #feexpay-card-section .fx-brand:hover { border-color: #f3b98a; }
-        #feexpay-card-section .fx-brand.active {
-          border-color: #D45D00; box-shadow: 0 0 0 3px rgba(212, 93, 0, .12);
-        }
-        #feexpay-card-section .fx-brand-visa {
-          font-family: Arial, sans-serif; font-size: 16px; font-weight: 900;
-          font-style: italic; letter-spacing: .5px; color: #1A1F71;
-        }
-        #feexpay-card-section .fx-group {
-          border: 1px solid #eef0f3; border-radius: 12px;
-          padding: 14px; margin-bottom: 12px; background: #fff;
-        }
-        #feexpay-card-section .fx-group-title {
-          display: flex; align-items: center; gap: 6px; margin: 0 0 12px;
-          font-family: 'Poppins', sans-serif; font-size: 11px; font-weight: 600;
-          letter-spacing: .06em; text-transform: uppercase; color: #6b7280;
-        }
-        #feexpay-card-section .fx-grid {
-          display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-        }
-        #feexpay-card-section .fx-full { grid-column: 1 / -1; }
-        #feexpay-card-section .fx-field { display: flex; flex-direction: column; min-width: 0; }
-        #feexpay-card-section .fx-label {
-          margin-bottom: 6px; font-family: 'Poppins', sans-serif;
-          font-size: 12px; font-weight: 500; color: #374151;
-        }
-        #feexpay-card-section .fx-optional {
-          font-size: 11px; font-weight: 400; color: #9ca3af;
-          text-transform: none; letter-spacing: 0;
-        }
-        #feexpay-card-section .fx-summary {
-          border-radius: 12px; padding: 14px; margin-top: 4px;
-          background: #fff7ed; border: 1px solid #fde3cc;
-        }
-        #feexpay-card-section .fx-summary-row {
-          display: flex; align-items: baseline; justify-content: space-between;
-        }
-        #feexpay-card-section .fx-summary-label { font-size: 13px; color: #4b5563; }
-        #feexpay-card-section .fx-summary-amount {
-          font-family: 'Poppins', sans-serif; font-size: 18px;
-          font-weight: 600; color: #112C56;
-        }
-        #feexpay-card-section #feexpay-card-fee-note {
-          margin: 6px 0 0; font-size: 11px; color: #6b7280;
-        }
-        #feexpay-card-section .fx-secure {
-          display: flex; align-items: center; justify-content: center; gap: 6px;
-          margin: 12px 0 0; font-size: 11px; color: #6b7280;
-        }
-        @media (max-width: 380px) {
-          #feexpay-card-section .fx-grid { grid-template-columns: 1fr; }
-          #feexpay-card-section .fx-card-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+
+        @media (max-width: 400px) {
+          .fp-header, .fp-tabs, .fp-section-body, .fp-summary, .fp-actions, .fp-footer { padding-left: 16px; padding-right: 16px; }
+          .fp-section-title, .fp-amount-band { padding-left: 16px; padding-right: 16px; }
+          .fp-phone-prefix { width: 72px; }
+          .fp-pay { padding: 12px 16px; }
         }
       `;
       document.head.appendChild(FeexPayConfig.styles);
@@ -890,11 +1230,11 @@
     createModal: function() {
       // Create modal overlay
       const modalOverlay = document.createElement('div');
-      modalOverlay.className = 'feexpay-modal-overlay feexpay-payment-overlay';
+      modalOverlay.className = 'feexpay-modal-overlay';
 
       // Create modal content
       const modal = document.createElement('div');
-      modal.className = 'feexpay-modal';
+      modal.className = 'feexpay-modal feexpay-root';
 
       // We'll add modal content when the modal is shown
 
@@ -940,6 +1280,7 @@
         { value: 'Burkina Faso', label: '🇧🇫 Burkina Faso' },
         { value: 'Senegal', label: '🇸🇳 Senegal' },
         { value: 'Congo-Brazzaville', label: '🇨🇬 Congo-Brazzaville' },
+        { value: 'Nigeria', label: '🇳🇬 Nigeria' },
         // { value: 'Ghana', label: '🇬🇭 Ghana' },
       ];
       const allowedNetworks = FeexPayConfig.options.networks;
@@ -954,141 +1295,121 @@
       // with inputs for personal info, payment method selection, etc.
       // For this demo, we'll use a simplified version
 
-      const singleMethod = ['MOBILE', 'WALLET', 'CARD'].includes(FeexPayConfig.options.case)
-        || FeexPayConfig.options.currency === 'USD' || FeexPayConfig.options.currency === 'CAD';
-
       modalContent.innerHTML = `
-        <div class="fx-header">
-          <img class="fx-logo" src="https://feexpay.me/_next/static/media/logo.65cc21ed.svg" alt="FeexPay">
-          ${FeexPayConfig.merchantInfo ? `
-            <div class="fx-merchant">
-              <span class="fx-merchant-name">${escapeHtml(FeexPayConfig.merchantInfo.name)}</span>
-              <span class="fx-merchant-id">ID : ${escapeHtml(FeexPayConfig.merchantInfo.reference)}</span>
-            </div>
-          ` : ''}
-          <button type="button" id="feexpay-close-btn" class="fx-close" aria-label="Fermer">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
+        <div style="position: relative;">
+          <button type="button" id="feexpay-close-btn" class="fp-close" aria-label="Fermer">
+            ${FP_ICONS.close}
           </button>
-        </div>
 
-        <div class="fx-body">
-          <p class="fx-intro">Remplissez les champs suivants pour effectuer votre paiement</p>
+          <!-- Header -->
+          <div class="fp-header">
+            <div class="fp-logo-row">
+              <div class="fp-logo-wrap">
+                <img src="${FP_LOGO}" alt="FeexPay" width="140" height="31">
+              </div>
+            </div>
+            <p class="fp-subtitle">Complétez votre paiement en quelques étapes</p>
+            ${FeexPayConfig.merchantInfo ? `
+              <p class="fp-merchant">Marchand : <strong>${escapeHtml(FeexPayConfig.merchantInfo.name)}</strong> · ID : ${escapeHtml(FeexPayConfig.merchantInfo.reference)}</p>
+            ` : ''}
+          </div>
+
+          <!-- Amount -->
+          <div class="fp-amount-band">
+            <span>Montant :</span>
+            <strong>${FeexPayConfig.options.amount.toLocaleString()} ${FeexPayConfig.options.currency}</strong>
+          </div>
 
           <!-- Payment method selection -->
-          <div id="feexpay-methods-container" class="fx-methods${singleMethod ? ' fx-single' : ''}">
+          <div id="feexpay-methods-container" class="fp-tabs">
             <button type="button" class="feexpay-method-btn active" data-method="mobile">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                <line x1="12" y1="18" x2="12.01" y2="18"></line>
-              </svg>
-              <span>Mobile Money</span>
+              ${FP_ICONS.mobile}
+              <span class="fp-tab-label">Mobile Money</span>
             </button>
-
             <button type="button" class="feexpay-method-btn" data-method="card">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect>
-                <line x1="1" y1="10" x2="23" y2="10"></line>
-              </svg>
-              <span>Carte bancaire</span>
+              ${FP_ICONS.card}
+              <span class="fp-tab-label">Carte Bancaire</span>
             </button>
-
             <button type="button" class="feexpay-method-btn" data-method="wallet">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4"></path>
-                <path d="M23 11H17a2 2 0 0 0 0 4h6"></path>
-              </svg>
-              <span>Wallet</span>
+              ${FP_ICONS.wallet}
+              <span class="fp-tab-label">Wallet</span>
             </button>
           </div>
+
+          <div class="fp-divider"></div>
 
           <!-- Personal Information -->
-          <div id="feexpay-personal-info" class="fx-section" style="${hidePersonalInfoSection ? 'display: none;' : ''}">
-            <div class="fx-section-head">
-              <span class="fx-step">1</span>
-              <h3 class="fx-section-title">Informations personnelles</h3>
-            </div>
-            <div class="fx-stack">
-              <input class="fx-input fx-upper" oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-name-input" placeholder="Nom et prénoms" autocomplete="name" style="${hideNameField ? 'display: none;' : ''}">
-              <input class="fx-input" type="email" id="feexpay-email-input" placeholder="Adresse email" autocomplete="email" inputmode="email" style="${hideEmailField ? 'display: none;' : ''}">
+          <div id="feexpay-personal-info" style="${hidePersonalInfoSection ? 'display: none;' : ''}">
+            <div class="fp-section-title">Informations Personnelles</div>
+            <div class="fp-section-body">
+              <input oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-name-input" class="fp-input" placeholder="Nom et Prénoms" style="${hideNameField ? 'display: none;' : ''}">
+              <input type="email" id="feexpay-email-input" class="fp-input" placeholder="Email" style="${hideEmailField ? 'display: none;' : ''}">
             </div>
           </div>
 
-          <!-- Payment Methods -->
-          <div id="feexpay-payment-methods" class="fx-section">
-            <div class="fx-section-head">
-              <span class="fx-step">${paymentMethodsSectionNumber}</span>
-              <h3 class="fx-section-title">Méthode de paiement</h3>
-            </div>
-            <div class="fx-stack">
-              <div class="fx-row-2">
-                <select id="feexpay-country-select" class="fx-input" aria-label="Pays">
+          <!-- Payment Methods (Mobile Money) -->
+          <div id="feexpay-payment-methods">
+            <div class="fp-section-title">Méthodes de paiement</div>
+            <div class="fp-section-body">
+              <div class="fp-grid-2">
+                <select id="feexpay-country-select" class="fp-select" aria-label="Pays">
                   ${countryOptionsHtml}
                 </select>
-                <select id="feexpay-network-select" class="fx-input" aria-label="Réseau">
+                <select id="feexpay-network-select" class="fp-select" aria-label="Réseau">
                   <!-- Options will be populated dynamically based on country selection -->
                 </select>
               </div>
 
-              <div class="fx-phone">
-                <div id="feexpay-country-code" class="fx-dial">
-                  <span>+229</span>
-                </div>
-                <input type="tel" placeholder="Numéro de téléphone sans indicatif" autocomplete="tel-national" inputmode="tel">
+              <!-- The phone input must stay right after #feexpay-country-code (read by the payment code) -->
+              <div class="fp-phone">
+                <div id="feexpay-country-code" class="fp-phone-prefix"><span>+229</span></div>
+                <input type="tel" placeholder="Numéro de téléphone sans indicatif">
               </div>
 
-              <!-- OTP field for Senegal ORANGE -->
+              <!-- OTP field (Orange Burkina Faso) -->
               <div id="feexpay-otp-field" style="display: none;">
-                <input type="text" id="feexpay-otp-input" class="fx-input" placeholder="Code OTP" inputmode="numeric" autocomplete="one-time-code">
-                <p class="fx-hint">L'OTP de validation de la transaction s'obtient en tapant #144#391#</p>
+                <input type="text" id="feexpay-otp-input" class="fp-input" inputmode="numeric" placeholder="Code OTP">
+                <p class="fp-hint">L'otp de validation de la transaction obtenu en tapant #144#391#</p>
               </div>
             </div>
           </div>
 
-          <!-- Payment Summary -->
-          <div id="feexpay-payment-summary" class="fx-recap">
-            <div class="fx-recap-row">
-              <span>Montant</span>
-              <span>${FeexPayConfig.options.amount.toLocaleString()} ${FeexPayConfig.options.currency}</span>
-            </div>
-            <div id="feexpay-fee-display" class="fx-recap-row">
-              <span>Frais</span>
+          <!-- Payment Summary (Mobile Money) -->
+          <div id="feexpay-payment-summary" class="fp-summary">
+            <div id="feexpay-fee-display" class="fp-summary-row">
+              <span>Frais* :</span>
               <span id="feexpay-mobile-fee-value"></span>
             </div>
-            <div id="feexpay-total-display" class="fx-recap-row fx-total">
-              <span>Total à payer</span>
+            <div id="feexpay-total-display" class="fp-summary-row fp-summary-total">
+              <span>Montant Total à payer :</span>
               <span id="feexpay-total-label">${Math.ceil(FeexPayConfig.options.amount * 1.017).toLocaleString()} ${FeexPayConfig.options.currency}</span>
             </div>
-            <p id="feexpay-fee-note" class="fx-recap-note">
-              *Des frais de transaction sont applicables au montant.
-            </p>
+            <p id="feexpay-fee-note" class="fp-note">*Des frais de transaction sont applicables au montant.</p>
           </div>
 
           <!-- Action Buttons -->
-          <div class="fx-actions">
-            <button type="button" id="feexpay-back-btn" class="fx-back">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="15 18 9 12 15 6"></polyline>
-              </svg>
+          <div class="fp-actions">
+            <button type="button" id="feexpay-back-btn" class="fp-back">
+              ${FP_ICONS.back}
               <span>Retour</span>
             </button>
-            <button type="button" id="feexpay-pay-btn" class="fx-pay">
+            <button type="button" id="feexpay-pay-btn" class="fp-pay">
               Payer ${Math.ceil(FeexPayConfig.options.amount).toLocaleString()} ${FeexPayConfig.options.currency}
             </button>
           </div>
-        </div>
 
-        <div class="fx-footer">
-          <p class="fx-secured">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="11" width="18" height="11" rx="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-            Paiements sécurisés par FeexPay
-          </p>
-          <p>En payant par ce plugin, vous acceptez les <a target="_blank" rel="noopener" href="https://feexpay.me/fr/terms-and-conditions">conditions générales d'utilisation</a> de FeexPay</p>
+          <!-- Footer -->
+          <div class="fp-footer">
+            <p class="fp-footer-secure">
+              ${FP_ICONS.shield}
+              <span>Sécurité des paiements garantie par <span class="fp-footer-brand">FeexPay</span></span>
+            </p>
+            <p class="fp-footer-terms">
+              En payant par ce plugin, vous acceptez les
+              <a target="_blank" rel="noopener noreferrer" href="https://feexpay.me/fr/terms-and-conditions">conditions générales d'utilisation</a>
+              de FeexPay.
+            </p>
+          </div>
         </div>
       `;
 
@@ -1102,87 +1423,53 @@
       cardSection.id = 'feexpay-card-section';
       cardSection.style.display = 'none';
       cardSection.innerHTML = `
-        <div style="margin-bottom: 24px;">
-          <div class="fx-card-head">
-            <div>
-              <h3 class="fx-card-title">Paiement par carte bancaire</h3>
-              <p class="fx-card-subtitle">Choisissez le réseau de votre carte</p>
-            </div>
-            <!-- La valeur est lue par processCardPayment() -->
-            <input type="hidden" id="feexpay-card-type" value="VISA">
-            <div class="fx-brands" role="radiogroup" aria-label="Réseau de la carte">
-              <button type="button" class="fx-brand active" data-card-type="VISA" role="radio" aria-checked="true" aria-label="Visa">
-                <span class="fx-brand-visa">VISA</span>
-              </button>
-              <button type="button" class="fx-brand" data-card-type="MASTERCARD" role="radio" aria-checked="false" aria-label="Mastercard">
-                <svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true">
-                  <circle cx="12" cy="11" r="10" fill="#EB001B"/>
-                  <circle cx="22" cy="11" r="10" fill="#F79E1B"/>
-                  <path d="M17 2.34a10 10 0 0 1 0 17.32 10 10 0 0 1 0-17.32z" fill="#FF5F00"/>
-                </svg>
-              </button>
-            </div>
+        <div class="fp-section-title">Informations Personnelles</div>
+        <div class="fp-section-body">
+          <div class="fp-grid-2">
+            <input oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-firstname-input" class="fp-input" placeholder="Prénom" autocomplete="given-name">
+            <input oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-lastname-input" class="fp-input" placeholder="Nom" autocomplete="family-name">
           </div>
+          <input type="email" id="feexpay-card-email-input" class="fp-input" placeholder="Email" autocomplete="email" inputmode="email">
+          <input type="tel" id="feexpay-card-phone-input" class="fp-input" placeholder="Téléphone avec indicatif (ex : +229 01 00 00 00 00)" autocomplete="tel" inputmode="tel">
+        </div>
 
-          <div class="fx-group">
-            <p class="fx-group-title">Titulaire de la carte</p>
-            <div class="fx-grid">
-              <label class="fx-field">
-                <span class="fx-label">Prénom</span>
-                <input class="fx-input fx-upper" oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-firstname-input" placeholder="JEAN" autocomplete="given-name">
-              </label>
-              <label class="fx-field">
-                <span class="fx-label">Nom</span>
-                <input class="fx-input fx-upper" oninput="this.value = this.value.toUpperCase()" type="text" id="feexpay-lastname-input" placeholder="DUPONT" autocomplete="family-name">
-              </label>
-              <label class="fx-field fx-full">
-                <span class="fx-label">Adresse email</span>
-                <input class="fx-input" type="email" id="feexpay-card-email-input" placeholder="vous@exemple.com" autocomplete="email" inputmode="email">
-              </label>
-              <label class="fx-field fx-full">
-                <span class="fx-label">Téléphone</span>
-                <input class="fx-input" type="tel" id="feexpay-card-phone-input" placeholder="+229 01 00 00 00 00" autocomplete="tel" inputmode="tel">
-              </label>
-            </div>
+        <div class="fp-section-title">Réseau de la carte</div>
+        <div class="fp-section-body">
+          <!-- La valeur est lue par processCardPayment() -->
+          <input type="hidden" id="feexpay-card-type" value="VISA">
+          <div class="fx-brands" role="radiogroup" aria-label="Réseau de la carte">
+            <button type="button" class="fx-brand active" data-card-type="VISA" role="radio" aria-checked="true" aria-label="Visa">
+              <span class="fx-brand-visa">VISA</span>
+            </button>
+            <button type="button" class="fx-brand" data-card-type="MASTERCARD" role="radio" aria-checked="false" aria-label="Mastercard">
+              <svg width="34" height="22" viewBox="0 0 34 22" aria-hidden="true">
+                <circle cx="12" cy="11" r="10" fill="#EB001B"/>
+                <circle cx="22" cy="11" r="10" fill="#F79E1B"/>
+                <path d="M17 2.34a10 10 0 0 1 0 17.32 10 10 0 0 1 0-17.32z" fill="#FF5F00"/>
+              </svg>
+            </button>
           </div>
+        </div>
 
-          <div class="fx-group">
-            <p class="fx-group-title">Adresse de facturation <span class="fx-optional">(facultatif)</span></p>
-            <div class="fx-grid">
-              <label class="fx-field fx-full">
-                <span class="fx-label">Pays</span>
-                <select class="fx-input" id="feexpay-card-country-input" autocomplete="country">
-                  <option value="">Sélectionner un pays</option>
-                  ${cardCountryOptionsHtml}
-                </select>
-              </label>
-              <label class="fx-field fx-full">
-                <span class="fx-label">Adresse</span>
-                <input class="fx-input" type="text" id="feexpay-card-adress-input" placeholder="Rue, quartier" autocomplete="address-line1">
-              </label>
-              <label class="fx-field">
-                <span class="fx-label">Ville</span>
-                <input class="fx-input" type="text" id="feexpay-card-city-input" placeholder="Cotonou" autocomplete="address-level2">
-              </label>
-              <label class="fx-field">
-                <span class="fx-label">Code postal</span>
-                <input class="fx-input" type="text" id="feexpay-card-zip-input" placeholder="Code postal" autocomplete="postal-code">
-              </label>
-            </div>
+        <div class="fp-section-title">Adresse de facturation <span class="fp-optional">(facultatif)</span></div>
+        <div class="fp-section-body">
+          <select id="feexpay-card-country-input" class="fp-select" aria-label="Pays" autocomplete="country">
+            <option value="">Sélectionner un pays</option>
+            ${cardCountryOptionsHtml}
+          </select>
+          <input type="text" id="feexpay-card-adress-input" class="fp-input" placeholder="Adresse" autocomplete="address-line1">
+          <div class="fp-grid-2">
+            <input type="text" id="feexpay-card-city-input" class="fp-input" placeholder="Ville" autocomplete="address-level2">
+            <input type="text" id="feexpay-card-zip-input" class="fp-input" placeholder="Code postal" autocomplete="postal-code">
           </div>
+        </div>
 
-          <!-- Résumé du paiement par carte -->
-          <div id="feexpay-card-payment-summary" class="fx-summary">
-            <div class="fx-summary-row">
-              <span class="fx-summary-label">Montant à payer</span>
-              <span class="fx-summary-amount">${FeexPayConfig.options.amount.toLocaleString()} ${FeexPayConfig.options.currency}</span>
-            </div>
-            <p id="feexpay-card-fee-note">
-              *Les frais de transaction sont appliqués selon la zone émetteur de la carte.
-            </p>
-          </div>
-
-          <p class="fx-secure">
+        <!-- Résumé du paiement par carte -->
+        <div id="feexpay-card-payment-summary" class="fp-summary">
+          <p id="feexpay-card-fee-note" class="fp-note">
+            *Les frais de transaction sont appliqués selon la zone émetteur de la carte.
+          </p>
+          <p class="fp-note fp-redirect-note">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -1229,16 +1516,11 @@
       walletSection.id = 'feexpay-wallet-section';
       walletSection.style.display = 'none';
       walletSection.innerHTML = `
-        <div class="fx-section">
-          <div class="fx-section-head">
-            <span class="fx-step">${paymentMethodsSectionNumber}</span>
-            <h3 class="fx-section-title">Méthode de paiement</h3>
-          </div>
-
-          <div class="fx-stack">
-            <div class="fx-row-2">
-              <select id="feexpay-wallet-country-select" class="fx-input" aria-label="Pays">
-                  ${(() => {
+        <div class="fp-section-title">Méthodes de paiement</div>
+        <div class="fp-section-body">
+          <div class="fp-grid-2">
+            <select id="feexpay-wallet-country-select" class="fp-select" aria-label="Pays">
+              ${(() => {
         const allWalletCountries = [
           { value: 'Benin', label: '🇧🇯 Benin' },
           { value: "Côte d'Ivoire", label: "🇨🇮 Côte d'Ivoire" },
@@ -1250,38 +1532,29 @@
           : allWalletCountries.filter(c => walletProviders[c.value]);
         return filtered.map(c => `<option value="${c.value}"> ${c.label}</option>`).join('');
       })()}
-              </select>
-              <select id="feexpay-wallet-provider-select" class="fx-input" aria-label="Wallet">
-                <!-- Options will be populated dynamically based on country selection -->
-              </select>
-            </div>
+            </select>
+            <select id="feexpay-wallet-provider-select" class="fp-select" aria-label="Portefeuille">
+              <!-- Options will be populated dynamically based on country selection -->
+            </select>
+          </div>
 
-            <div class="fx-phone">
-              <div id="feexpay-wallet-country-code" class="fx-dial">
-                <span>+229</span>
-              </div>
-              <input type="tel" id="feexpay-wallet-phone-input" placeholder="Numéro de téléphone sans indicatif" autocomplete="tel-national" inputmode="tel">
-            </div>
+          <div class="fp-phone">
+            <div id="feexpay-wallet-country-code" class="fp-phone-prefix"><span>+229</span></div>
+            <input type="tel" id="feexpay-wallet-phone-input" placeholder="Numéro de téléphone sans indicatif">
           </div>
         </div>
 
         <!-- Résumé du paiement par wallet -->
-        <div id="feexpay-wallet-payment-summary" class="fx-recap">
-          <div class="fx-recap-row">
-            <span>Montant</span>
-            <span>${FeexPayConfig.options.amount.toLocaleString()} ${FeexPayConfig.options.currency}</span>
-          </div>
-          <div id="feexpay-wallet-fee-display" class="fx-recap-row">
-            <span>Frais</span>
+        <div id="feexpay-wallet-payment-summary" class="fp-summary">
+          <div id="feexpay-wallet-fee-display" class="fp-summary-row">
+            <span>Frais* :</span>
             <span id="feexpay-wallet-fee-value"></span>
           </div>
-          <div id="feexpay-wallet-total-display" class="fx-recap-row fx-total">
-            <span>Total à payer</span>
+          <div id="feexpay-wallet-total-display" class="fp-summary-row fp-summary-total">
+            <span>Montant Total à payer :</span>
             <span id="feexpay-wallet-total-label"></span>
           </div>
-          <p id="feexpay-wallet-fee-note" class="fx-recap-note">
-            *Des frais de transaction sont applicables au montant.
-          </p>
+          <p id="feexpay-wallet-fee-note" class="fp-note">*Des frais de transaction sont applicables au montant.</p>
         </div>
       `;
 
@@ -1317,8 +1590,8 @@
         // Masquer les boutons non pertinents et activer le bouton correspondant
         methodBtns.forEach(btn => {
           if (btn.dataset.method !== currentMethod) {
-            btn.classList.remove('active');
             btn.style.display = 'none';
+            btn.classList.remove('active');
           } else {
             // Activer le bouton correspondant
             btn.classList.add('active');
@@ -1450,6 +1723,8 @@
             // Recalculer frais et libellé du bouton pour le réseau Mobile Money sélectionné
             updateFeeInformation(countrySelect.value, networkSelect.value);
           }
+          // Hors Mobile Money, le Nigeria n'est plus actif : devise et champ téléphone d'origine
+          FeexPayButton.syncNigeria(modalContent, countrySelect.value, networkSelect.value, currentMethod);
         });
       });
 
@@ -1463,7 +1738,9 @@
 
       if (payBtn) {
         payBtn.addEventListener('click', function() {
-          if (currentMethod === 'card') {
+          if (currentMethod === 'mobile' && countrySelect.value === 'Nigeria') {
+            FeexPayButton.processNigeriaPayment();
+          } else if (currentMethod === 'card') {
             FeexPayButton.processCardPayment();
           } else if (currentMethod === 'wallet') {
             FeexPayButton.processWalletPayment();
@@ -1485,6 +1762,7 @@
         'Burkina Faso': ['ORANGE', 'MOOV'],
         'Senegal': ['ORANGE', 'FREE MONEY', 'WAVE'],
         'Congo-Brazzaville': ['MTN'],
+        'Nigeria': ['Virement bancaire', 'Pay with Bank'],
         'Ghana': ['MTN', 'AIRTEL', 'VODAFONE']
       };
 
@@ -1498,6 +1776,7 @@
         'Burkina Faso': '+226',
         'Senegal': '+221',
         'Congo-Brazzaville': '+242',
+        'Nigeria': '+234',
         'Ghana': '+233'
       };
 
@@ -1512,9 +1791,13 @@
         const networks = merchantNetworks
           ? allNetworks.filter(n => {
             const apiId = (networkApiIds[country] && networkApiIds[country][n]) || '';
+            // Code API sans le suffixe pays, accepté aussi : « togocom tg » → TOGOCOM,
+            // « free sn » → FREE, « bank transfer ng » → BANK TRANSFER
+            const shortId = apiId.replace(/\s+[a-z]{2}$/i, '');
             return merchantNetworks.some(m =>
               m.toUpperCase() === n.toUpperCase() ||
-              m.toUpperCase() === apiId.toUpperCase()
+              m.toUpperCase() === apiId.toUpperCase() ||
+              (shortId !== '' && m.toUpperCase() === shortId.toUpperCase())
             );
           })
           : allNetworks;
@@ -1538,6 +1821,7 @@
       // Function to update fee information based on country and network
       let feeRequestId = 0;
       const updateFeeInformation = (country, network) => {
+        FeexPayButton.syncNigeria(modalContent, country, network, currentMethod);
         // Ignorer les réponses d'un réseau sélectionné précédemment
         const requestId = ++feeRequestId;
 
@@ -1862,7 +2146,7 @@
         resultModalOverlay.style.left = '0';
         resultModalOverlay.style.width = '100%';
         resultModalOverlay.style.height = '100%';
-        resultModalOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+        resultModalOverlay.style.backgroundColor = 'rgba(17, 44, 86, 0.45)';
         resultModalOverlay.style.display = 'flex';
         resultModalOverlay.style.alignItems = 'center';
         resultModalOverlay.style.justifyContent = 'center';
@@ -1872,12 +2156,13 @@
         resultModalOverlay.style.transition = 'opacity 0.3s, visibility 0.3s';
 
         const resultModal = document.createElement('div');
-        resultModal.className = 'feexpay-result-modal';
+        resultModal.className = 'feexpay-result-modal feexpay-root';
         resultModal.style.backgroundColor = 'white';
-        resultModal.style.borderRadius = '8px';
-        resultModal.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.15)';
-        resultModal.style.width = '90%';
-        resultModal.style.maxWidth = '400px';
+        resultModal.style.borderRadius = '16px';
+        resultModal.style.border = '1px solid #f3f4f6';
+        resultModal.style.boxShadow = '0 20px 40px -12px rgba(17, 44, 86, 0.25)';
+        resultModal.style.width = '100%';
+        resultModal.style.maxWidth = '420px';
         resultModal.style.overflow = 'hidden';
         resultModal.style.transform = 'scale(0.9)';
         resultModal.style.transition = 'transform 0.3s';
@@ -1893,24 +2178,26 @@
 
       // Set content based on status
       const isSuccess = status === 'SUCCESSFUL' || status === 'SUCCESS';
-      const statusColor = isSuccess ? '#10b981' : '#ef4444';
-      const statusIcon = isSuccess ?
-        '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>' :
-        '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>';
+      // Validation errors (missing field…) are not a failed payment: neutral icon, no bounce
+      const isValidation = !isSuccess && status !== 'FAILED';
+      const statusClass = isSuccess ? 'success' : isValidation ? 'info' : 'error';
+      const statusIcon = isSuccess ? FP_ICONS.success : isValidation ? FP_ICONS.info : FP_ICONS.error;
 
-      const statusText = isSuccess ? 'Paiement réussi' : status === "FAILED" ? "Paiement échoué" : "Validation Erreur";
-      const buttonText = isSuccess ? 'Fermer' : 'Réessayer';
+      const statusText = isSuccess ? 'Paiement effectué !' : status === "FAILED" ? "Paiement échoué" : "Information requise";
+      const buttonText = isSuccess ? 'Fermer' : isValidation ? 'Compléter' : 'Réessayer';
 
       // Set the modal content
       resultModal.innerHTML = `
-        <div style="padding: 24px; text-align: center;">
-          <div style="color: ${statusColor}; margin-bottom: 16px;">
+        <div class="fp-dialog">
+          <div class="fp-status-icon ${statusClass}">
             ${statusIcon}
           </div>
-          <h3 style="font-size: 18px; font-weight: bold; margin-bottom: 8px; color: #112C56;">${statusText}</h3>
-          <p style="color: #6b7280; margin-bottom: 16px;">${escapeHtml(message)}</p>
-          ${reference ? `<p style="font-size: 12px; color: #6b7280; margin-bottom: 16px;">Référence: ${escapeHtml(reference)}</p>` : ''}
-          <button id="feexpay-result-btn" style="padding: 8px 16px; background-color: #D45D00; color: white; font-weight: 500; border: none; border-radius: 4px; cursor: pointer;">
+          <div>
+            <h3 class="fp-dialog-title">${statusText}</h3>
+            ${message ? `<p class="fp-dialog-text">${escapeHtml(message)}</p>` : ''}
+          </div>
+          ${reference ? `<p class="fp-dialog-ref">Référence : ${escapeHtml(reference)}</p>` : ''}
+          <button type="button" id="feexpay-result-btn" class="fp-pay" style="width: 100%; margin-top: 8px;">
             ${buttonText}
           </button>
         </div>
@@ -1940,7 +2227,7 @@
       }
 
       // Trouver le nom du pays à partir de l'indicatif
-      const countryName = Object.keys(countryCodes).find(
+      let countryName = Object.keys(countryCodes).find(
         name => countryCodes[name].replace('+', '') === countryCode
       ) || 'Pays inconnu';
 
@@ -1957,7 +2244,15 @@
       }
 
       // Ajoute le code pays une seule fois
-      const formattedPhone = countryCode + cleanPhone;
+      let formattedPhone = countryCode + cleanPhone;
+
+      // Nigeria : pas de téléphone saisi ; réseau = code API (BANK TRANSFER NG / PAY WITH BANK NG)
+      const ngCountrySelect = document.getElementById('feexpay-country-select');
+      const ngActive = FeexPayConfig.options.currency === 'NGN' && !!ngCountrySelect && ngCountrySelect.value === 'Nigeria';
+      if (ngActive) {
+        countryName = 'Nigeria';
+        formattedPhone = '';
+      }
 
       const networkSelect = document.getElementById('feexpay-network-select');
       const netwokWallet = document.getElementById('feexpay-wallet-provider-select')
@@ -1972,6 +2267,7 @@
 
       // Réseau réellement utilisé : celui de l'onglet Wallet uniquement si cet onglet est affiché
       function networkValue () {
+        if (ngActive) return getFeeReseau('Nigeria', networkSelect.value);
         const walletSectionElement = document.getElementById('feexpay-wallet-section');
         const walletActive = walletSectionElement && walletSectionElement.style.display !== 'none';
         return walletActive ? networkDisplayWallet : networkDisplay;
@@ -2272,19 +2568,12 @@
           // Create OTP section
           const otpSection = document.createElement('div');
           otpSection.id = 'feexpay-otp-section';
-          otpSection.style.marginBottom = '24px';
 
           otpSection.innerHTML = `
-        <div style="display: flex; align-items: center; margin-bottom: 16px;">
-          <div style="display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background-color: #e5e7eb; color: #4b5563; font-weight: bold; font-size: 12px; margin-right: 8px;">
-            3
-          </div>
-          <h3 style="font-weight: bold; color: #112C56;">Code OTP</h3>
-        </div>
-        
-        <div style="display: flex; flex-direction: column; gap: 12px;">
-          <input type="text" id="feexpay-dynamic-otp-input" placeholder="Entrez le code OTP reçu" style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; outline: none;">
-          <p style="font-size: 12px; color: #6b7280;">Un code OTP a été envoyé à votre téléphone. Veuillez l'entrer ci-dessus pour compléter la transaction.</p>
+        <div class="fp-section-title">Code OTP</div>
+        <div class="fp-section-body">
+          <input type="text" id="feexpay-dynamic-otp-input" class="fp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Entrez le code OTP reçu">
+          <p class="fp-hint">Un code OTP a été envoyé à votre téléphone. Veuillez l'entrer ci-dessus pour compléter la transaction.</p>
         </div>
       `;
 
@@ -2714,7 +3003,8 @@
         otpModalOverlay.style.left = '0';
         otpModalOverlay.style.width = '100%';
         otpModalOverlay.style.height = '100%';
-        otpModalOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
+        otpModalOverlay.style.backgroundColor = 'rgba(17, 44, 86, 0.45)';
+        otpModalOverlay.style.padding = '16px';
         otpModalOverlay.style.display = 'flex';
         otpModalOverlay.style.alignItems = 'center';
         otpModalOverlay.style.justifyContent = 'center';
@@ -2724,12 +3014,13 @@
         otpModalOverlay.style.transition = 'opacity 0.3s, visibility 0.3s';
 
         const otpModal = document.createElement('div');
-        otpModal.className = 'feexpay-otp-modal';
+        otpModal.className = 'feexpay-otp-modal feexpay-root';
         otpModal.style.backgroundColor = 'white';
-        otpModal.style.borderRadius = '8px';
-        otpModal.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.15)';
-        otpModal.style.width = '90%';
-        otpModal.style.maxWidth = '400px';
+        otpModal.style.borderRadius = '16px';
+        otpModal.style.border = '1px solid #f3f4f6';
+        otpModal.style.boxShadow = '0 20px 40px -12px rgba(17, 44, 86, 0.25)';
+        otpModal.style.width = '100%';
+        otpModal.style.maxWidth = '420px';
         otpModal.style.overflow = 'hidden';
         otpModal.style.transform = 'scale(0.9)';
         otpModal.style.transition = 'transform 0.3s';
@@ -2836,18 +3127,24 @@
       const payBtn = document.getElementById('feexpay-pay-btn');
 
       otpModal.innerHTML = `
-        <div style="padding: 24px; text-align: center;">
-          <h3 style="font-size: 18px; font-weight: bold; margin-bottom: 8px; color: #112C56;">Confirmez votre paiement B-MO</h3>
-          <p style="color: #6b7280; margin-bottom: 16px;">Un code de confirmation a été envoyé par SMS au +${escapeHtml(paymentData.phoneNumber)}. Saisissez-le ci-dessous pour valider le paiement.</p>
-          <div style="margin-bottom: 16px;">
-            <input type="text" id="feexpay-bmo-otp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Code de confirmation" style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; outline: none; text-align: center; font-size: 18px; letter-spacing: 2px; box-sizing: border-box;">
+        <div class="fp-dialog">
+          <div class="fp-status-icon info">
+            ${FP_ICONS.otp}
           </div>
-          <div id="feexpay-bmo-otp-message" style="color: #ef4444; margin-bottom: 16px; font-size: 14px; min-height: 20px;"></div>
-          <div style="display: flex; justify-content: space-between;">
-            <button id="feexpay-bmo-otp-cancel" style="padding: 8px 16px; background-color: #f3f4f6; color: #4b5563; font-weight: 500; border: none; border-radius: 4px; cursor: pointer;">
-              Annuler
+          <div>
+            <h3 class="fp-dialog-title">Confirmez votre paiement B-MO</h3>
+            <p class="fp-dialog-text">Un code de confirmation a été envoyé par SMS au +${escapeHtml(paymentData.phoneNumber)}. Saisissez-le ci-dessous pour valider le paiement.</p>
+          </div>
+
+          <input type="text" id="feexpay-bmo-otp-input" class="fp-otp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Code de confirmation">
+          <div id="feexpay-bmo-otp-message" class="fp-error-text"></div>
+
+          <div class="fp-dialog-actions">
+            <button type="button" id="feexpay-bmo-otp-cancel" class="fp-back">
+              ${FP_ICONS.back}
+              <span>Annuler</span>
             </button>
-            <button id="feexpay-bmo-otp-submit" style="padding: 8px 16px; background-color: #D45D00; color: white; font-weight: 500; border: none; border-radius: 4px; cursor: pointer;">
+            <button type="button" id="feexpay-bmo-otp-submit" class="fp-pay">
               Valider
             </button>
           </div>
@@ -3140,28 +3437,25 @@
 
       // Set the modal content
       otpModal.innerHTML = `
-        <div style="padding: 24px; text-align: center;">
-          <div style="color: #D45D00; margin-bottom: 16px;">
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <polyline points="22 4 12 14.01 9 11.01"></polyline>
-            </svg>
+        <div class="fp-dialog">
+          <div class="fp-status-icon info">
+            ${FP_ICONS.otp}
           </div>
-          <h3 style="font-size: 18px; font-weight: bold; margin-bottom: 8px; color: #112C56;">Code OTP requis</h3>
-          <p style="color: #6b7280; margin-bottom: 16px;">Un code OTP a été envoyé à votre numéro de téléphone. Veuillez l'entrer ci-dessous pour compléter la transaction.</p>
-          
-          <div style="margin-bottom: 16px;">
-            <input type="text" id="feexpay-otp-input" placeholder="Entrez le code OTP" style="width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 4px; outline: none; text-align: center; font-size: 18px; letter-spacing: 2px;">
+          <div>
+            <h3 class="fp-dialog-title">Code de confirmation</h3>
+            <p class="fp-dialog-text">Un code OTP a été envoyé à votre numéro de téléphone. Saisissez-le ci-dessous pour compléter la transaction.</p>
           </div>
-          
-          <div id="feexpay-otp-message" style="color: #ef4444; margin-bottom: 16px; font-size: 14px; min-height: 20px;"></div>
-          
-          <div style="display: flex; justify-content: space-between;">
-            <button id="feexpay-otp-cancel" style="padding: 8px 16px; background-color: #f3f4f6; color: #4b5563; font-weight: 500; border: none; border-radius: 4px; cursor: pointer;">
-              Annuler
+
+          <input type="text" id="feexpay-otp-input" class="fp-otp-input" inputmode="numeric" autocomplete="one-time-code" placeholder="Code OTP">
+          <div id="feexpay-otp-message" class="fp-error-text"></div>
+
+          <div class="fp-dialog-actions">
+            <button type="button" id="feexpay-otp-cancel" class="fp-back">
+              ${FP_ICONS.back}
+              <span>Annuler</span>
             </button>
-            <button id="feexpay-otp-submit" style="padding: 8px 16px; background-color: #D45D00; color: white; font-weight: 500; border: none; border-radius: 4px; cursor: pointer;">
-              Valider
+            <button type="button" id="feexpay-otp-submit" class="fp-pay">
+              Confirmer
             </button>
           </div>
         </div>
@@ -3396,6 +3690,7 @@
       if (city) paymentData.city = city;
       if (zip) paymentData.zip = zip;
       if (country) paymentData.country = country;
+      if (FeexPayConfig.options.callback_info) paymentData.callback_info = FeexPayConfig.options.callback_info;
 
       // URL de retour après le paiement par carte : le client quitte la page pour la page
       // de paiement hébergée, c'est donc l'API qui le ramène ici (bouton « Terminer » du reçu).
@@ -4052,6 +4347,267 @@
      * Un vrai clic sur le lien évite le blocage des popups après un appel asynchrone.
      * @param {Object} paymentData - Payment data for DJAMO CI
      */
+    /**
+     * Nigeria (Mobile Money → pays Nigeria) : paiement bancaire Korapay en NGN. Le champ
+     * téléphone est remplacé par le choix de la banque (Pay with Bank) ; les montants
+     * s'affichent en NGN tant que le Nigeria est sélectionné.
+     */
+    syncNigeria: function(modalContent, country, network, method) {
+      const options = FeexPayConfig.options;
+      if (!options.baseCurrency) options.baseCurrency = options.currency;
+      const active = method === 'mobile' && country === 'Nigeria';
+      options.currency = active ? 'NGN' : options.baseCurrency;
+
+      // Montant affiché dans le bandeau d'en-tête (le récapitulatif ne contient que frais et total)
+      const amountLabel = modalContent.querySelector('.fp-amount-band strong');
+      if (amountLabel) amountLabel.textContent = `${options.amount.toLocaleString()} ${options.currency}`;
+
+      const phoneRow = modalContent.querySelector('#feexpay-country-code')?.parentElement;
+      if (phoneRow) phoneRow.style.display = active ? 'none' : '';
+
+      let block = modalContent.querySelector('#feexpay-ng-block');
+      if (!block && active && phoneRow && phoneRow.parentNode) {
+        block = document.createElement('div');
+        block.id = 'feexpay-ng-block';
+        block.innerHTML =
+          '<select id="feexpay-ng-bank" class="fp-select" aria-label="Banque" style="box-sizing:border-box;margin-bottom:8px;"></select>' +
+          '<p id="feexpay-ng-hint" class="fp-hint"></p>';
+        phoneRow.parentNode.insertBefore(block, phoneRow.nextSibling);
+      }
+      if (!block) return;
+      block.style.display = active ? '' : 'none';
+      if (!active) return;
+
+      const payWithBank = getFeeReseau(country, network) === 'PAY WITH BANK NG';
+      const bankSelect = block.querySelector('#feexpay-ng-bank');
+      bankSelect.style.display = payWithBank ? '' : 'none';
+      block.querySelector('#feexpay-ng-hint').textContent = payWithBank
+        ? 'Vous validerez le paiement sur la page de votre banque.'
+        : 'Un numéro de compte vous sera communiqué : faites-y un virement depuis votre banque.';
+
+      // Banques Pay with Bank : chargées une seule fois
+      if (payWithBank && !['loading', 'ready'].includes(bankSelect.dataset.state)) {
+        bankSelect.dataset.state = 'loading';
+        bankSelect.innerHTML = '<option value="">Chargement des banques…</option>';
+        bankSelect.disabled = true;
+        fetch(`${FeexPayConfig.baseUrl}/api/transactions/public/requesttopay/pay_with_bank_ng/banks`, {
+          headers: { 'Authorization': `Bearer ${options.token}` }
+        })
+          .then((response) => response.json().then((data) => ({ ok: response.ok, data })))
+          .then(({ ok, data }) => {
+            const banks = ok && data && Array.isArray(data.banks) ? data.banks : null;
+            if (!banks) throw new Error('banks');
+            bankSelect.dataset.state = 'ready';
+            bankSelect.innerHTML = banks.length
+              ? banks.map((bank) => `<option value="${escapeHtml(bank.code)}">${escapeHtml(bank.name)}</option>`).join('')
+              : '<option value="">Aucune banque disponible</option>';
+            bankSelect.disabled = banks.length === 0;
+          })
+          .catch(() => {
+            bankSelect.dataset.state = 'error';
+            bankSelect.innerHTML = '<option value="">Liste des banques indisponible</option>';
+          });
+      }
+    },
+
+    /**
+     * Nigeria : crée le paiement (virement ou Pay with Bank), affiche le compte à créditer
+     * ou le lien vers la banque, puis vérifie le statut jusqu'au résultat final.
+     */
+    processNigeriaPayment: function() {
+      const NG_MIN_AMOUNT = 100;
+      const NG_PAY_WITH_BANK_MIN_AMOUNT = 200;
+      const NG_MAX_AMOUNT = 10000000;
+
+      const payBtn = document.getElementById('feexpay-pay-btn');
+      const payLabel = payBtn ? payBtn.textContent : '';
+      const resetBtn = () => {
+        if (payBtn) {
+          payBtn.textContent = payLabel;
+          payBtn.disabled = false;
+        }
+      };
+
+      const hideName = FeexPayConfig.options.fields_to_hide.includes('name');
+      const hideEmail = FeexPayConfig.options.fields_to_hide.includes('email');
+      const name = hideName ? '' : (document.getElementById('feexpay-name-input')?.value || '').trim();
+      const email = hideEmail ? '' : (document.getElementById('feexpay-email-input')?.value || '').trim();
+      const reseau = getFeeReseau('Nigeria', document.getElementById('feexpay-network-select')?.value);
+      const bankCode = document.getElementById('feexpay-ng-bank')?.value || '';
+      const payWithBank = reseau === 'PAY WITH BANK NG';
+      const amount = FeexPayConfig.options.amount;
+
+      if (!hideName && !name) {
+        this.showResultModal('REQUIRED', 'Veuillez entrer votre nom', '');
+        return;
+      }
+      if (!hideEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        this.showResultModal('REQUIRED', 'Veuillez entrer une adresse email valide', '');
+        return;
+      }
+      const minAmount = payWithBank ? NG_PAY_WITH_BANK_MIN_AMOUNT : NG_MIN_AMOUNT;
+      if (!Number.isInteger(amount) || amount < minAmount || amount > NG_MAX_AMOUNT) {
+        this.showResultModal('FAILED', `Montant invalide : un paiement ${payWithBank ? 'Pay with Bank' : 'par virement bancaire'} doit être compris entre ${minAmount.toLocaleString('fr-FR')} et ${NG_MAX_AMOUNT.toLocaleString('fr-FR')} NGN.`, '');
+        return;
+      }
+      if (payWithBank && !bankCode) {
+        this.showResultModal('REQUIRED', 'Veuillez choisir votre banque', '');
+        return;
+      }
+      if (FeexPayConfig.options.mode === 'LIVE' && !FeexPayConfig.options.token.startsWith('fp_')) {
+        this.showResultModal('FAILED', 'Le token est invalide');
+        return;
+      }
+      if (FeexPayConfig.options.mode === 'SANDBOX' && FeexPayConfig.options.token.startsWith('fp_')) {
+        this.showResultModal('FAILED', 'Veillez passer en mode LIVE');
+        return;
+      }
+      if (FeexPayConfig.options.mode !== 'LIVE') {
+        this.showResultModal('SUCCESS', 'Paiement reussi', 'ref_162672_363738_yEGZHZHzh', 'ref_162672_363738_yEGZHZHzh');
+        return;
+      }
+
+      const body = { amount, shop: FeexPayConfig.options.id };
+      const [firstName, ...lastNames] = name.split(/\s+/).filter(Boolean);
+      if (firstName) body.first_name = firstName;
+      if (lastNames.length) body.last_name = lastNames.join(' ');
+      if (email) body.email = email;
+      if (FeexPayConfig.options.description) body.description = String(FeexPayConfig.options.description).slice(0, 40);
+      if (FeexPayConfig.options.callback_info) body.callback_info = FeexPayConfig.options.callback_info;
+      if (payWithBank) {
+        body.bank_code = bankCode;
+        body.redirect_url = FeexPayConfig.options.callback_url || window.location.href;
+      }
+
+      if (payBtn) {
+        payBtn.innerHTML = '<span class="feexpay-loading-spinner"></span> ';
+        payBtn.disabled = true;
+      }
+
+      const path = payWithBank ? 'pay_with_bank_ng' : 'bank_transfer_ng';
+      fetch(`${FeexPayConfig.baseUrl}/api/transactions/public/requesttopay/${path}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${FeexPayConfig.options.token}`
+        },
+        body: JSON.stringify(body)
+      })
+        .then((response) => response.json().catch(() => null).then((data) => ({ status: response.status, ok: response.ok, data })))
+        .then(({ status, ok, data }) => {
+          let paymentUrl = null;
+          if (payWithBank) {
+            try { paymentUrl = data && data.payment_url ? safePaymentUrl(data.payment_url) : null; } catch (e) { paymentUrl = null; }
+          }
+          const account = !payWithBank && data && data.bank_account;
+          if (!ok || !data || !data.reference || (payWithBank ? !paymentUrl : !(account && account.account_number))) {
+            resetBtn();
+            const fallback = 'La demande de paiement a échoué. Veuillez réessayer.';
+            // modal.js (WordPress) n'a pas getApiErrorMessage : message brut de l'API
+            const message = typeof getApiErrorMessage === 'function'
+              ? getApiErrorMessage(data, status, fallback)
+              : (data && typeof data.message === 'string' && data.message) || fallback;
+            this.showResultModal('FAILED', message, '');
+            return;
+          }
+
+          const cardStyle = 'background:#fff;border-radius:12px;max-width:380px;width:100%;padding:24px;text-align:center;font-family:Poppins,sans-serif;box-sizing:border-box;';
+          const lineStyle = 'display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:6px 0;';
+          const waiting = '<p style="margin:16px 0 8px;font-size:12px;color:#6b7280;"><span class="feexpay-loading-spinner"></span> Vérification du paiement en cours…</p>' +
+            '<button type="button" data-feexpay-ng-cancel style="background:none;border:none;color:#6b7280;text-decoration:underline;cursor:pointer;font-size:13px;">Annuler</button>';
+          let content;
+          if (payWithBank) {
+            content =
+              '<p style="margin:0 0 8px;font-size:18px;font-weight:500;color:#111827;">Pay with Bank</p>' +
+              '<p style="margin:0 0 16px;font-size:14px;color:#374151;">Ouvrez la page de votre banque pour valider le paiement, puis revenez sur cette page.</p>' +
+              '<a href="' + escapeHtml(paymentUrl) + '" target="_blank" rel="noopener noreferrer" ' +
+              'style="display:block;padding:12px;border-radius:8px;background:#111827;color:#fff;text-decoration:none;font-weight:500;">Valider auprès de ma banque</a>';
+          } else {
+            const expected = Number(data.amount_expected) || amount;
+            const expiresAt = account.expires_at ? new Date(account.expires_at) : null;
+            const expiry = expiresAt && !isNaN(expiresAt.getTime())
+              ? '<div style="' + lineStyle + '"><span style="color:#6b7280;">Valable jusqu\'à</span><strong>' +
+              expiresAt.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '</strong></div>'
+              : '';
+            content =
+              '<p style="margin:0 0 8px;font-size:18px;font-weight:500;color:#111827;">Virement bancaire</p>' +
+              '<p style="margin:0 0 12px;font-size:14px;color:#374151;">Depuis l\'application de votre banque, virez exactement <strong>' +
+              expected.toLocaleString('fr-FR') + ' NGN</strong> sur le compte ci-dessous.</p>' +
+              '<div style="background:#f9fafb;border-radius:8px;padding:12px;text-align:left;">' +
+              '<div style="' + lineStyle + '"><span style="color:#6b7280;">Banque</span><strong>' + escapeHtml(account.bank_name) + '</strong></div>' +
+              '<div style="' + lineStyle + 'align-items:center;"><span style="color:#6b7280;">Numéro de compte</span><span><strong>' + escapeHtml(account.account_number) + '</strong> ' +
+              '<button type="button" data-feexpay-ng-copy style="background:none;border:none;color:#D45D00;text-decoration:underline;cursor:pointer;font-size:12px;">Copier</button></span></div>' +
+              '<div style="' + lineStyle + '"><span style="color:#6b7280;">Nom du compte</span><strong>' + escapeHtml(account.account_name) + '</strong></div>' +
+              expiry +
+              '</div>';
+          }
+
+          const overlay = document.createElement('div');
+          overlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:100000;' +
+            'background:rgba(17,24,39,0.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+          overlay.innerHTML = '<div style="' + cardStyle + '">' + content + waiting + '</div>';
+          document.body.appendChild(overlay);
+
+          const copyBtn = overlay.querySelector('[data-feexpay-ng-copy]');
+          if (copyBtn) {
+            copyBtn.addEventListener('click', () => {
+              if (navigator.clipboard) {
+                navigator.clipboard.writeText(String(account.account_number))
+                  .then(() => { copyBtn.textContent = 'Copié'; })
+                  .catch(() => {});
+              }
+            });
+          }
+
+          const reference = data.reference;
+          // Le compte virtuel expire après ≈ 30 min (360 × 5 s) ; Pay with Bank : 10 min (120 × 5 s)
+          const maxPolls = payWithBank ? 120 : 360;
+          const timeoutMessage = "Nous n'avons pas pu confirmer votre paiement automatiquement. Si vous avez été débité, il sera pris en compte.";
+          let pollCount = 0;
+          let finished = false;
+          let pollInterval = null;
+
+          const finish = (resultStatus, message) => {
+            if (finished) return;
+            finished = true;
+            clearInterval(pollInterval);
+            overlay.remove();
+            resetBtn();
+            if (resultStatus) this.showResultModal(resultStatus, message, reference, reference);
+          };
+
+          overlay.querySelector('[data-feexpay-ng-cancel]').addEventListener('click', () => finish(null));
+
+          pollInterval = setInterval(() => {
+            pollCount++;
+            fetch(`${FeexPayConfig.baseUrl}/api/transactions/public/single/status/${encodeURIComponent(reference)}`, {
+              method: 'GET',
+              headers: { 'Authorization': `Bearer ${FeexPayConfig.options.token}` }
+            })
+              .then((response) => {
+                if (!response.ok) throw new Error(`HTTP error ${response.status}`);
+                return response.json();
+              })
+              .then((statusData) => {
+                if (statusData.status === 'SUCCESSFUL' || statusData.status === 'SUCCESS') {
+                  finish('SUCCESSFUL', 'Votre paiement a été traité avec succès.');
+                } else if (statusData.status === 'FAILED' || statusData.status === 'CANCELLED') {
+                  finish('FAILED', 'Le paiement a échoué, a expiré ou a été annulé.');
+                } else if (pollCount >= maxPolls) {
+                  finish('FAILED', timeoutMessage);
+                }
+              })
+              .catch(() => {
+                if (pollCount >= maxPolls) finish('FAILED', timeoutMessage);
+              });
+          }, 5000);
+        })
+        .catch(() => {
+          resetBtn();
+          this.showResultModal('FAILED', 'Une erreur est survenue lors du traitement du paiement', '');
+        });
+    },
+
     processDjamoCIPayment: function(paymentData) {
       const payBtn = document.getElementById('feexpay-pay-btn');
       const resetBtn = () => {
@@ -4136,12 +4692,12 @@
             'background:rgba(17,24,39,0.6);display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
           overlay.innerHTML =
             '<div style="background:#fff;border-radius:12px;max-width:360px;width:100%;padding:24px;text-align:center;font-family:Poppins,sans-serif;box-sizing:border-box;">' +
-              '<p style="margin:0 0 8px;font-size:18px;font-weight:500;color:#111827;">Paiement Djamo</p>' +
-              '<p style="margin:0 0 16px;font-size:14px;color:#374151;">Ouvrez Djamo pour valider le paiement, puis revenez sur cette page.</p>' +
-              '<a href="' + escapeHtml(paymentUrl) + '" target="_blank" rel="noopener noreferrer" ' +
-                'style="display:block;padding:12px;border-radius:8px;background:#111827;color:#fff;text-decoration:none;font-weight:500;">Ouvrir Djamo</a>' +
-              '<p style="margin:16px 0 8px;font-size:12px;color:#6b7280;"><span class="feexpay-loading-spinner"></span> Vérification du paiement en cours…</p>' +
-              '<button type="button" data-feexpay-djamo-cancel style="background:none;border:none;color:#6b7280;text-decoration:underline;cursor:pointer;font-size:13px;">Annuler</button>' +
+            '<p style="margin:0 0 8px;font-size:18px;font-weight:500;color:#111827;">Paiement Djamo</p>' +
+            '<p style="margin:0 0 16px;font-size:14px;color:#374151;">Ouvrez Djamo pour valider le paiement, puis revenez sur cette page.</p>' +
+            '<a href="' + escapeHtml(paymentUrl) + '" target="_blank" rel="noopener noreferrer" ' +
+            'style="display:block;padding:12px;border-radius:8px;background:#111827;color:#fff;text-decoration:none;font-weight:500;">Ouvrir Djamo</a>' +
+            '<p style="margin:16px 0 8px;font-size:12px;color:#6b7280;"><span class="feexpay-loading-spinner"></span> Vérification du paiement en cours…</p>' +
+            '<button type="button" data-feexpay-djamo-cancel style="background:none;border:none;color:#6b7280;text-decoration:underline;cursor:pointer;font-size:13px;">Annuler</button>' +
             '</div>';
           document.body.appendChild(overlay);
 

@@ -43,7 +43,7 @@ class UpdatePasswordRequest extends FormRequest
     {
         return [
             'password.confirmed' => 'Les deux nouveaux mots de passe ne correspondent pas.',
-            'password.different' => 'Le nouveau mot de passe doit etre different de l ancien.',
+            'password.different' => 'Le nouveau mot de passe doit être différent de l\'ancien.',
         ];
     }
 }

@@ -42,7 +42,7 @@ class AccountSecurityController extends Controller
         $this->securityLogger->info('account.phone_updated', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Numero enregistre. Votre inscription est finalisee.',
+            'message' => 'Numéro enregistré. Votre inscription est finalisée.',
             'user' => $user->fresh(),
         ]);
     }
@@ -57,7 +57,7 @@ class AccountSecurityController extends Controller
         $user->update(['name' => preg_replace('/\s+/', ' ', trim($data['name']))]);
 
         return response()->json([
-            'message' => 'Profil mis a jour avec succes.',
+            'message' => 'Profil mis à jour avec succès.',
             'user' => $user->fresh(),
         ]);
     }
@@ -80,7 +80,7 @@ class AccountSecurityController extends Controller
         }
 
         if ($retryAfter = $throttle->lockedFor($throttleKey, $request)) {
-            return response()->json(['message' => 'Trop de tentatives. Reessayez plus tard.'], 429, ['Retry-After' => (string) $retryAfter]);
+            return response()->json(['message' => 'Trop de tentatives. Réessayez plus tard.'], 429, ['Retry-After' => (string) $retryAfter]);
         }
 
         $confirmed = match (true) {
@@ -96,7 +96,7 @@ class AccountSecurityController extends Controller
             $throttle->recordFailure($throttleKey, $request);
             $this->securityLogger->warning('auth.reauthentication_failed', ['user_id' => $user->id]);
 
-            return response()->json(['message' => 'Verification echouee.'], 422);
+            return response()->json(['message' => 'Vérification échouée.'], 422);
         }
 
         $throttle->clear($throttleKey);
@@ -104,7 +104,7 @@ class AccountSecurityController extends Controller
         $this->securityLogger->info('auth.reauthenticated', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Identite confirmee.',
+            'message' => 'Identité confirmée.',
             'valid_for_minutes' => (int) config('jwt.reauth_ttl_minutes'),
         ]);
     }
@@ -131,7 +131,7 @@ class AccountSecurityController extends Controller
         $this->securityLogger->info('account.password_changed', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Mot de passe modifie. Vos autres appareils ont ete deconnectes.',
+            'message' => 'Mot de passe modifié. Vos autres appareils ont été déconnectés.',
             'user' => $user->fresh(),
         ]);
     }
@@ -165,7 +165,7 @@ class AccountSecurityController extends Controller
 
         $this->sessions->revoke($session, 'revoked_by_user');
 
-        return response()->json(['message' => 'Appareil deconnecte.']);
+        return response()->json(['message' => 'Appareil déconnecté.']);
     }
 
     public function revokeOtherSessions(Request $request): JsonResponse
@@ -177,7 +177,7 @@ class AccountSecurityController extends Controller
         );
 
         return response()->json([
-            'message' => $count > 0 ? "{$count} appareil(s) deconnecte(s)." : 'Aucun autre appareil connecte.',
+            'message' => $count > 0 ? "{$count} appareil(s) déconnecté(s)." : 'Aucun autre appareil connecté.',
             'revoked' => $count,
         ]);
     }
@@ -187,7 +187,7 @@ class AccountSecurityController extends Controller
         $user = $request->user();
 
         if ($user->hasTwoFactorEnabled()) {
-            return response()->json(['message' => 'La double authentification est deja active.'], 422);
+            return response()->json(['message' => 'La double authentification est déjà active.'], 422);
         }
 
         return response()->json($twoFactor->beginSetup($user));
@@ -201,13 +201,13 @@ class AccountSecurityController extends Controller
         $recoveryCodes = $twoFactor->confirmSetup($user, $data['code']);
 
         if ($recoveryCodes === null) {
-            return response()->json(['message' => 'Code incorrect. Verifiez l\'heure de votre telephone et reessayez.'], 422);
+            return response()->json(['message' => 'Code incorrect. Vérifiez l\'heure de votre téléphone et réessayez.'], 422);
         }
 
         $this->securityLogger->info('account.two_factor_enabled', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Double authentification activee. Conservez ces codes de secours en lieu sur.',
+            'message' => 'Double authentification activée. Conservez ces codes de secours en lieu sûr.',
             'recovery_codes' => $recoveryCodes,
             'user' => $user->fresh(),
         ]);
@@ -220,7 +220,7 @@ class AccountSecurityController extends Controller
         $this->securityLogger->warning('account.two_factor_disabled', ['user_id' => $user->id]);
 
         return response()->json([
-            'message' => 'Double authentification desactivee.',
+            'message' => 'Double authentification désactivée.',
             'user' => $user->fresh(),
         ]);
     }
