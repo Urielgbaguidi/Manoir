@@ -409,6 +409,7 @@ function ExtensionItem({
           <PaymentPanel
             target={{ kind: "extension", id: extension.id }}
             amount={extension.amount}
+            deadline={extension.payment_deadline}
             suspended={verifyingPayment}
             onSuccess={onPaid}
           />

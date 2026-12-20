@@ -34,7 +34,7 @@ class CalendarSyncService
     /** @var array<int, array<int, string>> evenements du site sans reservation, par appartement */
     private array $orphelins = [];
 
-    public function __construct(private IcalParser $parser, private GoogleCalendarClient $google) {}
+    public function __construct(private IcalParser $parser, private GoogleCalendarClient $google, private GoogleCalendarWriter $writer) {}
 
     /**
      * Relit les agendas dans l'API Google AVANT de repondre sur une
@@ -247,7 +247,7 @@ class CalendarSyncService
         // erreurs de lecture : un agenda en panne ne doit pas empecher la
         // reparation des autres.
         try {
-            $rapport['publies'] = app(GoogleCalendarWriter::class)->publierEnRetard();
+            $rapport['publies'] = $this->writer->publierEnRetard();
         } catch (\Throwable $e) {
             $rapport['publies'] = 0;
             Log::error('Rattrapage des ecritures agenda : '.$e->getMessage());
@@ -257,8 +257,8 @@ class CalendarSyncService
         // pas pu supprimer garderait la periode barree dans l'agenda alors que
         // l'appartement est de nouveau libre sur le site.
         try {
-            $rapport['retires'] = app(GoogleCalendarWriter::class)->retirerEnRetard()
-                + app(GoogleCalendarWriter::class)->retirerOrphelins($this->orphelins);
+            $rapport['retires'] = $this->writer->retirerEnRetard()
+                + $this->writer->retirerOrphelins($this->orphelins);
         } catch (\Throwable $e) {
             $rapport['retires'] = 0;
             Log::error('Rattrapage des suppressions agenda : '.$e->getMessage());

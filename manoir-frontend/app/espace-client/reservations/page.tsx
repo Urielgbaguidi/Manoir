@@ -232,6 +232,9 @@ function ReservationsContent() {
       } else if (result.payment.status === "success") {
         clearPendingFeexPay();
         showToast(PAYMENT_SUCCESS_MESSAGE, "success");
+      } else if (result.payment.status === "to_refund") {
+        clearPendingFeexPay();
+        showToast(result.message, "error");
       } else if (result.payment.status === "failed") {
         clearPendingFeexPay();
         showToast(PAYMENT_FAILED_MESSAGE, "error");

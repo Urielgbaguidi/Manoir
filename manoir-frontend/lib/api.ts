@@ -249,6 +249,9 @@ export interface StayVoucher {
 
 export type PaymentMethod = "MOBILE" | "CARD" | "WALLET";
 
+/** « to_refund » : argent reçu trop tard, il ne confirme rien et doit être remboursé. */
+export type PaymentStatus = "pending" | "success" | "failed" | "to_refund";
+
 export interface Payment {
   id: number;
   reservation_id: number;
@@ -262,7 +265,7 @@ export interface Payment {
   provider_reference?: string | null;
   payment_type?: "deposit" | "stay" | "extension";
   invoice_number?: string;
-  status: "pending" | "success" | "failed";
+  status: PaymentStatus;
   failure_reason?: string | null;
   amount: number;
   paid_at?: string;
@@ -286,7 +289,7 @@ export interface PaymentResult {
   message: string;
   payment: {
     id: number;
-    status: "pending" | "success" | "failed";
+    status: PaymentStatus;
     /** Prestataire qui a ouvert ce paiement. */
     provider: string;
     /** DECLINED (Moneroo, FedaPay, KkiaPay) : essai refuse, le meme paiement peut etre retente. */

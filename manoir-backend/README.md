@@ -53,7 +53,15 @@ API locale :
 http://localhost:8000/api
 ```
 
-## Comptes de test
+## Premier administrateur en production
+
+`UserSeeder` est refuse en production : ses mots de passe sont publics. Creer un compte sur le site, confirmer l'adresse e-mail, puis :
+
+```bash
+php artisan tinker --execute 'App\Models\User::where("email", "ADRESSE")->firstOrFail()->forceFill(["is_admin" => true, "is_super_admin" => true])->save();'
+```
+
+## Comptes de test (developpement uniquement)
 
 ### Admin
 

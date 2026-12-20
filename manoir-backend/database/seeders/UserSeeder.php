@@ -5,11 +5,17 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 
 class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        // Comptes de demonstration : leur mot de passe est public (README).
+        if (app()->isProduction()) {
+            throw new RuntimeException('UserSeeder crée des comptes de démonstration : il est interdit en production.');
+        }
+
         // Les roles ne sont pas assignables en masse (moindre privilege) :
         // ils sont poses explicitement.
         User::create([

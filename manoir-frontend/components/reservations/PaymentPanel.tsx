@@ -36,6 +36,8 @@ type Phase =
   | "waiting"
   | "success"
   | "failed"
+  /** Argent reçu trop tard : rien n'est confirmé, l'équipe rembourse. */
+  | "refund"
   | "error"
   | "unavailable";
 
@@ -60,6 +62,9 @@ export const PAYMENT_FAILED_MESSAGE =
  */
 export const PAYMENT_ABANDONED_MESSAGE =
   "Paiement non effectué. Il reste en attente : vous pouvez le reprendre quand vous voulez.";
+
+export const PAYMENT_DEADLINE_MESSAGE =
+  "Le délai de paiement est dépassé : ce séjour ne peut plus être payé.";
 
 /** Instance FeexPay unique par page : dernier paiement initialisé. */
 let feexpayOwner: string | null = null;
@@ -142,6 +147,7 @@ const hostedPaymentUrl = (result: PaymentResult): string | null =>
 export default function PaymentPanel({
   target,
   amount,
+  deadline,
   disabled = false,
   disabledReason,
   suspended = false,
@@ -149,6 +155,8 @@ export default function PaymentPanel({
 }: {
   target: PayTarget;
   amount: number;
+  /** Heure limite de paiement : passée, la fenêtre se ferme et le bouton disparaît. */
+  deadline?: string | null;
   disabled?: boolean;
   disabledReason?: string;
   /** Vérification d'un retour de paiement en cours : le panneau attend. */
@@ -157,6 +165,9 @@ export default function PaymentPanel({
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [voucher, setVoucher] = useState<PaymentResult["voucher"]>(null);
+  const [refundMessage, setRefundMessage] = useState("");
+  const deadlineMs = deadline ? new Date(deadline).getTime() : NaN;
+  const [deadlinePassed, setDeadlinePassed] = useState(() => deadlineMs <= Date.now());
   /** Dernière erreur de préparation, annoncée au clic sur « Payer ». */
   const prepareError = useRef<string | null>(null);
   /** Paiement préparé, suivi tant que la page reste ouverte. */
@@ -209,6 +220,13 @@ export default function PaymentPanel({
         setPhase("success");
         showToast(PAYMENT_SUCCESS_MESSAGE, "success");
         onSuccessRef.current?.(result);
+        return true;
+      }
+      if (result.payment.status === "to_refund") {
+        stopPolling();
+        setRefundMessage(result.message);
+        setPhase("refund");
+        showToast(result.message, "error");
         return true;
       }
       if (result.payment.status === "failed") {
@@ -435,6 +453,30 @@ export default function PaymentPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled, suspended, target.kind, target.id]);
 
+  // Heure limite atteinte : la fenêtre restée ouverte se ferme. Un paiement déjà
+  // envoyé n'est pas perdu, le serveur en demande le résultat au prestataire.
+  useEffect(() => {
+    if (Number.isNaN(deadlineMs)) return;
+
+    const closeAtDeadline = () => {
+      if (Date.now() < deadlineMs) return;
+      window.clearInterval(timer);
+      setDeadlinePassed(true);
+      if (!closePopup.current && !isFeexPayModalOpen()) return;
+      closePopup.current?.();
+      closePopup.current = null;
+      window.FeexPayButton?.hidePaymentModal?.();
+      showToast(PAYMENT_DEADLINE_MESSAGE, "error");
+    };
+    const timer = window.setInterval(closeAtDeadline, 1000);
+    closeAtDeadline();
+    return () => {
+      window.clearInterval(timer);
+      // La page peut retirer ce panneau à la même seconde.
+      closeAtDeadline();
+    };
+  }, [deadlineMs, showToast]);
+
   // Bouton « Précédent » depuis la page de paiement : le navigateur restaure la page
   // telle quelle, bouton occupé compris. (S'il la recharge, l'effet ci-dessus
   // s'en occupe.)
@@ -467,7 +509,10 @@ export default function PaymentPanel({
       if (document.hidden || closePopup.current || isFeexPayModalOpen()) return;
       try {
         const result = await api.getPaymentStatus(watchedId);
-        if (WATCHED_PHASES.includes(phaseRef.current) && result.payment.status === "success") {
+        if (
+          WATCHED_PHASES.includes(phaseRef.current) &&
+          (result.payment.status === "success" || result.payment.status === "to_refund")
+        ) {
           settle(result);
         }
       } catch {
@@ -581,7 +626,7 @@ export default function PaymentPanel({
 
   /** Clic sur « Payer » : ouverture de la fenêtre du prestataire. */
   const handlePayClick = async () => {
-    if (phase === "opening" || phase === "verifying") return;
+    if (phase === "opening" || phase === "verifying" || deadlinePassed) return;
     setPhase("opening");
 
     try {
@@ -651,6 +696,14 @@ export default function PaymentPanel({
             label={`Télécharger le Bon de Séjour ${voucher.number}`}
           />
         )}
+      </div>
+    );
+  }
+
+  if (phase === "refund" || (deadlinePassed && phase !== "verifying" && phase !== "waiting")) {
+    return (
+      <div className="rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-sm leading-6 text-terracotta-light">
+        {phase === "refund" ? refundMessage : PAYMENT_DEADLINE_MESSAGE}
       </div>
     );
   }

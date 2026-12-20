@@ -240,31 +240,72 @@ class Reservation extends Model
             return false;
         }
 
-        $hasPaymentInProgress = $this->payments()
-            ->open()
-            ->where('created_at', '>', now()->subMinutes(30))
-            ->exists();
+        if (self::query()->whereKey($this->getKey())->paymentOverdue()->doesntExist()) {
+            // Payee entre-temps, ou paiement envoye encore en cours de confirmation.
+            $this->refresh();
 
-        if ($hasPaymentInProgress) {
             return false;
         }
 
-        return $this->update(['status' => 'EXPIREE']);
+        return $this->markExpired();
+    }
+
+    /**
+     * Fait expirer la reservation si elle attend toujours son paiement. Le
+     * statut est reverifie par la requete elle-meme : un paiement confirme
+     * depuis la lecture de la reservation n'est jamais ecrase.
+     */
+    public function markExpired(): bool
+    {
+        $expired = self::query()
+            ->whereKey($this->getKey())
+            ->where('status', 'VALIDEE_PAIEMENT_REQUIS')
+            ->update(['status' => 'EXPIREE']) === 1;
+
+        $this->refresh();
+
+        return $expired;
+    }
+
+    /**
+     * Reservations validees dont le delai de paiement est depasse. Ouvrir la
+     * fenetre de paiement ne prolonge rien ; seul un paiement deja envoye laisse
+     * quelques minutes au prestataire pour le confirmer.
+     *
+     * @param  Builder<Reservation>  $query
+     */
+    public function scopePaymentOverdue(Builder $query): void
+    {
+        $query->where('status', 'VALIDEE_PAIEMENT_REQUIS')
+            ->where(fn (Builder $query) => $query
+                ->where('payment_deadline', '<=', now())
+                ->orWhereDate('check_in', '<', now()->toDateString()))
+            ->where(fn (Builder $query) => $query
+                ->whereNull('payment_deadline')
+                ->orWhere('payment_deadline', '<=', Payment::confirmationCutoff())
+                ->orWhereDoesntHave('payments', fn ($payments) => $payments->submitted()));
+    }
+
+    /**
+     * Un paiement confirme maintenant par le prestataire vaut-il encore ? Oui
+     * avant l'heure limite. Juste apres, seulement s'il a pu etre envoye a temps
+     * et si l'appartement n'a pas ete reloue. A appeler sous verrou.
+     */
+    public function acceptsReceivedPayment(?Room $room): bool
+    {
+        if ($this->status === 'CONFIRMEE'
+            || ($this->status === 'VALIDEE_PAIEMENT_REQUIS' && ! $this->isExpired())) {
+            return true;
+        }
+
+        return in_array($this->status, ['VALIDEE_PAIEMENT_REQUIS', 'EXPIREE'], true)
+            && $this->payment_deadline?->greaterThan(Payment::confirmationCutoff()) === true
+            && $room?->isAvailableForDates($this->check_in->toDateString(), $this->check_out->toDateString(), $this->id) === true;
     }
 
     public static function expireOverduePaymentRequests(?int $userId = null): int
     {
-        $query = self::query()
-            ->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-            ->where(function ($query) {
-                $query->where('payment_deadline', '<=', now())
-                    ->orWhereDate('check_in', '<', now()->toDateString());
-            })
-            // Un paiement lance juste avant l'echeance (validation Mobile
-            // Money en cours) ne doit pas voir sa reservation expirer sous lui.
-            ->whereDoesntHave('payments', fn ($payments) => $payments
-                ->open()
-                ->where('created_at', '>', now()->subMinutes(30)));
+        $query = self::query()->paymentOverdue();
 
         if ($userId) {
             $query->where('user_id', $userId);

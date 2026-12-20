@@ -27,10 +27,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // 500 au lieu de 401.
         $middleware->redirectGuestsTo(fn () => null);
 
-        // Derriere le proxy TLS de l'hebergeur : sans cela HTTPS n'est pas
-        // detecte (cookies Secure, HSTS, refus du HTTP en clair).
-        $middleware->trustProxies(at: env('TRUSTED_PROXIES', '*'));
-
         $middleware->api(prepend: [SecurityHeaders::class]);
 
         $middleware->alias([

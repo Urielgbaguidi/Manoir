@@ -58,6 +58,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Confirmation d'un paiement envoye avant l'heure limite
+    |--------------------------------------------------------------------------
+    |
+    | Passe l'heure limite, plus aucun paiement ne peut etre lance. Un paiement
+    | deja envoye met parfois quelques minutes a etre confirme (validation sur
+    | le telephone, connexion coupee) : sa confirmation est acceptee pendant ce
+    | delai, en minutes. Au-dela, l'argent recu est a rembourser.
+    |
+    */
+
+    'payment_confirmation_minutes' => (int) env('BOOKING_PAYMENT_CONFIRMATION_MINUTES', 5),
+
+    /*
+    |--------------------------------------------------------------------------
     | Heures d'arrivee et de depart
     |--------------------------------------------------------------------------
     |

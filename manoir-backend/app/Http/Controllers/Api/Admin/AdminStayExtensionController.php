@@ -75,9 +75,16 @@ class AdminStayExtensionController extends Controller
     {
         $data = $request->validate(['admin_notes' => ['nullable', 'string', 'max:1000']]);
 
-        $result = DB::transaction(function () use ($id, $data) {
+        $roomId = StayExtension::with('reservation')->findOrFail($id)->reservation->room_id;
+
+        $result = DB::transaction(function () use ($id, $data, $roomId) {
+            // Les verrous passent avant toute autre lecture : sinon MySQL
+            // controlerait la disponibilite sur l'etat de la base d'avant
+            // l'attente, sans voir la validation qui vient de se terminer.
+            Room::whereKey($roomId)->lockForUpdate()->first();
+
             /** @var StayExtension $extension */
-            $extension = StayExtension::with('reservation.room')->lockForUpdate()->findOrFail($id);
+            $extension = StayExtension::lockForUpdate()->findOrFail($id);
             $reservation = $extension->reservation;
 
             if ($extension->status !== StayExtension::STATUS_PENDING) {
@@ -92,8 +99,6 @@ class AdminStayExtensionController extends Controller
             if (! $reservation->check_out->isSameDay($extension->previous_check_out)) {
                 return response()->json(['message' => 'La date de départ du séjour a changé depuis la demande : elle doit être refaite.'], 422);
             }
-
-            Room::whereKey($reservation->room_id)->lockForUpdate()->first();
 
             if (! $reservation->room->isAvailableForDates(
                 $extension->previous_check_out->toDateString(),
@@ -145,19 +150,30 @@ class AdminStayExtensionController extends Controller
 
         $extension = StayExtension::with(['reservation.user'])->findOrFail($id);
 
-        if (! in_array($extension->status, [StayExtension::STATUS_PENDING, StayExtension::STATUS_AWAITING_PAYMENT], true)) {
-            return response()->json(['message' => 'Cette demande de prolongation a déjà été traitée.'], 422);
-        }
+        $refusal = DB::transaction(function () use ($extension, $data): ?JsonResponse {
+            // Statut relu sous verrou : un paiement a pu etre confirme entre-temps.
+            $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
 
-        if ($extension->payments()->whereIn('status', ['pending', 'success'])->exists()) {
-            return response()->json(['message' => 'Un paiement est en cours pour cette prolongation : elle ne peut pas être refusée.'], 422);
-        }
+            if (! in_array($locked->status, [StayExtension::STATUS_PENDING, StayExtension::STATUS_AWAITING_PAYMENT], true)) {
+                return response()->json(['message' => 'Cette demande de prolongation a déjà été traitée.'], 422);
+            }
 
-        $extension->update([
-            'status' => StayExtension::STATUS_REJECTED,
-            'admin_notes' => $data['admin_notes'],
-            'processed_at' => now(),
-        ]);
+            if ($locked->payments()->whereIn('status', ['pending', 'success'])->exists()) {
+                return response()->json(['message' => 'Un paiement est en cours pour cette prolongation : elle ne peut pas être refusée.'], 422);
+            }
+
+            $locked->update([
+                'status' => StayExtension::STATUS_REJECTED,
+                'admin_notes' => $data['admin_notes'],
+                'processed_at' => now(),
+            ]);
+
+            return null;
+        });
+
+        if ($refusal) {
+            return $refusal;
+        }
 
         ReservationNotificationService::sendOnce(
             $extension->reservation,

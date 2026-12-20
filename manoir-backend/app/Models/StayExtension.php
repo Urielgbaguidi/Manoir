@@ -123,12 +123,37 @@ class StayExtension extends Model
             && ($this->payment_deadline === null || $this->payment_deadline->isFuture());
     }
 
+    /**
+     * Meme regle que Reservation::acceptsReceivedPayment(). A appeler sous verrou.
+     */
+    public function acceptsReceivedPayment(Reservation $reservation, ?Room $room): bool
+    {
+        if (! in_array($reservation->status, ['SEJOUR_PAYE', 'CONFIRMEE', 'LIBEREE'], true)) {
+            return false;
+        }
+
+        return $this->isPayable()
+            || (in_array($this->status, [self::STATUS_AWAITING_PAYMENT, self::STATUS_EXPIRED], true)
+                && $this->payment_deadline?->greaterThan(Payment::confirmationCutoff()) === true
+                && $room?->isAvailableForDates(
+                    $this->previous_check_out->toDateString(),
+                    $this->requested_check_out->toDateString(),
+                    $reservation->id
+                ) === true);
+    }
+
+    /**
+     * Delai de paiement depasse : les nuits retenues sont liberees. Seul un
+     * paiement deja envoye laisse quelques minutes au prestataire pour conclure.
+     */
     public static function expireOverdue(): int
     {
         return self::query()
             ->where('status', self::STATUS_AWAITING_PAYMENT)
-            ->whereNotNull('payment_deadline')
             ->where('payment_deadline', '<=', now())
+            ->where(fn (Builder $query) => $query
+                ->where('payment_deadline', '<=', Payment::confirmationCutoff())
+                ->orWhereDoesntHave('payments', fn ($payments) => $payments->submitted()))
             ->update(['status' => self::STATUS_EXPIRED, 'processed_at' => now()]);
     }
 }

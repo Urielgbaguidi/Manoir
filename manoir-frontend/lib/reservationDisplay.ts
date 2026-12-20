@@ -330,7 +330,8 @@ export const paymentMethodLabel = (payment: Payment) =>
 export const paymentStatus = {
   success: { label: "Réussi", tone: "success" },
   pending: { label: "En attente", tone: "warning" },
-  failed: { label: "Échec", tone: "error" }
+  failed: { label: "Échec", tone: "error" },
+  to_refund: { label: "À rembourser", tone: "error" }
 } as const satisfies Record<Payment["status"], { label: string; tone: string }>;
 
 /* --------------------------------- Bons de Séjour --------------------------------- */
