@@ -26,13 +26,6 @@ class Payment extends Model
     public const STATUS_TO_REFUND = 'to_refund';
 
     /**
-     * Prestataires dont la transaction est creee dans le navigateur : leur
-     * reference n'est connue qu'une fois le paiement reellement envoye. Chez les
-     * autres, elle existe des l'ouverture de la page.
-     */
-    private const BROWSER_PROVIDERS = ['feexpay', 'kkiapay'];
-
-    /**
      * `provider_status` d'un essai refuse ou annule par le client : le paiement
      * est en echec, mais le prestataire accepte un nouvel essai.
      */
@@ -157,13 +150,12 @@ class Payment extends Model
         };
     }
 
-    /**
-     * Une heure limite de paiement anterieure a cet instant n'attend plus aucune
-     * confirmation du prestataire.
-     */
-    public static function confirmationCutoff(): Carbon
+    /** Envoi du paiement par le client ; null si la fenetre a seulement ete ouverte. */
+    public function submittedAt(): ?Carbon
     {
-        return now()->subMinutes((int) config('booking.payment_confirmation_minutes'));
+        $submittedAt = $this->metadata['submitted_at'] ?? null;
+
+        return is_string($submittedAt) ? Carbon::parse($submittedAt) : null;
     }
 
     /**
@@ -172,11 +164,9 @@ class Payment extends Model
      *
      * @param  Builder<Payment>  $query
      */
-    public function scopeSubmitted(Builder $query): void
+    public function scopeUnderway(Builder $query): void
     {
-        $query->where('status', self::STATUS_PENDING)
-            ->whereNotNull('provider_reference')
-            ->whereIn('provider', self::BROWSER_PROVIDERS);
+        $query->where('status', self::STATUS_PENDING)->whereNotNull('metadata->submitted_at');
     }
 
     /**

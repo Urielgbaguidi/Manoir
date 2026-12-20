@@ -28,6 +28,7 @@ import {
 import {
   extensionStatusColor,
   formatDateTime,
+  isPaymentOpen,
   reservationRef,
   reservationRefDay,
   reservationStatusColor,
@@ -54,6 +55,7 @@ type RequestType = "reservation" | "extension";
 const reservationStatusLabels: Record<string, string> = {
   EN_ATTENTE: "En attente",
   VALIDEE_PAIEMENT_REQUIS: "Validée – paiement attendu",
+  PAIEMENT_EN_COURS: "Paiement en cours",
   CONFIRMEE: "Confirmée",
   SEJOUR_PAYE: "Séjour payé",
   REFUSEE: "Refusée",
@@ -66,6 +68,7 @@ const reservationStatusLabels: Record<string, string> = {
 const extensionStatusLabels: Record<string, string> = {
   EN_ATTENTE: "En attente",
   VALIDEE_PAIEMENT_REQUIS: "Validée – paiement attendu",
+  PAIEMENT_EN_COURS: "Paiement en cours",
   PAYEE: "Payée",
   REFUSEE: "Refusée",
   EXPIREE: "Expirée",
@@ -81,6 +84,11 @@ const statusOptions: Record<RequestType, { key: string; label: string; statuses:
       label: "Validée – paiement attendu",
       statuses: ["VALIDEE_PAIEMENT_REQUIS"]
     },
+    {
+      key: "PAIEMENT_EN_COURS",
+      label: "Paiement en cours",
+      statuses: ["PAIEMENT_EN_COURS"]
+    },
     { key: "PAYEE", label: "Payée", statuses: ["SEJOUR_PAYE", "CONFIRMEE"] },
     { key: "REFUSEE", label: "Refusée", statuses: ["REFUSEE"] },
     { key: "EXPIREE", label: "Expirée", statuses: ["EXPIREE"] },
@@ -93,6 +101,11 @@ const statusOptions: Record<RequestType, { key: string; label: string; statuses:
       key: "VALIDEE_PAIEMENT_REQUIS",
       label: "Validée – paiement attendu",
       statuses: ["VALIDEE_PAIEMENT_REQUIS"]
+    },
+    {
+      key: "PAIEMENT_EN_COURS",
+      label: "Paiement en cours",
+      statuses: ["PAIEMENT_EN_COURS"]
     },
     { key: "PAYEE", label: "Payée", statuses: ["PAYEE"] },
     { key: "REFUSEE", label: "Refusée", statuses: ["REFUSEE"] },
@@ -523,7 +536,7 @@ function AdminRequests() {
           }
         ]
       : []),
-    ...(reservation.status === "EN_ATTENTE" || reservation.status === "VALIDEE_PAIEMENT_REQUIS"
+    ...(reservation.status === "EN_ATTENTE" || isPaymentOpen(reservation.status)
       ? [
           {
             label: "Refuser",
@@ -547,7 +560,7 @@ function AdminRequests() {
           }
         ]
       : []),
-    ...(extension.status === "EN_ATTENTE" || extension.status === "VALIDEE_PAIEMENT_REQUIS"
+    ...(extension.status === "EN_ATTENTE" || isPaymentOpen(extension.status)
       ? [
           {
             label: "Refuser",
@@ -633,7 +646,7 @@ function AdminRequests() {
       render: (r) => (
         <>
           <StatusBadge status={r.status} labels={reservationStatusLabels} />
-          {r.status === "VALIDEE_PAIEMENT_REQUIS" && r.payment_deadline && (
+          {isPaymentOpen(r.status) && r.payment_deadline && (
             <span className="mt-1 block whitespace-nowrap text-xs text-cream/45">
               Avant le {formatStamp(r.payment_deadline)}
             </span>
@@ -1122,7 +1135,7 @@ function ReservationDetails({
         {reservation.approved_at && (
           <DetailRow label="Validée le">{formatStamp(reservation.approved_at)}</DetailRow>
         )}
-        {reservation.payment_deadline && reservation.status === "VALIDEE_PAIEMENT_REQUIS" && (
+        {reservation.payment_deadline && isPaymentOpen(reservation.status) && (
           <DetailRow label="Paiement attendu avant le">
             {formatStamp(reservation.payment_deadline)}
           </DetailRow>

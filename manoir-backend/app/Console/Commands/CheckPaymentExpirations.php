@@ -25,23 +25,28 @@ class CheckPaymentExpirations extends Command
         $twoHoursFromNow = now()->addHours(2);
 
         // 1. Gérer les réservations dont le délai est dépassé. Le prestataire est
-        // d'abord interrogé : un client qui a payé à temps mais a perdu sa
-        // connexion garde son séjour.
-        $payments->settlePaymentsPastDeadline();
+        // d'abord interrogé sur les paiements en cours : tant qu'il n'a pas
+        // répondu, leurs dates restent bloquées (voir AwaitsPayment).
+        $payments->settlePendingPayments();
 
-        $expiredReservations = Reservation::paymentOverdue()
+        $processingCutoff = now()->subMinutes(Reservation::confirmationMinutes());
+        $expiredReservations = Reservation::paymentOverdue($processingCutoff)
             ->with(['user', 'room'])
             ->get();
 
         // Prolongations validees mais non payees dans le delai : les nuits
         // retenues sont liberees.
-        $expiredExtensions = StayExtension::expireOverdue();
+        $expiredExtensions = StayExtension::paymentOverdue($processingCutoff)
+            ->get()
+            ->filter(fn (StayExtension $extension) => rescue(fn () => $extension->markExpired(), false))
+            ->count();
         if ($expiredExtensions > 0) {
             $this->warn("{$expiredExtensions} prolongation(s) expirée(s).");
         }
 
         foreach ($expiredReservations as $reservation) {
-            if (! $reservation->markExpired()) {
+            // Un dossier en erreur n'arrete pas les autres : il est repris a la minute suivante.
+            if (! rescue(fn () => $reservation->markExpired(), false)) {
                 continue;
             }
 
@@ -62,12 +67,14 @@ class CheckPaymentExpirations extends Command
         }
 
         // 2. Gérer les relances de paiement (délai expire dans <= 2 heures)
-        $reminderReservations = Reservation::where('status', 'VALIDEE_PAIEMENT_REQUIS')
+        $reminderReservations = Reservation::whereIn('status', [Reservation::STATUS_AWAITING_PAYMENT, Reservation::STATUS_PAYMENT_PROCESSING])
             ->where('payment_deadline', '>', $now)
             ->where('payment_deadline', '<=', $twoHoursFromNow)
             ->whereDate('check_in', '>=', $now->toDateString())
             ->with(['user', 'room'])
-            ->get();
+            ->get()
+            // Un paiement vient de partir : la relance attend sa reponse.
+            ->reject(fn (Reservation $reservation) => $reservation->isPaymentBeingConfirmed());
 
         foreach ($reminderReservations as $reservation) {
             // Vérifier si un rappel a déjà été envoyé

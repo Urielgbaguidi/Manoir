@@ -2404,6 +2404,7 @@
                 "enum": [
                     "EN_ATTENTE",
                     "VALIDEE_PAIEMENT_REQUIS",
+                    "PAIEMENT_EN_COURS",
                     "CONFIRMEE",
                     "SEJOUR_PAYE",
                     "REFUSEE",

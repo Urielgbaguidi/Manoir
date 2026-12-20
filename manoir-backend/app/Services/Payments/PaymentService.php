@@ -15,6 +15,7 @@ use App\Services\ReservationNotificationService;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -44,11 +45,7 @@ use function Illuminate\Support\defer;
  */
 class PaymentService
 {
-    /**
-     * Apres l'heure limite, duree pendant laquelle le prestataire est encore
-     * interroge, pour ne pas ignorer de l'argent recu en retard.
-     */
-    private const LATE_CHECK_MINUTES = 30;
+    private const BEING_CONFIRMED_MESSAGE = 'Votre paiement est en cours de confirmation. Vos dates restent réservées en attendant la réponse.';
 
     /** Anomalies qui interdisent de reproposer une tentative. */
     private const MISMATCH_STATUSES = ['AMOUNT_MISMATCH', 'REFERENCE_MISMATCH'];
@@ -95,7 +92,7 @@ class PaymentService
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
             $locked->expireIfPaymentDeadlinePassed();
 
-            if ($locked->status !== 'VALIDEE_PAIEMENT_REQUIS') {
+            if (! in_array($locked->status, [Reservation::STATUS_AWAITING_PAYMENT, Reservation::STATUS_PAYMENT_PROCESSING], true)) {
                 throw new PaymentException(match ($locked->status) {
                     'EN_ATTENTE' => 'Votre demande n\'a pas encore été validée par l\'administration : le paiement sera ouvert après validation.',
                     'EXPIREE' => 'Le délai de paiement a expiré. Faites une nouvelle demande.',
@@ -104,8 +101,10 @@ class PaymentService
                 });
             }
 
-            if ($locked->isExpired()) {
-                throw new PaymentException('Le délai de paiement a expiré. Faites une nouvelle demande.');
+            if (! $locked->isPayable()) {
+                throw new PaymentException($locked->status === Reservation::STATUS_PAYMENT_PROCESSING
+                    ? self::BEING_CONFIRMED_MESSAGE
+                    : 'Le délai de paiement a expiré. Faites une nouvelle demande.');
             }
 
             $amount = $locked->amountDue();
@@ -125,7 +124,7 @@ class PaymentService
 
             return $this->reusablePendingAttempt($locked->payments()->whereNull('stay_extension_id'), $amount)
                 ?? $this->createAttempt($locked, null, Payment::TYPE_STAY, $amount);
-        }));
+        }, attempts: 3));
     }
 
     /**
@@ -147,8 +146,9 @@ class PaymentService
                 $locked->update(['status' => StayExtension::STATUS_EXPIRED, 'processed_at' => now()]);
             }
 
-            if ($locked->status !== StayExtension::STATUS_AWAITING_PAYMENT) {
+            if (! $locked->isPayable()) {
                 throw new PaymentException(match ($locked->status) {
+                    StayExtension::STATUS_PAYMENT_PROCESSING => self::BEING_CONFIRMED_MESSAGE,
                     StayExtension::STATUS_PENDING => 'Votre demande de prolongation doit d\'abord être validée par l\'administration.',
                     StayExtension::STATUS_PAID => 'Cette prolongation est déjà payée.',
                     StayExtension::STATUS_EXPIRED => 'Le délai de paiement de cette prolongation a expiré.',
@@ -168,7 +168,7 @@ class PaymentService
 
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
                 ?? $this->createAttempt($locked->reservation, $locked, Payment::TYPE_EXTENSION, (int) $locked->amount);
-        }));
+        }, attempts: 3));
     }
 
     /**
@@ -262,7 +262,9 @@ class PaymentService
             if ($transaction->reachedProvider()) {
                 $this->securityLogger->warning('payment.unknown_transaction', ['payment_id' => $payment->id]);
             }
-            $payment->forceFill(['last_checked_at' => now()])->save();
+            if ($transaction->reachedProvider()) {
+                $payment->forceFill(['last_checked_at' => now()])->save();
+            }
 
             return $payment->fresh();
         }
@@ -288,6 +290,12 @@ class PaymentService
         }
 
         $this->reopen($payment);
+
+        // Transaction creee mais pas conclue : elle retient les dates. Sans effet
+        // si l'heure limite est deja passee.
+        if ($transaction->status() === 'PENDING') {
+            $this->recordSubmission($payment);
+        }
 
         return $this->applyTransaction($payment->fresh(), $transaction);
     }
@@ -428,7 +436,8 @@ class PaymentService
     private function applyVerified(Payment $payment, ProviderTransaction $transaction, bool $deferSideEffects = false): Payment
     {
         $payment->forceFill(array_filter([
-            'last_checked_at' => now(),
+            // Un prestataire injoignable n'a rien verifie.
+            'last_checked_at' => $transaction->reachedProvider() ? now() : null,
             'channel' => $transaction->channel(),
         ]))->save();
 
@@ -658,17 +667,9 @@ class PaymentService
         }
 
         $justReceived = false;
-        // Lu avant la transaction : le verrou doit y preceder toute lecture.
-        $roomId = Reservation::whereKey($payment->reservation_id)->value('room_id');
 
         try {
-            $justReceived = DB::transaction(function () use ($payment, $roomId, $providerStatus, $reason, $providerPayload) {
-                // Meme ordre que la validation d'une demande : l'appartement d'abord.
-                $room = Room::whereKey($roomId)->lockForUpdate()->first();
-
-                /** @var Payment $locked */
-                $locked = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
-
+            $justReceived = $this->underLock($payment, function (Payment $locked, ?Room $room) use ($providerStatus, $reason, $providerPayload): bool {
                 if ($locked->isFinal()) {
                     return false;
                 }
@@ -679,6 +680,7 @@ class PaymentService
                         'provider_status' => $providerStatus,
                         'failure_reason' => $reason ?: 'Paiement refusé ou annulé.',
                     ])->save();
+                    $this->stopProcessing($locked);
 
                     return false;
                 }
@@ -792,7 +794,7 @@ class PaymentService
             'failure_reason' => null,
         ]);
 
-        return $payment->fresh();
+        return $this->cancelSubmission($payment);
     }
 
     /**
@@ -813,7 +815,11 @@ class PaymentService
             ->where('payment_method', 'widget')
             ->where('provider', $gateway->name())
             ->when(! $gateway->opensTransactionServerSide(), fn ($query) => $query->where(
-                fn ($query) => $query->whereNull('provider_reference')->orWhere('provider_status', Payment::PROVIDER_DECLINED)
+                // Deja envoyee, elle peut encore aboutir : un nouvel essai a
+                // besoin de sa propre reference.
+                fn ($query) => $query
+                    ->where(fn ($query) => $query->whereNull('provider_reference')->whereNull('metadata->submitted_at'))
+                    ->orWhere('provider_status', Payment::PROVIDER_DECLINED)
             ))
             ->where(fn ($query) => $query->whereNull('provider_status')->orWhereNotIn('provider_status', self::MISMATCH_STATUSES))
             ->where('amount', $amount)
@@ -855,22 +861,116 @@ class PaymentService
     }
 
     /**
-     * Delai de paiement tout juste depasse : le prestataire est interroge sur les
-     * paiements dont la transaction est connue. Un client qui a paye a temps mais
-     * perdu sa connexion garde ainsi son sejour, meme sans webhook.
+     * Le client envoie son paiement. Avant l'heure limite seulement : la demande
+     * passe « paiement en cours » et garde ses dates jusqu'a la reponse du
+     * prestataire (voir AwaitsPayment).
+     *
+     * @throws PaymentException si elle n'est plus payable : rien ne doit partir
      */
-    public function settlePaymentsPastDeadline(): void
+    public function markSubmitted(Payment $payment): Payment
     {
-        $justPassed = fn ($query) => $query->whereBetween('payment_deadline', [
-            now()->subMinutes(self::LATE_CHECK_MINUTES),
-            now(),
-        ]);
+        if (! $this->recordSubmission($payment)) {
+            throw new PaymentException('Ce paiement ne peut plus être envoyé : le délai est dépassé ou la demande est close.');
+        }
+
+        return $payment->fresh();
+    }
+
+    private function recordSubmission(Payment $payment): bool
+    {
+        return $this->underLock($payment, function (Payment $locked): bool {
+            $demand = $this->lockDemand($locked);
+
+            if ($locked->isFinal() || ! $demand->isPayable()) {
+                return false;
+            }
+
+            $locked->forceFill([
+                'metadata' => array_merge((array) $locked->metadata, ['submitted_at' => now()->toIso8601String()]),
+            ])->save();
+            $demand->update(['status' => $demand::STATUS_PAYMENT_PROCESSING]);
+
+            return true;
+        });
+    }
+
+    /**
+     * L'envoi n'a cree aucune transaction : la demande attend de nouveau son
+     * paiement. Sans effet des qu'une transaction existe, seul le prestataire
+     * peut alors dire ce qu'elle devient.
+     */
+    public function cancelSubmission(Payment $payment): Payment
+    {
+        $this->underLock($payment, function (Payment $locked): void {
+            if ($locked->provider_reference !== null || $locked->isFinal()) {
+                return;
+            }
+
+            $locked->forceFill(['metadata' => Arr::except((array) $locked->metadata, 'submitted_at')])->save();
+            $this->stopProcessing($locked);
+        });
+
+        return $payment->fresh();
+    }
+
+    /** « Paiement en cours » redevient « paiement attendu » si plus aucun envoi n'est en cours. */
+    private function stopProcessing(Payment $payment): void
+    {
+        $demand = $this->lockDemand($payment);
+
+        if ($demand->status === $demand::STATUS_PAYMENT_PROCESSING && $demand->payments()->underway()->doesntExist()) {
+            $demand->update(['status' => $demand::STATUS_AWAITING_PAYMENT]);
+        }
+    }
+
+    /** La reservation, ou la prolongation, que ce paiement regle. */
+    private function lockDemand(Payment $payment): Reservation|StayExtension
+    {
+        $reservation = Reservation::whereKey($payment->reservation_id)->lockForUpdate()->firstOrFail();
+
+        return $payment->stay_extension_id
+            ? StayExtension::whereKey($payment->stay_extension_id)->lockForUpdate()->firstOrFail()
+            : $reservation;
+    }
+
+    /**
+     * Verrouille l'appartement puis le paiement, dans le meme ordre que la
+     * validation d'une demande : personne ne peut prendre les dates pendant que
+     * le sort du paiement se decide.
+     *
+     * @template T
+     *
+     * @param  callable(Payment, ?Room): T  $action
+     * @return T
+     */
+    private function underLock(Payment $payment, callable $action): mixed
+    {
+        // Lu avant la transaction : le verrou doit y preceder toute lecture.
+        $roomId = Reservation::whereKey($payment->reservation_id)->value('room_id');
+
+        return DB::transaction(function () use ($payment, $roomId, $action) {
+            $room = Room::whereKey($roomId)->lockForUpdate()->first();
+
+            return $action(Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail(), $room);
+        }, attempts: 3);
+    }
+
+    /**
+     * Interroge le prestataire sur les paiements envoyes recemment ou dont l'heure
+     * limite vient de passer. Un client qui a paye mais perdu sa connexion garde
+     * ainsi son sejour, meme sans webhook.
+     */
+    public function settlePendingPayments(): void
+    {
+        $since = now()->subMinutes(Reservation::MAX_WAIT_MINUTES);
+        $justPassed = fn ($query) => $query->whereBetween('payment_deadline', [$since, now()]);
 
         $attempts = Payment::query()
             ->open()
             ->whereNotNull('provider_reference')
             ->where(fn ($query) => $query
-                ->where(fn ($query) => $query->whereNull('stay_extension_id')->whereHas('reservation', $justPassed))
+                ->where('metadata->submitted_at', '>=', $since->toIso8601String())
+                ->orWhere(fn ($query) => $query->whereNull('stay_extension_id')->whereHas('reservation', $justPassed))
                 ->orWhereHas('stayExtension', $justPassed))
             ->get();
 
@@ -972,8 +1072,10 @@ class PaymentService
                 'processed_at' => $now,
             ]);
 
-            // Les nuits payees rejoignent le sejour.
+            // Les nuits payees rejoignent le sejour. Cloture ce matin, au jour du
+            // depart initial, il reprend : sinon elles ne seraient plus retenues.
             $reservation->forceFill([
+                ...($reservation->status === 'LIBEREE' ? ['status' => 'SEJOUR_PAYE', 'released_at' => null] : []),
                 'check_out' => $extension->requested_check_out,
                 'stay_amount' => (int) $reservation->stay_amount + (int) $extension->amount,
                 'total_price' => (int) $reservation->total_price + (int) $extension->amount,

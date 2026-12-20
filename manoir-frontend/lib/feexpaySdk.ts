@@ -53,48 +53,99 @@ declare global {
 
 const loading = new Map<string, Promise<FeexPaySdk>>();
 
-/** Référence interne du paiement en cours, lue par le correcteur de requête carte. */
-let cardCallbackReference: string | null = null;
-let cardInitFetchPatched = false;
-
-/**
- * Le SDK carte n'envoie ni `custom_id` ni `callback_info` à l'API FeexPay.
- * On les ajoute à la requête d'initialisation pour que le webhook puisse
- * relier la transaction au paiement, même si le client n'est pas encore
- * revenu sur le site.
- */
-export function setFeexPayCardReference(reference: string | null): void {
-  cardCallbackReference = reference;
+/** Paiement ouvert dans la fenêtre, prévenu quand le client l'envoie. */
+export interface FeexPaySubmission {
+  /** Notre référence, ajoutée aux requêtes carte qui ne la portent pas. */
+  reference: string;
+  /** Avant l'envoi : bloque les dates. Un échec empêche la demande de partir. */
+  onSend: () => Promise<unknown>;
+  /** FeexPay a répondu : référence de la transaction, ou null si rien n'a été créé. */
+  onAnswer: (reference: string | null) => Promise<unknown>;
 }
 
-function patchCardInitRequest(): void {
-  if (cardInitFetchPatched || typeof window === "undefined") return;
-  cardInitFetchPatched = true;
+let submission: FeexPaySubmission | null = null;
+let fetchPatched = false;
+
+/** FeexPay attend au plus ce délai que notre serveur note la référence. */
+const ANSWER_TIMEOUT_MS = 4000;
+
+export function setFeexPaySubmission(current: FeexPaySubmission | null): void {
+  submission = current;
+}
+
+/** Envoi d'un paiement par le SDK (Mobile Money, carte, wallet, banque). */
+function isPaymentRequest(url: string, method?: string): boolean {
+  if (method?.toUpperCase() !== "POST") return false;
+  try {
+    const { hostname, pathname } = new URL(url, window.location.href);
+    return (
+      (hostname === "feexpay.me" || hostname.endsWith(".feexpay.me")) &&
+      pathname.includes("/requesttopay/")
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Le SDK carte n'envoie ni `custom_id` ni `callback_info` à l'API FeexPay. On
+ * les ajoute pour que le webhook puisse relier la transaction au paiement, même
+ * si le client n'est pas encore revenu sur le site.
+ */
+function withReference(url: string, init: RequestInit, reference: string): RequestInit {
+  if (!reference || !url.includes("/requesttopay/init") || !init.body) return init;
+  try {
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    body.callback_info = body.callback_info ?? { manoir_payment: reference };
+    body.custom_id = body.custom_id ?? reference;
+    return { ...init, body: JSON.stringify(body) };
+  } catch {
+    // Corps non JSON : requête laissée intacte.
+    return init;
+  }
+}
+
+/** Référence de la transaction créée ; undefined si la réponse ne permet pas de conclure. */
+async function answeredReference(response: Response): Promise<string | null | undefined> {
+  // Panne côté FeexPay : la transaction a pu être créée malgré tout.
+  if (response.status >= 500) return undefined;
+  try {
+    const data = (await response.clone().json()) as Record<string, unknown>;
+    return safeReference(data.reference) ?? safeReference(data.order_id);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Le SDK n'annonce un paiement qu'une fois terminé. Ses envois sont donc suivis
+ * à la source : le serveur bloque les dates AVANT que la demande parte, puis
+ * connaît la transaction dès sa création. Une connexion coupée ensuite ne
+ * l'empêche pas de demander à FeexPay si l'argent est passé.
+ */
+function watchPaymentRequests(): void {
+  if (fetchPatched || typeof window === "undefined") return;
+  fetchPatched = true;
 
   const originalFetch = window.fetch.bind(window);
 
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const current = submission;
+    if (!current || !init || !isPaymentRequest(url, init.method)) return originalFetch(input, init);
 
-    if (
-      cardCallbackReference &&
-      url.includes("/api/transactions/public/requesttopay/init") &&
-      init?.body
-    ) {
-      try {
-        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-        body.callback_info = body.callback_info ?? {
-          manoir_payment: cardCallbackReference
-        };
-        body.custom_id = body.custom_id ?? cardCallbackReference;
-        init = { ...init, body: JSON.stringify(body) };
-      } catch {
-        // Corps non JSON : requête laissée intacte.
-      }
+    await current.onSend();
+    const response = await originalFetch(input, withReference(url, init, current.reference));
+    const reference = await answeredReference(response);
+    if (reference !== undefined) {
+      // La carte quitte la page dès la réponse : la référence est notée avant.
+      await Promise.race([
+        current.onAnswer(reference).catch(() => undefined),
+        new Promise((resolve) => window.setTimeout(resolve, ANSWER_TIMEOUT_MS))
+      ]);
     }
-
-    return originalFetch(input, init);
+    return response;
   };
 }
 
@@ -116,7 +167,7 @@ function isAllowedSdkUrl(src: string): boolean {
 export function loadFeexPaySdk(src: string): Promise<FeexPaySdk> {
   if (typeof window === "undefined")
     return Promise.reject(new Error("SDK FeexPay : navigateur requis."));
-  patchCardInitRequest();
+  watchPaymentRequests();
   if (!isAllowedSdkUrl(src)) return Promise.reject(new Error("Adresse du SDK FeexPay refusée."));
   if (window.FeexPayButton) return Promise.resolve(window.FeexPayButton);
 
@@ -195,7 +246,7 @@ export function isFeexPayModalOpen(): boolean {
     ?.closest(".feexpay-modal-overlay, .feexpay-payment-overlay");
   return Boolean(
     overlay?.classList.contains("active") ||
-      document.querySelector(".feexpay-payment-overlay.active")
+    document.querySelector(".feexpay-payment-overlay.active")
   );
 }
 

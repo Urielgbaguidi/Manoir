@@ -121,7 +121,7 @@ class AdminStayExtensionController extends Controller
             ]);
 
             return $extension;
-        });
+        }, attempts: 3);
 
         if ($result instanceof JsonResponse) {
             return $result;
@@ -154,7 +154,7 @@ class AdminStayExtensionController extends Controller
             // Statut relu sous verrou : un paiement a pu etre confirme entre-temps.
             $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, [StayExtension::STATUS_PENDING, StayExtension::STATUS_AWAITING_PAYMENT], true)) {
+            if (! in_array($locked->status, StayExtension::OPEN_STATUSES, true)) {
                 return response()->json(['message' => 'Cette demande de prolongation a déjà été traitée.'], 422);
             }
 
@@ -169,7 +169,7 @@ class AdminStayExtensionController extends Controller
             ]);
 
             return null;
-        });
+        }, attempts: 3);
 
         if ($refusal) {
             return $refusal;

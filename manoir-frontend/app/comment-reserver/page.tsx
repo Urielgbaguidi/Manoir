@@ -52,6 +52,10 @@ const questions = [
 const statuses: Array<[ReservationStatus, string]> = [
   ["EN_ATTENTE", "L'équipe du Manoir étudie votre demande. Rien n'est à payer."],
   ["VALIDEE_PAIEMENT_REQUIS", "Votre demande est validée. Payez avant l'heure limite affichée."],
+  [
+    "PAIEMENT_EN_COURS",
+    "Votre paiement est parti. Vos dates restent bloquées en attendant sa confirmation."
+  ],
   ["SEJOUR_PAYE", "Votre séjour est confirmé et le Bon de Séjour est disponible."],
   ["REFUSEE", "L'équipe n'a pas pu accepter la demande. Le motif vous est envoyé."],
   ["EXPIREE", "Le délai de paiement ou la date d'arrivée est passé. L'appartement est libéré."],
@@ -72,7 +76,8 @@ export default function HowToReservePage() {
               Comment réserver au Manoir
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-8 text-cream/75">
-              Demander est gratuit. Vous ne payez qu&apos;après la validation de l&apos;équipe.
+              La demande de réservation est gratuite. Vous ne payez qu&apos;après la validation de
+              l&apos;équipe.
             </p>
           </div>
           <Link

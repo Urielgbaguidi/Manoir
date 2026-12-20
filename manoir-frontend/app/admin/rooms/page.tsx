@@ -3,7 +3,15 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Image as ImageIcon, Pencil, Plus, Trash2, TriangleAlert, Video } from "lucide-react";
+import {
+  CalendarClock,
+  Image as ImageIcon,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  Video
+} from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
@@ -128,6 +136,8 @@ export default function AdminRoomsPage() {
     return map;
   }, [occupied]);
 
+  const activeCount = rooms.filter((room) => room.status === "available").length;
+
   const categoryByType = useMemo(
     () => new Map(categories.map((category) => [category.type as string, category])),
     [categories]
@@ -152,7 +162,8 @@ export default function AdminRoomsPage() {
         case "capacity":
           return room.max_occupants;
         case "occupancy":
-          return occupancyByRoom.has(room.id) ? 1 : 0;
+          // Actifs d'abord, puis ceux occupés en ce moment, puis les inactifs.
+          return room.status !== "available" ? 2 : room.availability?.occupied_until ? 1 : 0;
         default:
           return null;
       }
@@ -293,15 +304,19 @@ export default function AdminRoomsPage() {
       header: "Statut",
       sortKey: "occupancy",
       render: (room) => {
-        const stay = occupancyByRoom.get(room.id);
-        if (!stay) return <TableBadge tone="success">Libre</TableBadge>;
+        if (room.status !== "available") return <TableBadge tone="neutral">Inactif</TableBadge>;
+        const until = room.availability?.occupied_until;
+        const guest = occupancyByRoom.get(room.id)?.user?.name;
         return (
-          <div className="flex flex-col gap-1">
-            <TableBadge tone="error">Occupé</TableBadge>
-            <span className="text-xs text-cream/45">
-              {stay.user?.name ? `${stay.user.name} · ` : ""}jusqu&apos;au{" "}
-              {formatDay(stay.check_out)}
-            </span>
+          <div className="flex flex-col items-start gap-1">
+            <TableBadge tone="success">Actif</TableBadge>
+            {until && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-medium text-terracotta">
+                <CalendarClock size={12} aria-hidden />
+                Occupé jusqu&apos;au {formatDay(until)}
+              </span>
+            )}
+            {until && guest && <span className="text-xs text-cream/45">{guest}</span>}
           </div>
         );
       }
@@ -363,7 +378,7 @@ export default function AdminRoomsPage() {
         loading={loading || authLoading}
         error={error}
         title="Appartements"
-        description={`${occupied.length} occupé${occupied.length > 1 ? "s" : ""} actuellement`}
+        description={`${activeCount} actif${activeCount > 1 ? "s" : ""}`}
         emptyTitle="Aucun appartement"
         emptyMessage="Ajoutez un appartement ou modifiez votre recherche."
         searchPlaceholder="Nom, numéro, catégorie…"

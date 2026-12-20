@@ -12,7 +12,8 @@ import {
   extensionStatusLabels,
   extensionStatusTone,
   formatCurrency,
-  formatDay
+  formatDay,
+  isPaymentOpen
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 import BookingStepper from "./BookingStepper";
@@ -295,7 +296,8 @@ const EXTENSION_STEPS = ["Demande", "Validation", "Paiement", "Confirmé"];
 /** Étape en cours d'une prolongation, dans EXTENSION_STEPS. */
 const extensionSteps: Partial<Record<StayExtension["status"], number>> = {
   EN_ATTENTE: 1,
-  VALIDEE_PAIEMENT_REQUIS: 2
+  VALIDEE_PAIEMENT_REQUIS: 2,
+  PAIEMENT_EN_COURS: 2
 };
 
 function StayFact({ label, value }: { label: string; value: string }) {
@@ -325,11 +327,14 @@ function ExtensionItem({
   onCancel: () => void;
 }) {
   const pending = extension.status === "EN_ATTENTE";
-  const awaitingPayment = extension.status === "VALIDEE_PAIEMENT_REQUIS";
-  const deadlinePassed =
+  const processing = extension.status === "PAIEMENT_EN_COURS";
+  const awaitingPayment = isPaymentOpen(extension.status);
+  // Un paiement déjà parti garde ses nuits après l'heure limite.
+  const afterDeadline =
     awaitingPayment && extension.payment_deadline
       ? new Date(extension.payment_deadline).getTime() <= Date.now()
       : false;
+  const deadlinePassed = afterDeadline && !processing;
   // Refusée, annulée ou expirée : il n'y a pas de nouveau séjour à présenter.
   const step = deadlinePassed ? undefined : extensionSteps[extension.status];
 
@@ -362,7 +367,7 @@ function ExtensionItem({
           {pending && onEdit && (
             <IconAction label="Modifier la date" icon={Pencil} tone="warning" onClick={onEdit} />
           )}
-          {(pending || (awaitingPayment && !deadlinePassed)) && !verifyingPayment && (
+          {(pending || (awaitingPayment && !afterDeadline)) && !verifyingPayment && (
             <IconAction label="Annuler la demande" icon={X} tone="danger" onClick={onCancel} />
           )}
         </div>
@@ -410,6 +415,8 @@ function ExtensionItem({
             target={{ kind: "extension", id: extension.id }}
             amount={extension.amount}
             deadline={extension.payment_deadline}
+            processing={processing}
+            onCheck={onExpired}
             suspended={verifyingPayment}
             onSuccess={onPaid}
           />

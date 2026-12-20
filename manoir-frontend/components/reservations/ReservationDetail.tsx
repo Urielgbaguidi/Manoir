@@ -25,6 +25,7 @@ import {
   formatDateTime,
   formatDay,
   isPaidStatus,
+  isPaymentOpen,
   reservationRef,
   reservationTitle,
   statusLabels,
@@ -265,21 +266,33 @@ function StatusPanel({
     );
   }
 
-  if (status === "VALIDEE_PAIEMENT_REQUIS") {
+  if (isPaymentOpen(status)) {
+    const processing = status === "PAIEMENT_EN_COURS";
+    const deadlinePassed = reservation.payment_deadline
+      ? new Date(reservation.payment_deadline).getTime() <= Date.now()
+      : false;
+
     return (
       <div className="space-y-4">
         <Panel
           icon={<CheckCircle2 size={20} />}
-          title="Demande validée · réglez votre séjour"
+          title={processing ? "Paiement en cours" : "Demande validée · réglez votre séjour"}
           tone="olive"
         >
-          <p>
-            Bonne nouvelle : votre demande est acceptée. Réglez le séjour complet (
-            {formatCurrency(amount)}) pour le confirmer. Votre Bon de Séjour sera disponible
-            aussitôt le paiement reçu.
-          </p>
+          {processing ? (
+            <p>
+              Un paiement de {formatCurrency(amount)} a été lancé et vos dates sont bloquées.
+              {!deadlinePassed && " S'il n'a pas abouti, vous pouvez le reprendre ci-dessous."}
+            </p>
+          ) : (
+            <p>
+              Bonne nouvelle : votre demande est acceptée. Réglez le séjour complet (
+              {formatCurrency(amount)}) pour le confirmer. Votre Bon de Séjour sera disponible
+              aussitôt le paiement reçu.
+            </p>
+          )}
         </Panel>
-        {reservation.payment_deadline && (
+        {reservation.payment_deadline && !(processing && deadlinePassed) && (
           <DeadlineCountdown
             deadline={reservation.payment_deadline}
             startedAt={reservation.approved_at}
@@ -290,6 +303,8 @@ function StatusPanel({
           target={{ kind: "reservation", id: reservation.id }}
           amount={amount}
           deadline={reservation.payment_deadline}
+          processing={processing}
+          onCheck={onRefresh}
           suspended={verifyingPayment}
           onSuccess={onPaid}
         />

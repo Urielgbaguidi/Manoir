@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AwaitsPayment;
 use Database\Factories\StayExtensionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,7 +15,8 @@ use Illuminate\Support\Carbon;
 /**
  * Demande de prolongation d'un sejour en cours.
  *
- * Cycle : EN_ATTENTE -> (admin) VALIDEE_PAIEMENT_REQUIS -> (paiement) PAYEE,
+ * Cycle : EN_ATTENTE -> (admin) VALIDEE_PAIEMENT_REQUIS -> (paiement envoye)
+ * PAIEMENT_EN_COURS -> (paiement confirme) PAYEE,
  * ou REFUSEE / EXPIREE / ANNULEE.
  *
  * @property Carbon $previous_check_out
@@ -23,18 +25,16 @@ use Illuminate\Support\Carbon;
  */
 class StayExtension extends Model
 {
+    use AwaitsPayment;
+
     /** @use HasFactory<StayExtensionFactory> */
     use HasFactory;
 
     public const STATUS_PENDING = 'EN_ATTENTE';
 
-    public const STATUS_AWAITING_PAYMENT = 'VALIDEE_PAIEMENT_REQUIS';
-
     public const STATUS_PAID = 'PAYEE';
 
     public const STATUS_REJECTED = 'REFUSEE';
-
-    public const STATUS_EXPIRED = 'EXPIREE';
 
     /** Annulee par le client avant paiement. */
     public const STATUS_CANCELLED = 'ANNULEE';
@@ -43,6 +43,7 @@ class StayExtension extends Model
     public const STATUSES = [
         self::STATUS_PENDING,
         self::STATUS_AWAITING_PAYMENT,
+        self::STATUS_PAYMENT_PROCESSING,
         self::STATUS_PAID,
         self::STATUS_REJECTED,
         self::STATUS_EXPIRED,
@@ -50,7 +51,7 @@ class StayExtension extends Model
     ];
 
     /** Statuts qui empechent une nouvelle demande sur la meme reservation. */
-    public const OPEN_STATUSES = [self::STATUS_PENDING, self::STATUS_AWAITING_PAYMENT];
+    public const OPEN_STATUSES = [self::STATUS_PENDING, self::STATUS_AWAITING_PAYMENT, self::STATUS_PAYMENT_PROCESSING];
 
     protected $fillable = [
         'reservation_id',
@@ -103,24 +104,30 @@ class StayExtension extends Model
         return $this->hasOne(StayVoucher::class);
     }
 
-    /**
-     * Prolongations validees dont le paiement est encore attendu : elles
-     * retiennent les nuits supplementaires jusqu'a l'echeance.
-     *
-     * @param  Builder<StayExtension>  $query
-     */
-    public function scopeHoldingNights(Builder $query): void
+    public function paymentDeadlinePassed(): bool
     {
-        $query->where('status', self::STATUS_AWAITING_PAYMENT)
-            ->where(function (Builder $query) {
-                $query->whereNull('payment_deadline')->orWhere('payment_deadline', '>', now());
-            });
+        return $this->payment_deadline !== null && now()->greaterThanOrEqualTo($this->payment_deadline);
     }
 
-    public function isPayable(): bool
+    /**
+     * @param  Builder<StayExtension>  $query
+     */
+    public function scopePaymentDeadlinePassed(Builder $query): void
     {
-        return $this->status === self::STATUS_AWAITING_PAYMENT
-            && ($this->payment_deadline === null || $this->payment_deadline->isFuture());
+        $query->where('payment_deadline', '<=', now());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected static function expiredAttributes(): array
+    {
+        return ['status' => self::STATUS_EXPIRED, 'processed_at' => now()];
+    }
+
+    protected function lockParent(): void
+    {
+        Reservation::whereKey($this->reservation_id)->lockForUpdate()->first();
     }
 
     /**
@@ -132,9 +139,8 @@ class StayExtension extends Model
             return false;
         }
 
-        return $this->isPayable()
-            || (in_array($this->status, [self::STATUS_AWAITING_PAYMENT, self::STATUS_EXPIRED], true)
-                && $this->payment_deadline?->greaterThan(Payment::confirmationCutoff()) === true
+        return $this->paymentIsOnTime()
+            || ($this->paymentJustMissedDeadline()
                 && $room?->isAvailableForDates(
                     $this->previous_check_out->toDateString(),
                     $this->requested_check_out->toDateString(),
@@ -142,18 +148,9 @@ class StayExtension extends Model
                 ) === true);
     }
 
-    /**
-     * Delai de paiement depasse : les nuits retenues sont liberees. Seul un
-     * paiement deja envoye laisse quelques minutes au prestataire pour conclure.
-     */
+    /** Delai de paiement depasse : les nuits retenues sont liberees. */
     public static function expireOverdue(): int
     {
-        return self::query()
-            ->where('status', self::STATUS_AWAITING_PAYMENT)
-            ->where('payment_deadline', '<=', now())
-            ->where(fn (Builder $query) => $query
-                ->where('payment_deadline', '<=', Payment::confirmationCutoff())
-                ->orWhereDoesntHave('payments', fn ($payments) => $payments->submitted()))
-            ->update(['status' => self::STATUS_EXPIRED, 'processed_at' => now()]);
+        return self::expireOverdueIn(self::query());
     }
 }

@@ -27,12 +27,13 @@ import {
   formatCurrency,
   formatDay,
   formatStayPeriod,
+  isPaymentOpen,
   parseDay,
   reservationRef,
+  reservationStatusColor,
   reservationTitle,
-  stayAmountOf,
   statusLabels,
-  reservationStatusColor
+  stayAmountOf
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
 
@@ -128,7 +129,7 @@ export default function AdminDashboardPage() {
         (r) => stayed.includes(r.status) && sameDay(parseDay(r.check_out), today)
       ),
       pendingRequests: countWhere((r) => r.status === "EN_ATTENTE"),
-      awaitingPayment: countWhere((r) => r.status === "VALIDEE_PAIEMENT_REQUIS")
+      awaitingPayment: countWhere((r) => isPaymentOpen(r.status))
     };
   }, [reservations]);
 
