@@ -195,7 +195,7 @@ class ReservationController extends Controller
                 'total_price' => $stayAmount,
                 'stay_amount' => $stayAmount,
             ]);
-        });
+        }, attempts: 3);
 
         if (! $updated) {
             return response()->json([
@@ -352,6 +352,12 @@ class ReservationController extends Controller
                 ], 422);
             }
 
+            if ($locked->isPaymentBeingConfirmed()) {
+                return response()->json([
+                    'message' => 'Un paiement est en cours de confirmation pour cette réservation. Attendez son résultat avant de l\'annuler.',
+                ], 422);
+            }
+
             // Sejour paye : le jour de l'arrivee, il est considere comme commence.
             if ($locked->status === 'SEJOUR_PAYE'
                 && $locked->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())) {
@@ -385,7 +391,7 @@ class ReservationController extends Controller
             ]);
 
             return null;
-        });
+        }, attempts: 3);
 
         if ($refusal) {
             return $refusal;

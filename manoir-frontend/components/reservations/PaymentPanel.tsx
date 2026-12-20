@@ -12,7 +12,7 @@ import {
   prefillFeexPayModal,
   safeReference,
   savePendingFeexPay,
-  setFeexPayCardReference,
+  setFeexPaySubmission,
   type FeexPayCallbackResponse,
   type FeexPaySdk
 } from "@/lib/feexpaySdk";
@@ -65,6 +65,9 @@ export const PAYMENT_ABANDONED_MESSAGE =
 
 export const PAYMENT_DEADLINE_MESSAGE =
   "Le délai de paiement est dépassé : ce séjour ne peut plus être payé.";
+/** Paiement envoyé avant l'heure limite, réponse encore attendue. */
+const PAYMENT_PROCESSING_MESSAGE =
+  "Votre paiement est en cours de confirmation. Vos dates restent réservées : cette page se met à jour dès que la réponse arrive.";
 
 /** Instance FeexPay unique par page : dernier paiement initialisé. */
 let feexpayOwner: string | null = null;
@@ -148,6 +151,8 @@ export default function PaymentPanel({
   target,
   amount,
   deadline,
+  processing = false,
+  onCheck,
   disabled = false,
   disabledReason,
   suspended = false,
@@ -157,6 +162,10 @@ export default function PaymentPanel({
   amount: number;
   /** Heure limite de paiement : passée, la fenêtre se ferme et le bouton disparaît. */
   deadline?: string | null;
+  /** Le serveur a noté un paiement envoyé et pas encore confirmé. */
+  processing?: boolean;
+  /** Relit la demande, en attendant la confirmation après l'heure limite. */
+  onCheck?: () => void;
   disabled?: boolean;
   disabledReason?: string;
   /** Vérification d'un retour de paiement en cours : le panneau attend. */
@@ -168,6 +177,17 @@ export default function PaymentPanel({
   const [refundMessage, setRefundMessage] = useState("");
   const deadlineMs = deadline ? new Date(deadline).getTime() : NaN;
   const [deadlinePassed, setDeadlinePassed] = useState(() => deadlineMs <= Date.now());
+  /** Paiement parti depuis cette page : la fenêtre reste ouverte après l'heure limite. */
+  const [sent, setSent] = useState(false);
+  const sentRef = useRef(false);
+  const confirming = deadlinePassed && (processing || sent);
+  const onCheckRef = useRef(onCheck);
+  onCheckRef.current = onCheck;
+
+  const markSent = useCallback((value: boolean) => {
+    sentRef.current = value;
+    if (mounted.current) setSent(value);
+  }, []);
   /** Dernière erreur de préparation, annoncée au clic sur « Payer ». */
   const prepareError = useRef<string | null>(null);
   /** Paiement préparé, suivi tant que la page reste ouverte. */
@@ -438,7 +458,7 @@ export default function PaymentPanel({
     mounted.current = true;
     // Un retour FeexPay est en cours de vérification : on ne prépare pas une
     // nouvelle tentative tant que la page n'a pas conclu.
-    if (!disabled && !suspended) {
+    if (!disabled && !suspended && !(deadlineMs <= Date.now())) {
       const abandoned = takeAbandonedPayment(containerId);
       if (abandoned) void handleDismissed(abandoned);
       else void prepare();
@@ -462,6 +482,8 @@ export default function PaymentPanel({
       if (Date.now() < deadlineMs) return;
       window.clearInterval(timer);
       setDeadlinePassed(true);
+      // Paiement déjà parti : le client le termine, ses dates sont bloquées.
+      if (sentRef.current) return;
       if (!closePopup.current && !isFeexPayModalOpen()) return;
       closePopup.current?.();
       closePopup.current = null;
@@ -476,6 +498,15 @@ export default function PaymentPanel({
       closeAtDeadline();
     };
   }, [deadlineMs, showToast]);
+
+  // Après l'heure limite, la réponse du prestataire arrive par le serveur.
+  useEffect(() => {
+    if (!confirming) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && navigator.onLine) onCheckRef.current?.();
+    }, WATCH_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [confirming]);
 
   // Bouton « Précédent » depuis la page de paiement : le navigateur restaure la page
   // telle quelle, bouton occupé compris. (S'il la recharge, l'effet ci-dessus
@@ -553,9 +584,35 @@ export default function PaymentPanel({
 
     savePendingFeexPay({ paymentId: result.payment.id });
 
-    // Le SDK carte n'envoie pas notre référence : le correcteur de requête
-    // l'ajoute à `callback_info` pour que le webhook retrouve le paiement.
-    setFeexPayCardReference(result.feexpay?.custom_id ?? null);
+    const paymentId = result.payment.id;
+    setFeexPaySubmission({
+      reference: result.feexpay?.custom_id ?? "",
+      onSend: async () => {
+        try {
+          await api.submitPayment(paymentId);
+        } catch (err) {
+          if (isRetryableError(err)) throw err;
+          // Refusé par le serveur (délai dépassé) : rien ne part, la fenêtre se
+          // ferme. Sans réponse, le SDK n'affiche pas son écran d'échec.
+          window.FeexPayButton?.hidePaymentModal?.();
+          forgetPrepared();
+          showToast(errorMessage(err, PAYMENT_DEADLINE_MESSAGE), "error");
+          onCheckRef.current?.();
+          await new Promise<never>(() => undefined);
+        }
+        markSent(true);
+        // Une tentative envoyée ne sert qu'une fois : la suivante aura sa référence.
+        forgetPrepared();
+      },
+      onAnswer: async (reference) => {
+        if (reference) {
+          await api.verifyPayment(paymentId, reference);
+          return;
+        }
+        await api.cancelPaymentSubmission(paymentId);
+        markSent(false);
+      }
+    });
 
     const until = Date.now() + OPEN_TIMEOUT_MS;
 
@@ -640,6 +697,12 @@ export default function PaymentPanel({
         }
         return;
       }
+      // Ces prestataires ne disent pas quand le client valide : le paiement est
+      // considéré comme lancé dès l'ouverture de leur page.
+      if (!result.feexpay) {
+        await api.submitPayment(result.payment.id);
+        markSent(true);
+      }
       const paymentUrl = hostedPaymentUrl(result);
       if (paymentUrl) await openHostedPage(result, paymentUrl);
       else if (result.fedapay) await openFedaPay(result);
@@ -697,6 +760,15 @@ export default function PaymentPanel({
           />
         )}
       </div>
+    );
+  }
+
+  if (confirming && phase !== "refund") {
+    return (
+      <p className="flex items-center gap-3 rounded-2xl border border-gold/20 bg-white/5 p-5 text-sm leading-6 text-cream/75">
+        <Spinner className="shrink-0" />
+        {PAYMENT_PROCESSING_MESSAGE}
+      </p>
     );
   }
 

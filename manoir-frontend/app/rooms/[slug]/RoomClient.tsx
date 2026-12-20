@@ -7,6 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import {
   ArrowLeft,
+  CalendarClock,
   CheckCircle2,
   Images,
   Info,
@@ -43,6 +44,7 @@ import GuestsInput, {
 } from "@/components/reservations/GuestsInput";
 import RoomReviews from "@/components/rooms/RoomReviews";
 import { formatPrice } from "@/components/rooms/useRoomCategories";
+import { cn } from "@/lib/utils";
 import {
   errorMessage,
   isRetryableError,
@@ -93,42 +95,34 @@ const REDIRECT_AFTER_SENT_MS = 5000;
 const formatJour = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 
-/** Libellé court, pour la pastille posée sur la photo. */
-const libelleCourt = (a: RoomAvailability) => (a.status === "occupied" ? "Occupé" : "Disponible");
-
-/** Pastille posée sur la photo : opaque, pour rester lisible sur toute image. */
-function AvailabilityBadge({ availability }: { availability?: RoomAvailability }) {
+/**
+ * Un appartement ouvert à la location est toujours « Actif » : un séjour en
+ * cours n'empêche pas de réserver d'autres dates, il est seulement signalé.
+ */
+function RoomStatus({
+  availability,
+  className
+}: {
+  availability?: RoomAvailability;
+  className?: string;
+}) {
   if (!availability) return null;
 
-  const occupe = availability.status === "occupied";
-
   return (
-    <span
-      className={`absolute left-4 top-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-night/40 ${
-        occupe ? "bg-terracotta" : "bg-olive"
-      }`}
+    <div
+      className={cn(
+        "flex flex-wrap items-center gap-2 text-xs font-semibold text-white",
+        className
+      )}
     >
-      <span className="h-2 w-2 rounded-full bg-white/90" aria-hidden />
-      {libelleCourt(availability)}
-    </span>
-  );
-}
-
-/** Étiquette simple « Disponible » / « Occupé » dans la fiche, sans date. */
-function AvailabilityStrip({ availability }: { availability?: RoomAvailability }) {
-  if (!availability) return null;
-
-  const occupe = availability.status === "occupied";
-
-  return (
-    <span
-      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white ${
-        occupe ? "bg-terracotta" : "bg-olive"
-      }`}
-    >
-      <span className="h-2 w-2 rounded-full bg-white/90" aria-hidden />
-      {libelleCourt(availability)}
-    </span>
+      <span className="rounded-full bg-olive px-4 py-2">Actif</span>
+      {availability.occupied_until && (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-terracotta px-3 py-2">
+          <CalendarClock size={13} aria-hidden />
+          Occupé jusqu&apos;au {formatJour(availability.occupied_until)}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -681,7 +675,10 @@ export default function RoomCategoryDetailPage() {
                         Indisponible pour le moment
                       </span>
                     ) : (
-                      <AvailabilityBadge availability={unit.availability} />
+                      <RoomStatus
+                        availability={unit.availability}
+                        className="absolute inset-x-4 top-4"
+                      />
                     )}
                   </div>
 
@@ -786,11 +783,16 @@ export default function RoomCategoryDetailPage() {
                   </span>
                   <span className="mt-0.5 block text-xs text-cream/50">demande gratuite</span>
                 </div>
-                {/* L'etat d'occupation est la premiere chose que cherche un
-                    client sur une fiche : il precede donc l'appel a reserver. */}
+                {/* Precede l'appel a reserver : le client sait d'emblee quelles
+                    dates eviter. */}
                 {!reservationBlocked && (
-                  <div className="col-span-2">
-                    <AvailabilityStrip availability={activeRoom?.availability} />
+                  <div className="col-span-2 space-y-2">
+                    <RoomStatus availability={activeRoom?.availability} />
+                    {activeRoom?.availability?.occupied_until && (
+                      <p className="text-sm text-cream/70">
+                        Vous pouvez déjà réserver pour d&apos;autres dates.
+                      </p>
+                    )}
                   </div>
                 )}
 

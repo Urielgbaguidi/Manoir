@@ -72,6 +72,8 @@ type RequestOptions = RequestInit & {
 export type ReservationStatus =
   | "EN_ATTENTE"
   | "VALIDEE_PAIEMENT_REQUIS"
+  /** Paiement envoyé, réponse du prestataire attendue : les dates restent bloquées. */
+  | "PAIEMENT_EN_COURS"
   | "CONFIRMEE"
   | "REFUSEE"
   | "EXPIREE"
@@ -96,7 +98,7 @@ export interface Room {
   videos?: string[];
   equipments: string[];
   status: string;
-  /** Present sur les appartements renvoyes dans une categorie. */
+  /** Present dans les categories et dans la liste de l'administration. */
   availability?: RoomAvailability;
   created_at: string;
   updated_at: string;
@@ -211,7 +213,13 @@ export interface RoomReviews {
 }
 
 export type StayExtensionStatus =
-  "EN_ATTENTE" | "VALIDEE_PAIEMENT_REQUIS" | "PAYEE" | "REFUSEE" | "EXPIREE" | "ANNULEE";
+  | "EN_ATTENTE"
+  | "VALIDEE_PAIEMENT_REQUIS"
+  | "PAIEMENT_EN_COURS"
+  | "PAYEE"
+  | "REFUSEE"
+  | "EXPIREE"
+  | "ANNULEE";
 
 export interface StayExtension {
   id: number;
@@ -880,6 +888,25 @@ class ApiClient {
         ...(outcome ? { outcome } : {}),
         ...(network ? { network } : {})
       })
+    });
+  }
+
+  /**
+   * A appeler juste avant d'envoyer un paiement au prestataire : le serveur
+   * retient les dates, ou refuse si l'heure limite est passee.
+   */
+  async submitPayment(paymentId: number | string): Promise<PaymentResult> {
+    return this.request<PaymentResult>(`/payments/${paymentId}/submission`, {
+      method: "POST",
+      silent: true
+    });
+  }
+
+  /** Le prestataire n'a cree aucune transaction : le paiement n'est plus en cours. */
+  async cancelPaymentSubmission(paymentId: number | string): Promise<PaymentResult> {
+    return this.request<PaymentResult>(`/payments/${paymentId}/submission`, {
+      method: "DELETE",
+      silent: true
     });
   }
 

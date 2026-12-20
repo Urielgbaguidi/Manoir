@@ -102,6 +102,7 @@
     $statusLabels = [
         'EN_ATTENTE' => 'En attente',
         'VALIDEE_PAIEMENT_REQUIS' => 'Acompte requis',
+        'PAIEMENT_EN_COURS' => 'Paiement en cours',
         'CONFIRMEE' => 'Confirmée',
         'REFUSEE' => 'Refusée',
         'EXPIREE' => 'Expirée',

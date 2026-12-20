@@ -82,6 +82,26 @@ class PaymentController extends Controller
         );
     }
 
+    /**
+     * Le client envoie son paiement : appele par le site juste AVANT que la
+     * demande parte chez le prestataire. La reservation passe « paiement en
+     * cours » et garde ses dates ; refuse si l'heure limite est passee.
+     */
+    public function submit(Request $request, string $paymentId): JsonResponse
+    {
+        $payment = $this->ownedPayment($request, fn ($query) => $query->whereKey($paymentId));
+
+        return $this->respond(fn () => $this->payments->markSubmitted($payment), 200);
+    }
+
+    /** Le prestataire n'a pas cree de transaction (numero invalide, reseau indisponible). */
+    public function cancelSubmission(Request $request, string $paymentId): JsonResponse
+    {
+        $payment = $this->ownedPayment($request, fn ($query) => $query->whereKey($paymentId));
+
+        return $this->respond(fn () => $this->payments->cancelSubmission($payment), 200);
+    }
+
     public function status(Request $request, string $paymentId): JsonResponse
     {
         $payment = $this->ownedPayment($request, fn ($query) => $query->whereKey($paymentId));

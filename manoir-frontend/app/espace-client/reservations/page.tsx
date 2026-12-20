@@ -49,7 +49,11 @@ import {
 } from "@/lib/reservationDisplay";
 
 /** Annulable jusqu'au jour de l'arrivée tant que rien n'est payé. */
-const CANCELLABLE: ReservationStatus[] = ["EN_ATTENTE", "VALIDEE_PAIEMENT_REQUIS"];
+const CANCELLABLE: ReservationStatus[] = [
+  "EN_ATTENTE",
+  "VALIDEE_PAIEMENT_REQUIS",
+  "PAIEMENT_EN_COURS"
+];
 
 const statusBadge = reservationStatusColor;
 
@@ -367,7 +371,11 @@ function ReservationsContent() {
     const arrival = reservation.check_in.slice(0, 10);
     // Séjour payé : jusqu'à la veille de l'arrivée, avec un motif.
     if (status === "SEJOUR_PAYE") return todayIso(nowMs) < arrival;
-    return CANCELLABLE.includes(status) && todayIso(nowMs) <= arrival;
+    // Heure limite passée : le prestataire doit d'abord répondre.
+    const confirming =
+      status === "PAIEMENT_EN_COURS" &&
+      new Date(reservation.payment_deadline ?? "").getTime() <= nowMs;
+    return CANCELLABLE.includes(status) && !confirming && todayIso(nowMs) <= arrival;
   };
 
   const table = useLocalTable(reservations, {

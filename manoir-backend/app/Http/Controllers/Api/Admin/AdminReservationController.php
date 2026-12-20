@@ -195,7 +195,7 @@ class AdminReservationController extends Controller
             ]);
 
             return $locked;
-        });
+        }, attempts: 3);
 
         if ($result instanceof JsonResponse) {
             return $result;
@@ -230,7 +230,7 @@ class AdminReservationController extends Controller
             // Statut relu sous verrou : un paiement a pu etre confirme entre-temps.
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS'], true)) {
+            if (! in_array($locked->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'PAIEMENT_EN_COURS'], true)) {
                 return response()->json([
                     'message' => 'Cette demande ne peut plus être refusée.',
                 ], 422);
@@ -241,7 +241,7 @@ class AdminReservationController extends Controller
                 ->where('created_at', '>', now()->subMinutes(30))
                 ->exists();
 
-            if ($hasPaymentInProgress) {
+            if ($hasPaymentInProgress || $locked->isPaymentBeingConfirmed()) {
                 return response()->json([
                     'message' => 'Un paiement est en cours pour cette demande : elle ne peut pas être refusée pour le moment.',
                 ], 422);
@@ -253,7 +253,7 @@ class AdminReservationController extends Controller
             ]);
 
             return null;
-        });
+        }, attempts: 3);
 
         if ($refusal) {
             return $refusal;
@@ -284,18 +284,8 @@ class AdminReservationController extends Controller
 
         $query = Reservation::with(['user', 'room'])
             ->where('category_type', $request->category_type)
-            // Meme regle que la disponibilite publique : le blocage d'attente
-            // compte tant que l'echeance de paiement n'est pas passee.
-            ->where(function ($query) {
-                $query->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
-                    ->orWhere(function ($query) {
-                        $query->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-                            ->where(function ($query) {
-                                $query->whereNull('payment_deadline')
-                                    ->orWhere('payment_deadline', '>', now());
-                            });
-                    });
-            })
+            // Meme regle que la disponibilite publique.
+            ->holdingRoom()
             ->where(function ($query) use ($request) {
                 $query->where('check_in', '<', $request->check_out)
                     ->where('check_out', '>', $request->check_in);

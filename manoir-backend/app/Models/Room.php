@@ -69,20 +69,7 @@ class Room extends Model
         }
 
         $query = $this->reservations()
-            // Reserver retient l'appartement le temps du paiement, puis
-            // l'acompte encaisse le retient definitivement. Le blocage
-            // d'attente est borne par l'echeance : une reservation abandonnee
-            // libere le logement d'elle-meme.
-            ->where(function ($query) {
-                $query->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
-                    ->orWhere(function ($query) {
-                        $query->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-                            ->where(function ($query) {
-                                $query->whereNull('payment_deadline')
-                                    ->orWhere('payment_deadline', '>', now());
-                            });
-                    });
-            })
+            ->holdingRoom()
             ->where(function ($query) use ($checkIn, $checkOut) {
                 // whereDate est indispensable ici : avec un stockage qui ajoute
                 // une heure, `check_out > $checkIn` etait vrai le jour du depart
@@ -116,7 +103,7 @@ class Room extends Model
     private function extensionHolds(): Builder
     {
         return StayExtension::query()
-            ->holdingNights()
+            ->holdingForPayment()
             ->whereHas('reservation', fn ($query) => $query->where('room_id', $this->id));
     }
 
@@ -239,20 +226,7 @@ class Room extends Model
             ->all();
 
         $reservations = $this->reservations()
-            // Reserver retient l'appartement le temps du paiement, puis
-            // l'acompte encaisse le retient definitivement. Le blocage
-            // d'attente est borne par l'echeance : une reservation abandonnee
-            // libere le logement d'elle-meme.
-            ->where(function ($query) {
-                $query->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
-                    ->orWhere(function ($query) {
-                        $query->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-                            ->where(function ($query) {
-                                $query->whereNull('payment_deadline')
-                                    ->orWhere('payment_deadline', '>', now());
-                            });
-                    });
-            })
+            ->holdingRoom()
             ->whereDate('check_out', '>', $depuis->toDateString())
             ->get()
             ->map(fn (Reservation $r) => [$r->check_in->copy()->startOfDay(), $r->check_out->copy()->startOfDay()])

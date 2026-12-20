@@ -4,7 +4,9 @@ Noté le 20/12/2026. Cochez au fur et à mesure.
 
 ## 1. À faire en premier
 
-- [ ] Enregistrer le travail dans Git (commit et push). Pas encore fait : corrections du backend, délai de paiement strict, fermeture de la fenêtre de paiement.
+- [x] Corrections du backend et délai de paiement strict : enregistrés dans Git.
+- [x] Dates bloquées pendant un paiement et appartements « Actif » : enregistrés dans Git.
+- [ ] Tester vous-même l'expiration : ouvrir la fenêtre de paiement et ne rien payer. Le cas « payé juste après la limite » a été testé et marche.
 
 ## 2. Informations à donner
 
@@ -18,7 +20,7 @@ Noté le 20/12/2026. Cochez au fur et à mesure.
 
 ## 3. À décider
 
-- [ ] **Marge de 5 minutes** : un paiement envoyé juste avant l'heure limite peut être confirmé par FeexPay jusqu'à 5 minutes après. Est-ce que 5 minutes vous va ?
+- [ ] **Marge de 5 minutes** : un paiement envoyé avant l'heure limite garde les dates bloquées 5 minutes de plus, le temps que FeexPay réponde. Est-ce que 5 minutes vous va ?
 - [ ] **Design** : mettre les cartes de la page « Nos appartements » et les menus des espaces client et admin dans le même style que l'accueil ?
 
 ## 4. Petits défauts connus
@@ -31,7 +33,7 @@ Noté le 20/12/2026. Cochez au fur et à mesure.
 
 - [ ] Mettre les vraies clés FeexPay et passer du mode test au mode réel.
 - [ ] Configurer le **webhook FeexPay** avec l'adresse du vrai site. Sans lui, un client dont la connexion coupe peut avoir payé sans que le site le sache.
-- [ ] Faire tourner la **tâche planifiée de Laravel chaque minute** (`php artisan schedule:run`). Elle fait expirer les réservations et interroge FeexPay à l'heure limite.
+- [ ] Faire tourner la **tâche planifiée de Laravel chaque minute** (`php artisan schedule:run`). Elle fait expirer les réservations et interroge FeexPay à l'heure limite. Sans elle, un paiement resté sans réponse bloque les dates 30 minutes au lieu de 5.
 - [ ] Lancer `php artisan migrate`.
 - [ ] Régler `TRUSTED_PROXIES` selon l'hébergeur.
 - [ ] Créer le premier administrateur : voir « Premier administrateur en production » dans `manoir-backend/README.md`.
@@ -41,4 +43,7 @@ Noté le 20/12/2026. Cochez au fur et à mesure.
 ## Décisions déjà prises
 
 - **Délai dépassé sans payer = paiement impossible**, même si la fenêtre est restée ouverte. Seule exception : le client a vraiment payé à temps, mais sa connexion a coupé.
+- **Paiement en cours = dates bloquées** : dès que le client envoie son paiement, personne d'autre ne peut prendre ses dates tant que FeexPay n'a pas répondu (ou que les 30 minutes ne sont pas passées).
+- **FeexPay en panne** : les dates restent bloquées 30 minutes au maximum après l'heure limite, puis elles sont libérées.
+- **Appartements** : ils sont « Actif ». S'il y a quelqu'un, un petit repère indique « Occupé jusqu'au… » et le client peut réserver d'autres dates.
 - **Remboursement** : il se règle directement entre l'équipe et le client. Le site ne gère rien : il montre seulement le motif d'annulation d'un séjour payé, ou signale un paiement arrivé trop tard.

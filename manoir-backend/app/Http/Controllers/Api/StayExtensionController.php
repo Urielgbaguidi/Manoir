@@ -66,7 +66,7 @@ class StayExtensionController extends Controller
                 'status' => StayExtension::STATUS_PENDING,
                 ...$terms,
             ]);
-        });
+        }, attempts: 3);
 
         if ($result instanceof JsonResponse) {
             return $result;
@@ -122,7 +122,7 @@ class StayExtensionController extends Controller
             $locked->update($terms);
 
             return $locked;
-        });
+        }, attempts: 3);
 
         if ($result instanceof JsonResponse) {
             return $result;
@@ -159,13 +159,19 @@ class StayExtensionController extends Controller
                 ], 422);
             }
 
+            if ($extension->isPaymentBeingConfirmed()) {
+                return response()->json([
+                    'message' => 'Un paiement est en cours de confirmation pour cette prolongation. Attendez son résultat avant de l\'annuler.',
+                ], 422);
+            }
+
             $extension->update([
                 'status' => StayExtension::STATUS_CANCELLED,
                 'processed_at' => now(),
             ]);
 
             return $extension;
-        });
+        }, attempts: 3);
 
         if ($extension instanceof JsonResponse) {
             return $extension;

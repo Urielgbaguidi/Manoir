@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\AwaitsPayment;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 
 class Reservation extends Model
 {
+    use AwaitsPayment;
+
     protected $fillable = [
         'user_id',
         'room_id',
@@ -150,7 +154,7 @@ class Reservation extends Model
      *
      * @var array<int, string>
      */
-    public const ACTIVE_STATUSES = ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'CONFIRMEE', 'SEJOUR_PAYE'];
+    public const ACTIVE_STATUSES = ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'PAIEMENT_EN_COURS', 'CONFIRMEE', 'SEJOUR_PAYE'];
 
     /**
      * Reservation encore vivante du client sur cet appartement, s'il en a une.
@@ -178,6 +182,7 @@ class Reservation extends Model
         return match ($this->status) {
             'EN_ATTENTE' => "Vous avez déjà une demande en attente pour cet appartement ({$this->reference()}, {$period}). Attendez la réponse de l'équipe, ou annulez-la depuis votre espace client avant d'en faire une nouvelle.",
             'VALIDEE_PAIEMENT_REQUIS' => "Votre demande pour cet appartement ({$this->reference()}, {$period}) est déjà validée : il ne vous reste qu'à la payer depuis votre espace client.",
+            'PAIEMENT_EN_COURS' => "Un paiement est en cours pour cet appartement ({$this->reference()}, {$period}). Attendez sa confirmation dans votre espace client.",
             default => "Vous avez déjà un séjour réservé dans cet appartement ({$this->reference()}, {$period}). Vous pourrez en réserver un nouveau après ce séjour ; pour rester plus longtemps, demandez une prolongation depuis votre espace client.",
         };
     }
@@ -218,100 +223,66 @@ class Reservation extends Model
         return $this->status === 'VALIDEE_PAIEMENT_REQUIS' && ! $this->isExpired();
     }
 
+    /** Delai depasse sans qu'aucun paiement ne soit en cours. */
     public function isExpired(): bool
     {
-        if ($this->status !== 'VALIDEE_PAIEMENT_REQUIS') {
-            return false;
-        }
+        return $this->status === self::STATUS_AWAITING_PAYMENT && $this->paymentDeadlinePassed();
+    }
 
-        $paymentDeadlinePassed = $this->payment_deadline && now()->greaterThanOrEqualTo($this->payment_deadline);
-
+    public function paymentDeadlinePassed(): bool
+    {
         // Une arrivee le jour meme reste valable : un appartement libre ce soir
         // doit pouvoir se louer ce soir. Seule une date d'arrivee DEPASSEE
         // condamne la demande.
-        $arrivalDatePassed = $this->check_in->copy()->startOfDay()->lessThan(now()->startOfDay());
+        return ($this->payment_deadline !== null && now()->greaterThanOrEqualTo($this->payment_deadline))
+            || $this->check_in->copy()->startOfDay()->lessThan(now()->startOfDay());
+    }
 
-        return $paymentDeadlinePassed || $arrivalDatePassed;
+    /**
+     * @param  Builder<Reservation>  $query
+     */
+    public function scopePaymentDeadlinePassed(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->where('payment_deadline', '<=', now())
+            ->orWhereDate('check_in', '<', now()->toDateString()));
     }
 
     public function expireIfPaymentDeadlinePassed(): bool
     {
-        if (! $this->isExpired()) {
-            return false;
-        }
-
-        if (self::query()->whereKey($this->getKey())->paymentOverdue()->doesntExist()) {
-            // Payee entre-temps, ou paiement envoye encore en cours de confirmation.
-            $this->refresh();
-
-            return false;
-        }
-
-        return $this->markExpired();
-    }
-
-    /**
-     * Fait expirer la reservation si elle attend toujours son paiement. Le
-     * statut est reverifie par la requete elle-meme : un paiement confirme
-     * depuis la lecture de la reservation n'est jamais ecrase.
-     */
-    public function markExpired(): bool
-    {
-        $expired = self::query()
-            ->whereKey($this->getKey())
-            ->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-            ->update(['status' => 'EXPIREE']) === 1;
-
-        $this->refresh();
-
-        return $expired;
-    }
-
-    /**
-     * Reservations validees dont le delai de paiement est depasse. Ouvrir la
-     * fenetre de paiement ne prolonge rien ; seul un paiement deja envoye laisse
-     * quelques minutes au prestataire pour le confirmer.
-     *
-     * @param  Builder<Reservation>  $query
-     */
-    public function scopePaymentOverdue(Builder $query): void
-    {
-        $query->where('status', 'VALIDEE_PAIEMENT_REQUIS')
-            ->where(fn (Builder $query) => $query
-                ->where('payment_deadline', '<=', now())
-                ->orWhereDate('check_in', '<', now()->toDateString()))
-            ->where(fn (Builder $query) => $query
-                ->whereNull('payment_deadline')
-                ->orWhere('payment_deadline', '<=', Payment::confirmationCutoff())
-                ->orWhereDoesntHave('payments', fn ($payments) => $payments->submitted()));
-    }
-
-    /**
-     * Un paiement confirme maintenant par le prestataire vaut-il encore ? Oui
-     * avant l'heure limite. Juste apres, seulement s'il a pu etre envoye a temps
-     * et si l'appartement n'a pas ete reloue. A appeler sous verrou.
-     */
-    public function acceptsReceivedPayment(?Room $room): bool
-    {
-        if ($this->status === 'CONFIRMEE'
-            || ($this->status === 'VALIDEE_PAIEMENT_REQUIS' && ! $this->isExpired())) {
-            return true;
-        }
-
-        return in_array($this->status, ['VALIDEE_PAIEMENT_REQUIS', 'EXPIREE'], true)
-            && $this->payment_deadline?->greaterThan(Payment::confirmationCutoff()) === true
-            && $room?->isAvailableForDates($this->check_in->toDateString(), $this->check_out->toDateString(), $this->id) === true;
+        return $this->isExpired() && $this->markExpired();
     }
 
     public static function expireOverduePaymentRequests(?int $userId = null): int
     {
-        $query = self::query()->paymentOverdue();
+        return self::expireOverdueIn(
+            self::query()->when($userId, fn (Builder $query) => $query->where('user_id', $userId))
+        );
+    }
 
-        if ($userId) {
-            $query->where('user_id', $userId);
-        }
+    /**
+     * Reservations qui retiennent leur appartement : sejour paye, paiement en
+     * cours, ou paiement attendu dont l'heure limite n'est pas passee.
+     *
+     * @param  Builder<Reservation>  $query
+     */
+    public function scopeHoldingRoom(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
+            ->orWhere(fn (Builder $query) => $query->holdingForPayment()));
+    }
 
-        return $query->update(['status' => 'EXPIREE']);
+    /**
+     * L'argent recu confirme-t-il ce sejour ? A appeler sous verrou (appartement
+     * puis reservation).
+     */
+    public function acceptsReceivedPayment(?Room $room): bool
+    {
+        return $this->status === 'CONFIRMEE'
+            || $this->paymentIsOnTime()
+            || ($this->paymentJustMissedDeadline()
+                && $room?->isAvailableForDates($this->check_in->toDateString(), $this->check_out->toDateString(), $this->id) === true);
     }
 
     /**
@@ -359,11 +330,11 @@ class Reservation extends Model
             $query->where('user_id', $userId);
         }
 
-        return $query->update([
+        return DB::transaction(fn (): int => $query->update([
             'status' => 'LIBEREE',
             'released_at' => now(),
             'released_by_admin_id' => null,
-        ]);
+        ]), attempts: 3);
     }
 
     /**
@@ -470,8 +441,7 @@ class Reservation extends Model
             ->when($except, fn ($query) => $query->whereKeyNot($except->id))
             ->where(function ($query) {
                 $query->where('status', StayExtension::STATUS_PENDING)
-                    ->orWhereNull('payment_deadline')
-                    ->orWhere('payment_deadline', '>', now());
+                    ->orWhere(fn ($query) => $query->holdingForPayment());
             })
             ->exists();
 
@@ -496,5 +466,10 @@ class Reservation extends Model
     public function canRequestStayExtension(): bool
     {
         return $this->stayExtensionRefusal() === null;
+    }
+
+    protected function lockParent(): void
+    {
+        Room::whereKey($this->room_id)->lockForUpdate()->first();
     }
 }

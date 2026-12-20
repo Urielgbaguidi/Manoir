@@ -17,6 +17,7 @@ export const categoryLabels: Record<string, string> = {
 export const statusLabels: Record<ReservationStatus, string> = {
   EN_ATTENTE: "En attente de validation",
   VALIDEE_PAIEMENT_REQUIS: "Paiement à effectuer",
+  PAIEMENT_EN_COURS: "Paiement en cours",
   CONFIRMEE: "Confirmée (acompte versé)",
   REFUSEE: "Refusée",
   EXPIREE: "Délai expiré",
@@ -38,6 +39,7 @@ export type StatusColor = "success" | "warning" | "error" | "info" | "neutral";
 export const reservationStatusColor: Record<ReservationStatus, StatusColor> = {
   EN_ATTENTE: "warning",
   VALIDEE_PAIEMENT_REQUIS: "warning",
+  PAIEMENT_EN_COURS: "info",
   CONFIRMEE: "success",
   SEJOUR_PAYE: "success",
   REFUSEE: "error",
@@ -50,6 +52,7 @@ export const reservationStatusColor: Record<ReservationStatus, StatusColor> = {
 export const extensionStatusColor: Record<StayExtensionStatus, StatusColor> = {
   EN_ATTENTE: "warning",
   VALIDEE_PAIEMENT_REQUIS: "warning",
+  PAIEMENT_EN_COURS: "info",
   PAYEE: "success",
   REFUSEE: "error",
   EXPIREE: "neutral",
@@ -72,6 +75,7 @@ export function statusTone(status: ReservationStatus): string {
 export const extensionStatusLabels: Record<StayExtensionStatus, string> = {
   EN_ATTENTE: "En attente de validation",
   VALIDEE_PAIEMENT_REQUIS: "Paiement à effectuer",
+  PAIEMENT_EN_COURS: "Paiement en cours",
   PAYEE: "Payée",
   REFUSEE: "Refusée",
   EXPIREE: "Délai expiré",
@@ -86,6 +90,7 @@ export function extensionStatusTone(status: StayExtensionStatus): string {
 export const ACTIVE_STATUSES: ReservationStatus[] = [
   "EN_ATTENTE",
   "VALIDEE_PAIEMENT_REQUIS",
+  "PAIEMENT_EN_COURS",
   "CONFIRMEE"
 ];
 
@@ -188,6 +193,10 @@ export const addDaysIso = (value: string, days: number) => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
+/** Le paiement est ouvert : attendu, ou envoyé et pas encore confirmé. */
+export const isPaymentOpen = (status: ReservationStatus | StayExtensionStatus) =>
+  status === "VALIDEE_PAIEMENT_REQUIS" || status === "PAIEMENT_EN_COURS";
+
 /** Statut affiché : un paiement dont le délai est dépassé est considéré expiré. */
 export function effectiveStatus(reservation: Reservation, nowMs = Date.now()): ReservationStatus {
   if (reservation.status !== "VALIDEE_PAIEMENT_REQUIS") return reservation.status;
@@ -210,7 +219,7 @@ export function effectiveStatus(reservation: Reservation, nowMs = Date.now()): R
  */
 export function isActiveReservation(reservation: Reservation, nowMs = Date.now()): boolean {
   const status = effectiveStatus(reservation, nowMs);
-  if (status === "EN_ATTENTE" || status === "VALIDEE_PAIEMENT_REQUIS") return true;
+  if (status === "EN_ATTENTE" || isPaymentOpen(status)) return true;
   if (isPaidStatus(status)) return reservation.check_out.slice(0, 10) >= todayIso(nowMs);
   return false;
 }
@@ -222,7 +231,7 @@ export function isActiveReservation(reservation: Reservation, nowMs = Date.now()
  */
 export function blocksNewRequest(reservation: Reservation, nowMs = Date.now()): boolean {
   const status = effectiveStatus(reservation, nowMs);
-  if (status === "EN_ATTENTE" || status === "VALIDEE_PAIEMENT_REQUIS") return true;
+  if (status === "EN_ATTENTE" || isPaymentOpen(status)) return true;
   if (status === "CONFIRMEE" || status === "SEJOUR_PAYE") {
     return reservation.check_out.slice(0, 10) > todayIso(nowMs);
   }
@@ -238,6 +247,9 @@ export function existingReservationNotice(reservation: Reservation, nowMs = Date
   }
   if (status === "VALIDEE_PAIEMENT_REQUIS") {
     return `Votre demande pour cet appartement (${period}) est déjà validée : il ne vous reste qu'à la payer.`;
+  }
+  if (status === "PAIEMENT_EN_COURS") {
+    return `Un paiement est en cours pour cet appartement (${period}). Attendez sa confirmation.`;
   }
   return `Vous avez déjà un séjour réservé dans cet appartement (${period}). Pour rester plus longtemps, demandez une prolongation depuis votre réservation.`;
 }

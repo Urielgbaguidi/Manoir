@@ -184,6 +184,29 @@ class ReservationRequestFlowTest extends TestCase
         ];
     }
 
+    public function test_un_appartement_occupe_reste_reservable_a_d_autres_dates(): void
+    {
+        Mail::fake();
+        $this->reservationExistante('SEJOUR_PAYE', arriveeDans: -1, nuits: 4);
+        $demander = fn (array $demande) => $this->actingAsJwt(User::factory()->create())
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', $demande);
+
+        // Deux jours avant le depart de l'occupant : ses nuits sont prises.
+        $demander($this->demande(1))->assertUnprocessable();
+
+        // Le jour meme de son depart : l'appartement est libre.
+        $id = $demander($this->demande(3))->assertCreated()->json('reservation.id');
+        $this->actingAsJwt($this->admin)
+            ->postJson("/api/admin/reservations/{$id}/approve")
+            ->assertOk()
+            ->assertJsonPath('reservation.room_id', $this->room->id);
+
+        $appartement = collect($this->actingAsJwt($this->admin)->getJson('/api/admin/rooms')->assertOk()->json())
+            ->firstWhere('id', $this->room->id);
+        $this->assertSame(['available', 'occupied'], [$appartement['status'], $appartement['availability']['status']]);
+    }
+
     public function test_une_demande_en_attente_peut_etre_modifiee_et_l_administration_est_prevenue(): void
     {
         Mail::fake();

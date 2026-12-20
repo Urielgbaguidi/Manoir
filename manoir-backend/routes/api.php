@@ -215,6 +215,8 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
     // que le client valide sur son telephone : limite dediee.
     Route::middleware('throttle:payment-status')->group(function () {
         Route::post('/payments/{paymentId}/verify', [PaymentController::class, 'verify']);
+        Route::post('/payments/{paymentId}/submission', [PaymentController::class, 'submit']);
+        Route::delete('/payments/{paymentId}/submission', [PaymentController::class, 'cancelSubmission']);
     });
     Route::get('/payments/channels', [PaymentController::class, 'channels']);
     Route::get('/payments/{paymentId}/status', [PaymentController::class, 'status']);

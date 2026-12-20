@@ -30,6 +30,7 @@ export function stepForStatus(status: ReservationStatus): { current: number; fai
     case "EN_ATTENTE":
       return { current: 2 };
     case "VALIDEE_PAIEMENT_REQUIS":
+    case "PAIEMENT_EN_COURS":
       return { current: 3 };
     case "SEJOUR_PAYE":
     case "CONFIRMEE":

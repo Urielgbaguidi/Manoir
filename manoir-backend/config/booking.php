@@ -62,9 +62,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | Passe l'heure limite, plus aucun paiement ne peut etre lance. Un paiement
-    | deja envoye met parfois quelques minutes a etre confirme (validation sur
-    | le telephone, connexion coupee) : sa confirmation est acceptee pendant ce
-    | delai, en minutes. Au-dela, l'argent recu est a rembourser.
+    | deja envoye (PAIEMENT_EN_COURS) continue de retenir les dates pendant ce
+    | delai, en minutes, le temps que le prestataire reponde. Ensuite son statut
+    | reel est relu une derniere fois, puis les dates sont liberees.
     |
     */
 
