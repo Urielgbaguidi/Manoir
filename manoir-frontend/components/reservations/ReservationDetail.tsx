@@ -289,6 +289,7 @@ function StatusPanel({
         <PaymentPanel
           target={{ kind: "reservation", id: reservation.id }}
           amount={amount}
+          deadline={reservation.payment_deadline}
           suspended={verifyingPayment}
           onSuccess={onPaid}
         />
@@ -335,8 +336,9 @@ function StatusPanel({
   const messages: Partial<Record<ReservationStatus, string>> = {
     REFUSEE:
       "Votre demande n'a pas pu être acceptée. Consultez le motif du refus et choisissez d'autres dates si vous le souhaitez.",
-    EXPIREE:
-      "Le délai de paiement est dépassé : l'appartement a été remis à la location. Vous pouvez refaire une demande.",
+    EXPIREE: reservation.payments?.some((payment) => payment.status === "to_refund")
+      ? "Votre paiement est arrivé après le délai : il ne confirme pas votre séjour. L'équipe du Manoir vous contactera pour le remboursement."
+      : "Le délai de paiement est dépassé : l'appartement a été remis à la location. Vous pouvez refaire une demande.",
     ANNULEE: wasPaid(reservation)
       ? "Ce séjour a été annulé. L'équipe du Manoir a reçu votre motif et vous contactera pour la suite."
       : "Cette réservation a été annulée.",

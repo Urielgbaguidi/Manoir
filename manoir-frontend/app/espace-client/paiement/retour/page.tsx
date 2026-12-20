@@ -14,7 +14,7 @@ import { formatCurrency } from "@/lib/reservationDisplay";
 const POLL_INTERVAL_MS = 4000;
 const POLL_DURATION_MS = 90 * 1000;
 
-type State = "checking" | "success" | "failed" | "pending" | "error";
+type State = "checking" | "success" | "refund" | "failed" | "pending" | "error";
 
 /**
  * Retour depuis FeexPay (`callback_url` du SDK) : après une carte, ou après
@@ -60,6 +60,10 @@ function PaymentReturn() {
         if (response.payment.status === "success") {
           clearPendingFeexPay();
           return setState("success");
+        }
+        if (response.payment.status === "to_refund") {
+          clearPendingFeexPay();
+          return setState("refund");
         }
         if (response.payment.status === "failed") {
           clearPendingFeexPay();
@@ -121,6 +125,12 @@ function PaymentReturn() {
               />
             )}
           </>
+        )}
+
+        {state === "refund" && result && (
+          <p className="flex items-start gap-2 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-sm font-semibold text-terracotta-light">
+            <XCircle size={18} className="shrink-0" /> {result.message}
+          </p>
         )}
 
         {state === "failed" && (

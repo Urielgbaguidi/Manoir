@@ -6,6 +6,7 @@ use App\Mail\PaymentReminder;
 use App\Models\Notification;
 use App\Models\Reservation;
 use App\Models\StayExtension;
+use App\Services\Payments\PaymentService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -16,23 +17,19 @@ class CheckPaymentExpirations extends Command
 
     protected $description = 'Vérifie les délais de paiement des réservations approuvées, envoie des relances et expire les réservations dépassées.';
 
-    public function handle()
+    public function handle(PaymentService $payments)
     {
         $this->info('Début de la vérification des expirations de paiement...');
 
         $now = now();
         $twoHoursFromNow = now()->addHours(2);
 
-        // 1. Gérer les réservations dont le délai est dépassé
-        $expiredReservations = Reservation::where('status', 'VALIDEE_PAIEMENT_REQUIS')
-            ->where(function ($query) use ($now) {
-                $query->where('payment_deadline', '<=', $now)
-                    ->orWhereDate('check_in', '<', $now->toDateString());
-            })
-            // Paiement en cours de validation : on laisse le prestataire conclure.
-            ->whereDoesntHave('payments', fn ($payments) => $payments
-                ->open()
-                ->where('created_at', '>', now()->subMinutes(30)))
+        // 1. Gérer les réservations dont le délai est dépassé. Le prestataire est
+        // d'abord interrogé : un client qui a payé à temps mais a perdu sa
+        // connexion garde son séjour.
+        $payments->settlePaymentsPastDeadline();
+
+        $expiredReservations = Reservation::paymentOverdue()
             ->with(['user', 'room'])
             ->get();
 
@@ -44,7 +41,9 @@ class CheckPaymentExpirations extends Command
         }
 
         foreach ($expiredReservations as $reservation) {
-            $reservation->update(['status' => 'EXPIREE']);
+            if (! $reservation->markExpired()) {
+                continue;
+            }
 
             // Enregistrer une notification d'expiration
             Notification::create([

@@ -325,13 +325,18 @@ class FeexPayPaymentTest extends TestCase
         $premier = $this->preparer()->json('payment.id');
         $this->verifier($premier, ['transaction_id' => 'ref_162672_363738_yEGZHZHzh', 'outcome' => 'success'])->assertOk();
 
+        $autreReservation = $this->reservation->replicate()->fill([
+            'check_in' => now()->addDays(20)->toDateString(),
+            'check_out' => now()->addDays(22)->toDateString(),
+        ]);
+        $autreReservation->save();
         $autre = Payment::create([
-            'reservation_id' => $this->reservation->id,
+            'reservation_id' => $autreReservation->id,
             'payment_method' => 'widget',
             'provider' => 'feexpay',
             'transaction_id' => 'MANOIRAUTRE',
             'idempotency_key' => (string) Str::uuid(),
-            'payment_type' => Payment::TYPE_EXTENSION,
+            'payment_type' => Payment::TYPE_STAY,
             'status' => Payment::STATUS_PENDING,
             'amount' => 30000,
         ]);

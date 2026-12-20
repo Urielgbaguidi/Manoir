@@ -4,6 +4,7 @@ namespace App\Services\Payments;
 
 use App\Models\Payment;
 use App\Models\Reservation;
+use App\Models\Room;
 use App\Models\StayExtension;
 use App\Models\StayVoucher;
 use App\Models\User;
@@ -43,6 +44,12 @@ use function Illuminate\Support\defer;
  */
 class PaymentService
 {
+    /**
+     * Apres l'heure limite, duree pendant laquelle le prestataire est encore
+     * interroge, pour ne pas ignorer de l'argent recu en retard.
+     */
+    private const LATE_CHECK_MINUTES = 30;
+
     /** Anomalies qui interdisent de reproposer une tentative. */
     private const MISMATCH_STATUSES = ['AMOUNT_MISMATCH', 'REFERENCE_MISMATCH'];
 
@@ -50,6 +57,7 @@ class PaymentService
         private readonly PaymentGateways $gateways,
         private readonly SecurityLogger $securityLogger,
         private readonly RequestMailer $mailer,
+        private readonly GoogleCalendarWriter $calendar,
     ) {}
 
     public function isSandbox(): bool
@@ -649,10 +657,15 @@ class PaymentService
             return $payment->fresh();
         }
 
-        $justConfirmed = false;
+        $justReceived = false;
+        // Lu avant la transaction : le verrou doit y preceder toute lecture.
+        $roomId = Reservation::whereKey($payment->reservation_id)->value('room_id');
 
         try {
-            $justConfirmed = DB::transaction(function () use ($payment, $providerStatus, $reason, $providerPayload) {
+            $justReceived = DB::transaction(function () use ($payment, $roomId, $providerStatus, $reason, $providerPayload) {
+                // Meme ordre que la validation d'une demande : l'appartement d'abord.
+                $room = Room::whereKey($roomId)->lockForUpdate()->first();
+
                 /** @var Payment $locked */
                 $locked = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
 
@@ -681,7 +694,7 @@ class PaymentService
                     return false;
                 }
 
-                $this->finalizeSuccess($locked);
+                $this->finalizeReceived($locked, $room);
 
                 return true;
             });
@@ -692,12 +705,12 @@ class PaymentService
 
         $payment = $payment->fresh(['reservation.user', 'reservation.room', 'stayExtension', 'voucher']);
 
-        if ($justConfirmed) {
-            if ($deferSideEffects) {
-                defer(fn () => $this->afterSuccess($payment));
-            } else {
-                $this->afterSuccess($payment);
-            }
+        if ($justReceived) {
+            $sideEffects = fn () => $payment->status === Payment::STATUS_TO_REFUND
+                ? $this->afterUnusablePayment($payment)
+                : $this->afterSuccess($payment);
+
+            $deferSideEffects ? defer($sideEffects) : $sideEffects();
         }
 
         return $payment;
@@ -833,12 +846,42 @@ class PaymentService
 
             $refreshed = $this->refresh($attempt);
 
-            if ($refreshed->status === Payment::STATUS_SUCCESS) {
+            if ($refreshed->isReceived()) {
                 return $refreshed;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Delai de paiement tout juste depasse : le prestataire est interroge sur les
+     * paiements dont la transaction est connue. Un client qui a paye a temps mais
+     * perdu sa connexion garde ainsi son sejour, meme sans webhook.
+     */
+    public function settlePaymentsPastDeadline(): void
+    {
+        $justPassed = fn ($query) => $query->whereBetween('payment_deadline', [
+            now()->subMinutes(self::LATE_CHECK_MINUTES),
+            now(),
+        ]);
+
+        $attempts = Payment::query()
+            ->open()
+            ->whereNotNull('provider_reference')
+            ->where(fn ($query) => $query
+                ->where(fn ($query) => $query->whereNull('stay_extension_id')->whereHas('reservation', $justPassed))
+                ->orWhereHas('stayExtension', $justPassed))
+            ->get();
+
+        foreach ($attempts as $attempt) {
+            try {
+                $this->refresh($attempt);
+            } catch (\Throwable $exception) {
+                // Un prestataire en panne ne doit pas bloquer les autres dossiers.
+                Log::warning('Paiement non vérifié à l\'échéance : '.$exception->getMessage(), ['payment_id' => $attempt->id]);
+            }
+        }
     }
 
     private function createAttempt(Reservation $reservation, ?StayExtension $extension, string $type, int $amount): Payment
@@ -860,7 +903,46 @@ class PaymentService
         ]);
     }
 
-    private function finalizeSuccess(Payment $payment): void
+    /**
+     * L'argent est encaisse. Il confirme le sejour (ou la prolongation) s'il
+     * pouvait encore etre paye ; sinon rien n'est confirme et le paiement est a
+     * rembourser.
+     */
+    private function finalizeReceived(Payment $payment, ?Room $room): void
+    {
+        /** @var Reservation $reservation */
+        $reservation = Reservation::whereKey($payment->reservation_id)->lockForUpdate()->firstOrFail();
+        /** @var StayExtension|null $extension */
+        $extension = $payment->stay_extension_id
+            ? StayExtension::whereKey($payment->stay_extension_id)->lockForUpdate()->firstOrFail()
+            : null;
+
+        $accepted = $extension
+            ? $extension->acceptsReceivedPayment($reservation, $room)
+            : $reservation->acceptsReceivedPayment($room);
+
+        if ($accepted) {
+            $this->finalizeSuccess($payment, $reservation, $extension);
+
+            return;
+        }
+
+        $payment->forceFill([
+            'status' => Payment::STATUS_TO_REFUND,
+            'provider_status' => 'SUCCESSFUL',
+            'failure_reason' => null,
+            'paid_at' => now(),
+        ])->save();
+
+        $this->securityLogger->warning('payment.received_for_inactive_reservation', [
+            'payment_id' => $payment->id,
+            'reservation_id' => $reservation->id,
+            'reservation_status' => $reservation->status,
+            'extension_status' => $extension?->status,
+        ]);
+    }
+
+    private function finalizeSuccess(Payment $payment, Reservation $reservation, ?StayExtension $extension): void
     {
         $now = now();
         $voucherNumber = 'BS-'.$now->format('Y').'-'.str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT);
@@ -883,13 +965,7 @@ class PaymentService
             'issued_at' => $now,
         ]);
 
-        /** @var Reservation $reservation */
-        $reservation = Reservation::whereKey($payment->reservation_id)->lockForUpdate()->firstOrFail();
-
-        if ($payment->stay_extension_id) {
-            /** @var StayExtension $extension */
-            $extension = StayExtension::whereKey($payment->stay_extension_id)->lockForUpdate()->firstOrFail();
-
+        if ($extension) {
             $extension->update([
                 'status' => StayExtension::STATUS_PAID,
                 'paid_at' => $now,
@@ -908,22 +984,26 @@ class PaymentService
             return;
         }
 
-        if (! in_array($reservation->status, ['VALIDEE_PAIEMENT_REQUIS', 'CONFIRMEE'], true)) {
-            // Paiement arrive apres expiration ou annulation : l'argent est
-            // encaisse, l'administration doit trancher (sejour ou remboursement).
-            $this->securityLogger->warning('payment.received_for_inactive_reservation', [
-                'payment_id' => $payment->id,
-                'reservation_id' => $reservation->id,
-                'reservation_status' => $reservation->status,
-            ]);
-        }
-
         $reservation->update([
             'status' => 'SEJOUR_PAYE',
             'paid_at' => $reservation->paid_at ?? $now,
             'stay_paid_at' => $now,
             'stay_invoice_number' => $voucherNumber,
         ]);
+    }
+
+    /** Argent recu sans rien confirmer : le client et l'administration sont prevenus. */
+    private function afterUnusablePayment(Payment $payment): void
+    {
+        $amount = number_format((int) $payment->amount, 0, ',', ' ');
+
+        ReservationNotificationService::sendOnce(
+            $payment->reservation,
+            'payment_to_refund_'.$payment->id,
+            "Votre paiement de {$amount} FCFA est arrivé alors que {$payment->refundReason()}. Il ne confirme pas votre séjour : l'équipe du Manoir vous contactera pour le remboursement."
+        );
+
+        $this->mailer->paymentToRefund($payment);
     }
 
     private function afterSuccess(Payment $payment): void
@@ -935,7 +1015,7 @@ class PaymentService
         // Le sejour paye (ou prolonge) doit apparaitre dans l'agenda de
         // l'appartement. Une panne de Google n'annule pas le paiement.
         try {
-            app(GoogleCalendarWriter::class)->publier($reservation->loadMissing(['room', 'user']));
+            $this->calendar->publier($reservation->loadMissing(['room', 'user']));
         } catch (\Throwable $exception) {
             Log::warning('Agenda Google non mis à jour après paiement : '.$exception->getMessage());
         }

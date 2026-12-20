@@ -331,7 +331,7 @@ class ReservationController extends Controller
      * donne un motif, transmis par mail a l'administration : c'est elle qui
      * traite le remboursement, le site n'en calcule ni n'en promet aucun.
      */
-    public function cancel(CancelReservationRequest $request, string $id, RequestMailer $mailer): JsonResponse
+    public function cancel(CancelReservationRequest $request, string $id, RequestMailer $mailer, GoogleCalendarWriter $calendar): JsonResponse
     {
         $reservation = Reservation::where('user_id', Auth::id())
             ->with(['room', 'payments', 'user'])
@@ -339,51 +339,63 @@ class ReservationController extends Controller
 
         $reservation->expireIfPaymentDeadlinePassed();
 
-        if (! in_array($reservation->status, Reservation::ACTIVE_STATUSES, true)) {
-            return response()->json([
-                'message' => 'Cette réservation ne peut pas être annulée.',
-            ], 422);
-        }
-
-        // Sejour paye : le jour de l'arrivee, il est considere comme commence.
-        if ($reservation->status === 'SEJOUR_PAYE'
-            && $reservation->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())) {
-            return response()->json([
-                'message' => 'Un séjour payé peut être annulé jusqu\'à la veille de l\'arrivée. Contactez l\'équipe du Manoir.',
-            ], 422);
-        }
-
         $reason = $request->validated('reason');
 
-        if ($reason === null && in_array($reservation->status, ['SEJOUR_PAYE', 'CONFIRMEE'], true)) {
-            throw ValidationException::withMessages([
-                'reason' => 'Indiquez le motif de votre annulation.',
+        $refusal = DB::transaction(function () use ($reservation, $reason): ?JsonResponse {
+            // Statut relu sous verrou : un paiement a pu etre confirme
+            // entre-temps, et un sejour paye ne s'annule pas sans motif.
+            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, Reservation::ACTIVE_STATUSES, true)) {
+                return response()->json([
+                    'message' => 'Cette réservation ne peut pas être annulée.',
+                ], 422);
+            }
+
+            // Sejour paye : le jour de l'arrivee, il est considere comme commence.
+            if ($locked->status === 'SEJOUR_PAYE'
+                && $locked->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())) {
+                return response()->json([
+                    'message' => 'Un séjour payé peut être annulé jusqu\'à la veille de l\'arrivée. Contactez l\'équipe du Manoir.',
+                ], 422);
+            }
+
+            if ($reason === null && in_array($locked->status, ['SEJOUR_PAYE', 'CONFIRMEE'], true)) {
+                throw ValidationException::withMessages([
+                    'reason' => 'Indiquez le motif de votre annulation.',
+                ]);
+            }
+
+            // Une arrivee prevue aujourd'hui reste annulable : le client doit
+            // pouvoir se retracter dans la journee, et l'appartement se relouer le
+            // soir meme. Seule une date d'arrivee DEPASSEE ferme l'annulation.
+            if ($locked->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
+                return response()->json([
+                    'message' => 'La date d\'arrivée est passée. Cette réservation ne peut plus être annulée.',
+                ], 422);
+            }
+
+            $documentNumber = 'ANN-'.now()->format('Y').'-'.str_pad((string) $locked->id, 5, '0', STR_PAD_LEFT);
+
+            $locked->update([
+                'status' => 'ANNULEE',
+                'cancelled_at' => now(),
+                'cancellation_reason' => $reason,
+                'cancellation_document_number' => $documentNumber,
             ]);
+
+            return null;
+        });
+
+        if ($refusal) {
+            return $refusal;
         }
-
-        // Une arrivee prevue aujourd'hui reste annulable : le client doit
-        // pouvoir se retracter dans la journee, et l'appartement se relouer le
-        // soir meme. Seule une date d'arrivee DEPASSEE ferme l'annulation.
-        if ($reservation->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
-            return response()->json([
-                'message' => 'La date d\'arrivée est passée. Cette réservation ne peut plus être annulée.',
-            ], 422);
-        }
-
-        $documentNumber = 'ANN-'.now()->format('Y').'-'.str_pad((string) $reservation->id, 5, '0', STR_PAD_LEFT);
-
-        $reservation->update([
-            'status' => 'ANNULEE',
-            'cancelled_at' => now(),
-            'cancellation_reason' => $reason,
-            'cancellation_document_number' => $documentNumber,
-        ]);
 
         $reservation = $reservation->fresh(['room', 'payments', 'user']);
 
         // L'appartement redevient libre sur le site : il doit l'etre aussi dans
         // l'agenda, sinon la periode resterait barree sans raison.
-        app(GoogleCalendarWriter::class)->retirer($reservation);
+        $calendar->retirer($reservation);
 
         ReservationNotificationService::sendOnce(
             $reservation,

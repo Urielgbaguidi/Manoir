@@ -427,6 +427,49 @@ class RequestMailer
     }
 
     /**
+     * Argent recu pour une demande qui n'etait plus payable : le client sait que
+     * rien n'est confirme, l'administration a de quoi le rembourser.
+     */
+    public function paymentToRefund(Payment $payment): void
+    {
+        $payment->loadMissing(['reservation.user', 'reservation.room', 'stayExtension']);
+        $reservation = $payment->reservation;
+        $extension = $payment->stayExtension;
+
+        $this->toClient($reservation->user, new ManoirNotificationMail(
+            mailSubject: "Votre paiement n'est pas confirmé pour la réservation {$reservation->reference()}",
+            title: 'Paiement à rembourser',
+            greeting: 'Bonjour '.$reservation->user->name.',',
+            paragraphs: [
+                'Votre paiement est arrivé alors que '.$payment->refundReason().'. Il ne confirme pas '.($extension ? 'votre prolongation' : 'votre séjour').'.',
+                'L\'équipe du Manoir vous contactera pour le remboursement.',
+            ],
+            highlight: ['label' => 'Montant reçu', 'value' => $this->money((int) $payment->amount)],
+            actionUrl: $this->frontendUrl('/espace-client/reservations?reservation='.$reservation->id),
+            actionLabel: 'Voir ma réservation',
+        ));
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Paiement à rembourser pour la réservation {$reservation->reference()}",
+            title: 'Paiement à rembourser',
+            paragraphs: [
+                'Un paiement est arrivé alors que '.$payment->refundReason().'. Rien n\'a été confirmé. Le remboursement se règle directement avec le client.',
+            ],
+            details: array_filter([
+                'Réservation' => $reservation->reference(),
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+                'Référence de paiement' => $payment->provider_reference ? (string) $payment->provider_reference : null,
+            ]),
+            highlight: ['label' => 'Montant à rembourser', 'value' => $this->money((int) $payment->amount)],
+            actionUrl: $this->frontendUrl('/admin/paiements'),
+            actionLabel: 'Voir les paiements',
+        ));
+    }
+
+    /**
      * Lien « Ajouter a Google Agenda » : ouvre l'agenda Google du client avec
      * le sejour pre-rempli (aucun acces a son compte n'est necessaire). Pour
      * une prolongation, l'evenement couvre les nuits supplementaires.

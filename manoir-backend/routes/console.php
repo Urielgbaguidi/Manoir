@@ -8,7 +8,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('reservations:check-expirations')->everyMinute();
+// Interroge aussi le prestataire de paiement : un passage lent ne doit pas se
+// superposer au suivant.
+Schedule::command('reservations:check-expirations')->everyMinute()->withoutOverlapping(10);
 
 // Fin de sejour : l'appartement se libere automatiquement le jour du depart.
 Schedule::command('reservations:complete-stays')->everyFifteenMinutes()->withoutOverlapping();

@@ -133,6 +133,7 @@ class PaymentController extends Controller
 
         $message = match ($payment->status) {
             Payment::STATUS_SUCCESS => 'Paiement confirmé. Votre Bon de Séjour est disponible.',
+            Payment::STATUS_TO_REFUND => 'Votre paiement est arrivé alors que '.$payment->refundReason().'. Il ne confirme pas votre séjour : l\'équipe du Manoir vous contactera pour le remboursement.',
             Payment::STATUS_FAILED => self::PUBLIC_FAILURE_MESSAGE,
             default => 'Finalisez le paiement dans la fenetre de paiement.',
         };

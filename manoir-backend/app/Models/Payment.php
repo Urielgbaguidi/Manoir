@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class Payment extends Model
 {
@@ -16,6 +17,20 @@ class Payment extends Model
     public const STATUS_SUCCESS = 'success';
 
     public const STATUS_FAILED = 'failed';
+
+    /**
+     * Argent recu pour une demande qui n'etait plus payable (delai depasse,
+     * reservation annulee, sejour deja paye) : rien n'est confirme, a
+     * l'administration de rembourser.
+     */
+    public const STATUS_TO_REFUND = 'to_refund';
+
+    /**
+     * Prestataires dont la transaction est creee dans le navigateur : leur
+     * reference n'est connue qu'une fois le paiement reellement envoye. Chez les
+     * autres, elle existe des l'ouverture de la page.
+     */
+    private const BROWSER_PROVIDERS = ['feexpay', 'kkiapay'];
 
     /**
      * `provider_status` d'un essai refuse ou annule par le client : le paiement
@@ -116,8 +131,52 @@ class Payment extends Model
      */
     public function isFinal(): bool
     {
-        return $this->status === self::STATUS_SUCCESS
+        return $this->isReceived()
             || ($this->status === self::STATUS_FAILED && $this->provider_status !== self::PROVIDER_DECLINED);
+    }
+
+    /** L'argent a ete encaisse, que le sejour soit confirme ou a rembourser. */
+    public function isReceived(): bool
+    {
+        return in_array($this->status, [self::STATUS_SUCCESS, self::STATUS_TO_REFUND], true);
+    }
+
+    /**
+     * Pourquoi l'argent recu ne confirme rien, en fin de phrase (« ... alors que
+     * le delai de paiement etait depasse »).
+     */
+    public function refundReason(): string
+    {
+        $status = $this->stay_extension_id ? $this->stayExtension?->status : $this->reservation?->status;
+
+        return match ($status) {
+            'ANNULEE', 'REMBOURSEE' => 'la demande avait été annulée',
+            'REFUSEE' => 'la demande avait été refusée',
+            'SEJOUR_PAYE', 'LIBEREE', 'PAYEE' => 'ce séjour était déjà payé',
+            default => 'le délai de paiement était dépassé',
+        };
+    }
+
+    /**
+     * Une heure limite de paiement anterieure a cet instant n'attend plus aucune
+     * confirmation du prestataire.
+     */
+    public static function confirmationCutoff(): Carbon
+    {
+        return now()->subMinutes((int) config('booking.payment_confirmation_minutes'));
+    }
+
+    /**
+     * Paiements envoyes par le client et pas encore conclus par le prestataire.
+     * Une fenetre simplement ouverte n'en fait pas partie.
+     *
+     * @param  Builder<Payment>  $query
+     */
+    public function scopeSubmitted(Builder $query): void
+    {
+        $query->where('status', self::STATUS_PENDING)
+            ->whereNotNull('provider_reference')
+            ->whereIn('provider', self::BROWSER_PROVIDERS);
     }
 
     /**
