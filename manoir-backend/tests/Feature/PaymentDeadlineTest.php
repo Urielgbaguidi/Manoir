@@ -247,7 +247,7 @@ class PaymentDeadlineTest extends TestCase
     {
         $payment = $this->essaiEnvoye();
         $rivale = $this->creerReservation(User::factory()->create(), 'EN_ATTENTE');
-        // Une autre categorie entiere occupee : aucun appartement de repli.
+        // Reste de la categorie ferme : aucun appartement de repli.
         Room::where('type', $this->room->type)->whereKeyNot($this->room->id)->update(['status' => 'maintenance']);
         $this->travel(63)->minutes();
 

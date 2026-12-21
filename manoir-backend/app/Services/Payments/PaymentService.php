@@ -90,21 +90,16 @@ class PaymentService
         return $this->openAtProvider(DB::transaction(function () use ($reservation) {
             /** @var Reservation $locked */
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-            $locked->expireIfPaymentDeadlinePassed();
 
-            if (! in_array($locked->status, [Reservation::STATUS_AWAITING_PAYMENT, Reservation::STATUS_PAYMENT_PROCESSING], true)) {
+            if (! $locked->isPayable()) {
                 throw new PaymentException(match ($locked->status) {
+                    Reservation::STATUS_PAYMENT_PROCESSING => self::BEING_CONFIRMED_MESSAGE,
                     'EN_ATTENTE' => 'Votre demande n\'a pas encore été validée par l\'administration : le paiement sera ouvert après validation.',
-                    'EXPIREE' => 'Le délai de paiement a expiré. Faites une nouvelle demande.',
+                    Reservation::STATUS_AWAITING_PAYMENT,
+                    Reservation::STATUS_EXPIRED => 'Le délai de paiement a expiré. Faites une nouvelle demande.',
                     'SEJOUR_PAYE', 'CONFIRMEE' => 'Ce séjour est déjà payé.',
                     default => 'Cette réservation ne peut pas être payée.',
                 });
-            }
-
-            if (! $locked->isPayable()) {
-                throw new PaymentException($locked->status === Reservation::STATUS_PAYMENT_PROCESSING
-                    ? self::BEING_CONFIRMED_MESSAGE
-                    : 'Le délai de paiement a expiré. Faites une nouvelle demande.');
             }
 
             $amount = $locked->amountDue();
@@ -142,15 +137,12 @@ class PaymentService
             /** @var StayExtension $locked */
             $locked = StayExtension::whereKey($extension->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->status === StayExtension::STATUS_AWAITING_PAYMENT && ! $locked->isPayable()) {
-                $locked->update(['status' => StayExtension::STATUS_EXPIRED, 'processed_at' => now()]);
-            }
-
             if (! $locked->isPayable()) {
                 throw new PaymentException(match ($locked->status) {
                     StayExtension::STATUS_PAYMENT_PROCESSING => self::BEING_CONFIRMED_MESSAGE,
                     StayExtension::STATUS_PENDING => 'Votre demande de prolongation doit d\'abord être validée par l\'administration.',
                     StayExtension::STATUS_PAID => 'Cette prolongation est déjà payée.',
+                    StayExtension::STATUS_AWAITING_PAYMENT,
                     StayExtension::STATUS_EXPIRED => 'Le délai de paiement de cette prolongation a expiré.',
                     default => 'Cette prolongation ne peut pas être payée.',
                 });
@@ -167,7 +159,7 @@ class PaymentService
             }
 
             return $this->reusablePendingAttempt($locked->payments(), (int) $locked->amount)
-                ?? $this->createAttempt($locked->reservation, $locked, Payment::TYPE_EXTENSION, (int) $locked->amount);
+                ?? $this->createAttempt($reservation, $locked, Payment::TYPE_EXTENSION, (int) $locked->amount);
         }, attempts: 3));
     }
 
@@ -261,8 +253,6 @@ class PaymentService
             // paiement reste en attente, rien n'est valide.
             if ($transaction->reachedProvider()) {
                 $this->securityLogger->warning('payment.unknown_transaction', ['payment_id' => $payment->id]);
-            }
-            if ($transaction->reachedProvider()) {
                 $payment->forceFill(['last_checked_at' => now()])->save();
             }
 
@@ -879,7 +869,8 @@ class PaymentService
     private function recordSubmission(Payment $payment): bool
     {
         return $this->underLock($payment, function (Payment $locked): bool {
-            $demand = $this->lockDemand($locked);
+            [$reservation, $extension] = $this->lockDemand($locked);
+            $demand = $extension ?? $reservation;
 
             if ($locked->isFinal() || ! $demand->isPayable()) {
                 return false;
@@ -916,21 +907,28 @@ class PaymentService
     /** « Paiement en cours » redevient « paiement attendu » si plus aucun envoi n'est en cours. */
     private function stopProcessing(Payment $payment): void
     {
-        $demand = $this->lockDemand($payment);
+        [$reservation, $extension] = $this->lockDemand($payment);
+        $demand = $extension ?? $reservation;
 
         if ($demand->status === $demand::STATUS_PAYMENT_PROCESSING && $demand->payments()->underway()->doesntExist()) {
             $demand->update(['status' => $demand::STATUS_AWAITING_PAYMENT]);
         }
     }
 
-    /** La reservation, ou la prolongation, que ce paiement regle. */
-    private function lockDemand(Payment $payment): Reservation|StayExtension
+    /**
+     * Verrouille la reservation, puis la prolongation que ce paiement regle
+     * (null s'il regle le sejour). Toujours dans cet ordre.
+     *
+     * @return array{Reservation, StayExtension|null}
+     */
+    private function lockDemand(Payment $payment): array
     {
         $reservation = Reservation::whereKey($payment->reservation_id)->lockForUpdate()->firstOrFail();
-
-        return $payment->stay_extension_id
+        $extension = $payment->stay_extension_id
             ? StayExtension::whereKey($payment->stay_extension_id)->lockForUpdate()->firstOrFail()
-            : $reservation;
+            : null;
+
+        return [$reservation, $extension];
     }
 
     /**
@@ -1010,12 +1008,7 @@ class PaymentService
      */
     private function finalizeReceived(Payment $payment, ?Room $room): void
     {
-        /** @var Reservation $reservation */
-        $reservation = Reservation::whereKey($payment->reservation_id)->lockForUpdate()->firstOrFail();
-        /** @var StayExtension|null $extension */
-        $extension = $payment->stay_extension_id
-            ? StayExtension::whereKey($payment->stay_extension_id)->lockForUpdate()->firstOrFail()
-            : null;
+        [$reservation, $extension] = $this->lockDemand($payment);
 
         $accepted = $extension
             ? $extension->acceptsReceivedPayment($reservation, $room)

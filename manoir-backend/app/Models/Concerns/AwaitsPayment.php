@@ -181,13 +181,19 @@ trait AwaitsPayment
 
         $waitEnds = $this->payment_deadline->copy()->addMinutes(self::confirmationMinutes());
 
-        return now()->greaterThanOrEqualTo($waitEnds) && $this->payments()
+        return now()->greaterThanOrEqualTo($waitEnds) && ! $this->hasPaymentUncheckedSince($waitEnds);
+    }
+
+    /** Un paiement en cours, connu du prestataire, dont le statut n'a pas ete relu depuis. */
+    private function hasPaymentUncheckedSince(Carbon $moment): bool
+    {
+        return $this->payments()
             ->underway()
             ->whereNotNull('provider_reference')
             ->where(fn (Builder $query) => $query
                 ->whereNull('last_checked_at')
-                ->orWhere('last_checked_at', '<', $waitEnds))
-            ->doesntExist();
+                ->orWhere('last_checked_at', '<', $moment))
+            ->exists();
     }
 
     /**
