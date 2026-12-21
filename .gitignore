@@ -26,3 +26,6 @@ manoir-backend/.env
 .codex/
 .git-manoir/
 free-nextjs-admin-dashboard-main
+
+# Checklist de deploiement : document local, non destine au depot
+/deploy-security.md
