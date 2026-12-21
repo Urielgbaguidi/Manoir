@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Monolog\Handler\TestHandler;
 use Tests\TestCase;
 
 class AdminUserPermissionsTest extends TestCase
@@ -24,6 +26,30 @@ class AdminUserPermissionsTest extends TestCase
             ->putJson("/api/admin/users/{$user->id}/toggle-admin")
             ->assertOk()
             ->assertJsonPath('user.is_admin', false);
+    }
+
+    public function test_nommer_ou_declasser_un_administrateur_est_note_au_journal_de_securite(): void
+    {
+        config(['logging.channels.security' => ['driver' => 'monolog', 'handler' => TestHandler::class]]);
+        Log::forgetChannel('security');
+        [$superAdmin, $token] = $this->authenticatedAdmin(true);
+        [, $jetonAdmin] = $this->authenticatedAdmin();
+        $user = User::factory()->create(['is_admin' => false]);
+        $url = "/api/admin/users/{$user->id}/toggle-admin";
+
+        $this->withToken($jetonAdmin)->putJson($url)->assertForbidden();
+        $this->withToken($token)->putJson($url)->assertOk();
+        $this->withToken($token)->putJson($url)->assertOk();
+
+        $lignes = collect(Log::channel('security')->getLogger()->getHandlers()[0]->getRecords())
+            ->filter(fn ($ligne) => in_array($ligne->message, ['admin.granted', 'admin.revoked'], true))
+            ->map(fn ($ligne) => [$ligne->message, $ligne->context['user_id'], $ligne->context['by']])
+            ->values()
+            ->all();
+        $this->assertSame([
+            ['admin.granted', $user->id, $superAdmin->id],
+            ['admin.revoked', $user->id, $superAdmin->id],
+        ], $lignes);
     }
 
     public function test_regular_admin_cannot_change_admin_roles(): void

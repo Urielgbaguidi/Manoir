@@ -401,7 +401,7 @@ class ReservationController extends Controller
 
         // L'appartement redevient libre sur le site : il doit l'etre aussi dans
         // l'agenda, sinon la periode resterait barree sans raison.
-        $calendar->retirer($reservation);
+        $calendar->reporterApresReponse($reservation);
 
         ReservationNotificationService::sendOnce(
             $reservation,

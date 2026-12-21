@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\AnnounceContentLength;
 use App\Http\Middleware\EnsureEmailIsVerified;
 use App\Http\Middleware\EnsureProfileIsComplete;
 use App\Http\Middleware\EnsureSuperAdmin;
@@ -27,7 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // 500 au lieu de 401.
         $middleware->redirectGuestsTo(fn () => null);
 
-        $middleware->api(prepend: [SecurityHeaders::class]);
+        $middleware->api(prepend: [AnnounceContentLength::class, SecurityHeaders::class]);
 
         $middleware->alias([
             'admin' => AdminMiddleware::class,
