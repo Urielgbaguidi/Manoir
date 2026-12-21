@@ -1092,10 +1092,11 @@ function ClientBlock({ person }: { person?: User }) {
       <p className="mb-2 text-xs font-semibold text-gold/70">Client</p>
       <p className="font-semibold text-cream">{person?.name || "Client non renseigné"}</p>
       <p className="mt-1 flex items-center gap-2 text-cream/65">
-        <Mail size={13} /> {person?.email || "E-mail non renseigné"}
+        <Mail size={13} className="shrink-0" />
+        <span className="min-w-0 break-words">{person?.email || "E-mail non renseigné"}</span>
       </p>
       <p className="mt-1 flex items-center gap-2 text-cream/65">
-        <Phone size={13} /> {person?.phone || "Téléphone non renseigné"}
+        <Phone size={13} className="shrink-0" /> {person?.phone || "Téléphone non renseigné"}
       </p>
     </div>
   );

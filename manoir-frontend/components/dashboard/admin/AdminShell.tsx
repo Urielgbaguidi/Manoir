@@ -131,7 +131,7 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         onMouseEnter={() => !expanded && setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         className={cn(
-          "admin-sidebar fixed left-0 top-0 z-[100] flex h-screen flex-col border-r border-gold/15 px-5 transition-[width,transform] duration-300 ease-in-out",
+          "admin-sidebar fixed inset-y-0 left-0 z-[100] flex flex-col border-r border-gold/15 px-5 transition-[width,transform] duration-300 ease-in-out",
           showLabels ? "w-[290px]" : "w-[90px]",
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         )}
@@ -365,7 +365,7 @@ export function AdminPageHeader({ title, action }: { title: string; action?: Rea
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <h1 className="font-display text-xl font-semibold text-cream sm:text-2xl">{title}</h1>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {action}
         <nav aria-label="Fil d'Ariane">
           <ol className="flex items-center gap-1.5 text-sm text-cream/50">

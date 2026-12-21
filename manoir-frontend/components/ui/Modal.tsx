@@ -61,7 +61,7 @@ export default function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className={cn("fixed inset-0 flex items-center justify-center p-4", zIndex)}>
+        <div className={cn("fixed inset-0 !m-0 flex items-center justify-center p-4", zIndex)}>
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -78,7 +78,7 @@ export default function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             className={cn(
-              "modal-light modal-surface relative max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-[#EADBCD] p-6 text-[#2C2416] shadow-[0_24px_60px_-12px_rgba(61,40,23,0.35)] sm:p-7",
+              "modal-light modal-surface relative max-h-full w-full overflow-y-auto rounded-2xl border border-[#EADBCD] p-6 text-[#2C2416] shadow-[0_24px_60px_-12px_rgba(61,40,23,0.35)] sm:p-7",
               maxWidth
             )}
           >

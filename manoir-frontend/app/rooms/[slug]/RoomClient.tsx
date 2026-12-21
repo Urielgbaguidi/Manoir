@@ -622,12 +622,12 @@ export default function RoomCategoryDetailPage() {
     const vipUnits = units;
 
     return (
-      <main className="relative min-h-screen px-6 py-32 text-cream md:px-10">
+      <main className="relative min-h-screen px-4 py-32 text-cream sm:px-6 md:px-10">
         <div className="mx-auto max-w-7xl">
           <nav className="mb-10 flex items-center gap-2 text-sm text-cream/70">
             <Link
               href="/rooms"
-              className="inline-flex items-center gap-2 transition hover:text-gold-light"
+              className="-my-2 inline-flex items-center gap-2 py-2 transition hover:text-gold-light"
             >
               <ArrowLeft size={14} />
               Appartements
@@ -690,7 +690,7 @@ export default function RoomCategoryDetailPage() {
                       {unit.description}
                     </p>
 
-                    <div className="mt-6 flex items-end justify-between gap-4 border-t border-gold/15 pt-5">
+                    <div className="mt-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-gold/15 pt-5">
                       <div>
                         <span className="block text-sm font-medium text-gold/80">
                           Prix par nuit
@@ -700,7 +700,7 @@ export default function RoomCategoryDetailPage() {
                         </span>
                       </div>
                       <span
-                        className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+                        className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition ${
                           isUnitBlocked
                             ? "bg-white/10 text-cream/50"
                             : "bg-gold text-night group-hover:brightness-105"
@@ -741,7 +741,7 @@ export default function RoomCategoryDetailPage() {
   }
 
   return (
-    <main className="relative min-h-screen px-6 py-32 text-cream md:px-10">
+    <main className="relative min-h-screen px-4 py-32 text-cream sm:px-6 md:px-10">
       <div className="mx-auto max-w-7xl">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -752,7 +752,7 @@ export default function RoomCategoryDetailPage() {
             <nav className="mb-6 flex items-center gap-2 text-sm text-cream/70">
               <Link
                 href="/rooms"
-                className="inline-flex items-center gap-2 transition hover:text-gold-light"
+                className="-my-2 inline-flex items-center gap-2 py-2 transition hover:text-gold-light"
               >
                 <ArrowLeft size={14} />
                 Appartements
@@ -929,7 +929,7 @@ export default function RoomCategoryDetailPage() {
             </div>
 
             <aside id="reservation" className="scroll-mt-28">
-              <div className="glass-dark !sticky top-28 space-y-6 rounded-3xl p-8">
+              <div className="glass-dark !sticky top-28 space-y-6 rounded-3xl p-5 sm:p-8">
                 <div className="border-b border-gold/15 pb-5">
                   <h2 className="font-display text-3xl font-semibold tracking-tight text-cream">
                     Demande de réservation
@@ -1368,7 +1368,7 @@ export default function RoomCategoryDetailPage() {
         >
           <div
             ref={videoFrameRef}
-            className="relative flex h-[calc(100vh-116px)] max-h-[720px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cream/15 bg-black shadow-2xl"
+            className="relative flex h-full max-h-[720px] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cream/15 bg-black shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex flex-shrink-0 items-center justify-between border-b border-cream/10 bg-bark px-5 py-4 text-cream">

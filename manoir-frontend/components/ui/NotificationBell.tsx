@@ -151,7 +151,9 @@ export default function NotificationBell({ onDark = false }: { onDark?: boolean 
   if (!user) return null;
 
   return (
-    <div ref={containerRef} className="relative">
+    // Sur téléphone, le panneau se cale sur la barre du haut et non sur la cloche :
+    // il sortirait sinon de l'écran à gauche.
+    <div ref={containerRef} className="sm:relative">
       <div className={cn(onDark && "on-dark")}>
         <button
           type="button"
@@ -174,7 +176,7 @@ export default function NotificationBell({ onDark = false }: { onDark?: boolean 
       {open && (
         <div
           role="menu"
-          className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[100] w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-gold/20"
+          className="admin-panel absolute right-0 top-[calc(100%+18px)] z-[100] w-80 max-sm:inset-x-3 max-sm:top-[calc(100%+8px)] max-sm:w-auto overflow-hidden rounded-2xl border border-gold/20"
         >
           <div className="flex items-center justify-between border-b border-gold/15 px-4 py-3">
             <span className="font-display text-sm text-cream">Notifications</span>

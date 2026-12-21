@@ -52,7 +52,7 @@ export default function DeadlineCountdown({
   return (
     <div
       className={cn(
-        "rounded-2xl border p-4 text-xs",
+        "rounded-2xl border p-3 text-xs sm:p-4",
         expired
           ? "border-terracotta/40 bg-terracotta/15 text-terracotta-light"
           : urgent
@@ -73,40 +73,42 @@ export default function DeadlineCountdown({
             })}
           </p>
           <p className="mt-1 text-xs opacity-60">{label}</p>
-
-          {expired ? (
-            <p className="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/15 px-3 py-2 text-xs font-bold">
-              Délai expiré : le paiement est fermé et l&apos;appartement est de nouveau proposé à la
-              location.
-            </p>
-          ) : (
-            <>
-              <div className="mt-3 grid grid-cols-3 gap-2">
-                {parts.map((item) => (
-                  <div
-                    key={item.label}
-                    className="rounded-xl border border-current/10 bg-white/5 px-3 py-2 text-center"
-                  >
-                    <p className="font-display text-lg font-bold leading-tight">
-                      {String(item.value).padStart(2, "0")}
-                    </p>
-                    <p className="mt-1 text-xs font-semibold opacity-55">{item.label}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-current/10">
-                <div
-                  className={cn(
-                    "h-full rounded-full transition-colors duration-500",
-                    urgent ? "bg-terracotta" : "bg-gold"
-                  )}
-                  style={{ width: `${Math.max(0, Math.min(100, (remainingMs / totalMs) * 100))}%` }}
-                />
-              </div>
-            </>
-          )}
         </div>
       </div>
+
+      {expired ? (
+        <p className="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/15 px-3 py-2 text-xs font-bold">
+          Délai expiré : le paiement est fermé et l&apos;appartement est de nouveau proposé à la
+          location.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+            {parts.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-current/10 bg-white/5 px-1 py-2 text-center max-[359px]:px-0"
+              >
+                <p className="font-display text-lg font-bold leading-tight">
+                  {String(item.value).padStart(2, "0")}
+                </p>
+                <p className="mt-1 text-xs font-semibold opacity-55 max-[359px]:text-[11px]">
+                  {item.label}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-current/10">
+            <div
+              className={cn(
+                "h-full rounded-full transition-colors duration-500",
+                urgent ? "bg-terracotta" : "bg-gold"
+              )}
+              style={{ width: `${Math.max(0, Math.min(100, (remainingMs / totalMs) * 100))}%` }}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

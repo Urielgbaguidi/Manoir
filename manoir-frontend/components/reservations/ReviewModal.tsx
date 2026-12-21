@@ -138,7 +138,7 @@ export default function ReviewModal({
               data-gramm_editor="false"
               data-enable-grammarly="false"
               data-lt-active="false"
-              className="block w-full resize-none rounded-xl border border-[#E3D3C4] bg-white px-4 py-3 text-sm leading-6 text-[#2C2416] caret-[#8B5A2B] outline-none transition placeholder:text-[#9A8B7E] focus:border-[#8B5A2B]/60 focus:ring-4 focus:ring-[#8B5A2B]/15"
+              className="block w-full resize-none rounded-xl border border-[#E3D3C4] bg-white px-4 py-3 text-base leading-6 md:text-sm text-[#2C2416] caret-[#8B5A2B] outline-none transition placeholder:text-[#9A8B7E] focus:border-[#8B5A2B]/60 focus:ring-4 focus:ring-[#8B5A2B]/15"
             />
             <span className="mt-1 block text-right text-xs text-[#9A8B7E]">
               {comment.trim().length} / {MAX_COMMENT}

@@ -179,7 +179,7 @@ export default function LeManoirHome() {
               Ici, on vous reçoit comme à la maison : un appartement tout équipé, avec cuisine
               privée, dans un quartier calme et sécurisé. Vous posez vos valises, et vous profitez.
             </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <Link href="/rooms" className={primaryButton}>
                 Voir nos appartements
               </Link>

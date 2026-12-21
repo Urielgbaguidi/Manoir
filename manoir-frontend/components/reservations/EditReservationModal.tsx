@@ -15,7 +15,7 @@ import {
 import GuestsInput, { MAX_GUESTS, MIN_GUESTS, parseGuests } from "./GuestsInput";
 
 const fieldClass =
-  "block w-full rounded-xl border border-[#E3D3C4] bg-white px-4 py-3 text-sm text-[#2C2416] caret-[#8B5A2B] outline-none transition placeholder:text-[#9A8B7E] focus:border-[#8B5A2B]/60 focus:ring-4 focus:ring-[#8B5A2B]/15";
+  "block w-full rounded-xl border border-[#E3D3C4] bg-white px-4 py-3 text-base text-[#2C2416] caret-[#8B5A2B] outline-none transition placeholder:text-[#9A8B7E] focus:border-[#8B5A2B]/60 focus:ring-4 focus:ring-[#8B5A2B]/15 md:text-sm";
 const labelClass = "mb-2 block text-sm font-semibold text-[#2C2416]";
 
 /**

@@ -207,7 +207,7 @@ function LoginContent() {
           labelAside={
             <Link
               href="/auth/mot-de-passe-oublie"
-              className="text-xs font-semibold text-cream/55 transition hover:text-gold-light"
+              className="-my-2 inline-block py-2 text-xs font-semibold text-cream/55 transition hover:text-gold-light"
             >
               Mot de passe oublié ?
             </Link>

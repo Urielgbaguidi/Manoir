@@ -48,7 +48,10 @@ export default function Navbar() {
 
   // Connecté, l'espace du compte se trouve dans le menu du compte.
   if (!user) {
-    navLinks.push({ label: "Connexion", href: "/auth/login" });
+    navLinks.push(
+      { label: "Connexion", href: "/auth/login" },
+      { label: "S'inscrire", href: "/auth/register" }
+    );
   }
 
   return (
@@ -57,11 +60,11 @@ export default function Navbar() {
         initial={{ y: -90 }}
         animate={{ y: 0 }}
         transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-        className="fixed inset-x-0 top-0 z-[90] px-4 pt-3 md:px-6 md:pt-4"
+        className="fixed inset-x-0 top-0 z-[90] px-4 pt-3 max-[389px]:px-2 md:px-6 md:pt-4"
       >
         <nav
           className={cn(
-            "relative mx-auto flex max-w-7xl items-center justify-between gap-3 rounded-full px-3 py-2.5 transition-colors duration-200 md:px-4",
+            "relative mx-auto flex max-w-7xl items-center justify-between gap-3 rounded-full px-3 py-2.5 transition-colors max-[389px]:gap-2 duration-200 md:px-4",
             scrolled ? "glass-warm" : "border border-transparent bg-transparent"
           )}
         >
@@ -103,10 +106,10 @@ export default function Navbar() {
           </div>
 
           {/* Extrême droite : Réserver + actions */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 max-[389px]:gap-1.5">
             <Link
               href="/rooms"
-              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-gold px-5 text-[15px] font-semibold text-night transition-colors hover:bg-gold-light"
+              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-gold px-5 text-[15px] font-semibold text-night transition-colors hover:bg-gold-light max-[389px]:px-3.5"
             >
               Réserver
             </Link>

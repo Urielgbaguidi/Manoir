@@ -785,9 +785,9 @@ export default function PaymentPanel({
 
   return (
     <div className="space-y-4 rounded-2xl border border-gold/20 bg-white/5 p-5">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-sm text-cream/70">Montant à régler</p>
-        <p className="font-display text-2xl font-semibold text-gold-light">
+        <p className="whitespace-nowrap font-display text-2xl font-semibold text-gold-light">
           {formatCurrency(amount)}
         </p>
       </div>
