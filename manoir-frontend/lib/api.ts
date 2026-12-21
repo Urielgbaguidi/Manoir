@@ -784,20 +784,6 @@ class ApiClient {
     return this.request<Room>(`/rooms/${slug}`);
   }
 
-  async checkAvailability(
-    slug: string,
-    checkIn: string,
-    checkOut: string
-  ): Promise<{ available: boolean; price: number }> {
-    return this.request<{ available: boolean; price: number }>(
-      `/rooms/${slug}/check-availability`,
-      {
-        method: "POST",
-        body: JSON.stringify({ check_in: checkIn, check_out: checkOut })
-      }
-    );
-  }
-
   async getRoomCategories(): Promise<RoomCategory[]> {
     return this.request<RoomCategory[]>("/room-categories");
   }

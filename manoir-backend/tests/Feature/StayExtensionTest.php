@@ -12,7 +12,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
+use Illuminate\View\View as ViewContract;
 use Tests\TestCase;
 
 /**
@@ -201,6 +203,59 @@ class StayExtensionTest extends TestCase
         // L'administration est prevenue du paiement de la prolongation.
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
             && $mail->title === 'Prolongation payée');
+    }
+
+    public function test_le_recu_du_sejour_garde_ses_nuits_et_son_prix_apres_deux_prolongations(): void
+    {
+        $this->travelTo('2026-12-10 10:00:00');
+
+        // Sejour du 8 au 12 (4 nuits a 30 000), prolonge au 14 puis au 15.
+        $reservation = $this->sejour();
+        foreach ([['2026-12-12', '2026-12-14', 2], ['2026-12-14', '2026-12-15', 1]] as [$ancienDepart, $nouveauDepart, $nuits]) {
+            StayExtension::create([
+                'reservation_id' => $reservation->id,
+                'user_id' => $this->client->id,
+                'previous_check_out' => $ancienDepart,
+                'requested_check_out' => $nouveauDepart,
+                'nights' => $nuits,
+                'price_per_night' => 30000,
+                'amount' => $nuits * 30000,
+                'status' => StayExtension::STATUS_PAID,
+                'paid_at' => now(),
+            ]);
+        }
+        $reservation->update(['check_out' => '2026-12-15', 'stay_amount' => 210000]);
+
+        $paiement = Payment::create([
+            'reservation_id' => $reservation->id,
+            'payment_method' => 'widget',
+            'provider' => 'feexpay',
+            'transaction_id' => 'MANOIRRECU',
+            'payment_type' => Payment::TYPE_STAY,
+            'status' => Payment::STATUS_SUCCESS,
+            'amount' => 120000,
+            'paid_at' => now(),
+        ]);
+        $bon = StayVoucher::create([
+            'payment_id' => $paiement->id,
+            'reservation_id' => $reservation->id,
+            'number' => 'BS-2026-000001',
+            'transaction_reference' => 'recu-1',
+            'amount' => 120000,
+            'issued_at' => now(),
+        ]);
+        $recu = [];
+        View::composer('invoices.reservation', function (ViewContract $view) use (&$recu): void {
+            $recu = $view->getData();
+        });
+
+        $this->actingAsJwt($this->client)->get("/api/vouchers/{$bon->id}/pdf")->assertOk();
+
+        $this->assertSame(4, $recu['quantity']);
+        $this->assertSame(30000, $recu['unitPrice']);
+        $this->assertSame(120000, $recu['amount']);
+        $this->assertSame('2026-12-08', $recu['periodStart']->toDateString());
+        $this->assertSame('2026-12-12', $recu['periodEnd']->toDateString());
     }
 
     public function test_le_client_annule_sa_demande_et_l_administration_est_prevenue(): void

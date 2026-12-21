@@ -90,20 +90,9 @@ class AdminRoomCategoryController extends Controller
 
     private function withUnits(RoomCategory $category): RoomCategory
     {
-        $query = $category->rooms()
-            ->orderBy('apartment_number')
-            ->orderBy('id');
-
-        if ($category->type === 'vip') {
-            $query->where(function ($query) {
-                $query->whereIn('slug', ['appartement-vip-1', 'appartement-vip-2', 'vip-3', 'vip-7'])
-                    ->orWhereIn('apartment_number', [3, 7]);
-            });
-        }
-
         $category->setRelation(
             'units',
-            $query->get()
+            $category->rooms()->orderBy('apartment_number')->orderBy('id')->get()
         );
 
         return $category;

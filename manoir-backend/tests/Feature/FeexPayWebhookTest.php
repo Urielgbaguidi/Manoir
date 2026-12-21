@@ -309,6 +309,19 @@ class FeexPayWebhookTest extends TestCase
         $this->assertSame(0, StayVoucher::count());
     }
 
+    public function test_un_statut_inconnu_laisse_le_paiement_en_attente_puis_le_succes_est_retenu(): void
+    {
+        $this->sendWebhook($this->payload(['status' => 'PROCESSING']))->assertOk();
+
+        $this->assertSame(Payment::STATUS_PENDING, $this->payment->fresh()->status);
+        $this->assertSame('VALIDEE_PAIEMENT_REQUIS', $this->reservation->fresh()->status);
+
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $this->assertSame(Payment::STATUS_SUCCESS, $this->payment->fresh()->status);
+        $this->assertSame('SEJOUR_PAYE', $this->reservation->fresh()->status);
+    }
+
     public function test_un_montant_inferieur_ne_valide_pas_le_paiement(): void
     {
         $this->sendWebhook($this->payload(['amount' => 10]))->assertOk();

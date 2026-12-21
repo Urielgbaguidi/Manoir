@@ -29,10 +29,10 @@ class StayVoucherPdf
             $periodStart = $extension->previous_check_out;
             $periodEnd = $extension->requested_check_out;
         } else {
-            $quantity = max(1, (int) $reservation->check_in->diffInDays($reservation->check_out));
-            $unitPrice = (int) round($voucher->amount / $quantity);
             $periodStart = $reservation->check_in;
-            $periodEnd = $reservation->check_out;
+            $periodEnd = $reservation->initialCheckOut();
+            $quantity = max(1, (int) $periodStart->diffInDays($periodEnd));
+            $unitPrice = (int) round($voucher->amount / $quantity);
         }
 
         $roomLabel = $room?->apartment_number

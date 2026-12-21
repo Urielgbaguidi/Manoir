@@ -42,11 +42,19 @@ final readonly class FeexPayTransaction implements ProviderTransaction
             return null;
         }
 
-        $status = strtoupper((string) $this->body['status']);
+        return self::normalizeStatus((string) $this->body['status']);
+    }
 
-        return match (true) {
-            in_array($status, ['SUCCESSFUL', 'SUCCESS'], true) => 'SUCCESSFUL',
-            in_array($status, ['FAILED', 'TIMEOUT', 'INSUFFICIENT_FUNDS', 'CANCELLED', 'CANCELED'], true) => 'FAILED',
+    /**
+     * Statut FeexPay, lu par l'API ou recu par le webhook. Un statut inconnu
+     * laisse le paiement en attente : un echec serait definitif et ferait ignorer
+     * le succes qui peut suivre.
+     */
+    public static function normalizeStatus(string $status): string
+    {
+        return match (strtoupper(trim($status))) {
+            'SUCCESSFUL', 'SUCCESS' => 'SUCCESSFUL',
+            'FAILED', 'TIMEOUT', 'INSUFFICIENT_FUNDS', 'CANCELLED', 'CANCELED' => 'FAILED',
             default => 'PENDING',
         };
     }

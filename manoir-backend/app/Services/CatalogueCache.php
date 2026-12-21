@@ -127,21 +127,14 @@ class CatalogueCache
     private function appartementsVisibles(RoomCategory $category): array
     {
         $visible = fn (Builder $query) => $query->visible();
-        $query = $category->rooms()
+
+        return $category->rooms()
+            ->where('status', 'available')
             ->withCount(['reviews' => $visible])
             ->withSum(['reviews' => $visible], 'rating')
             ->orderBy('apartment_number')
-            ->orderBy('id');
-
-        if ($category->type === 'vip') {
-            $query->where(function ($query) {
-                $query->whereIn('slug', ['appartement-vip-1', 'appartement-vip-2', 'vip-3', 'vip-7'])
-                    ->orWhereIn('apartment_number', [3, 7]);
-            });
-        } else {
-            $query->where('status', 'available');
-        }
-
-        return $query->get()->toArray();
+            ->orderBy('id')
+            ->get()
+            ->toArray();
     }
 }

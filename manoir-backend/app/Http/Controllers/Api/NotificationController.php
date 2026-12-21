@@ -18,8 +18,7 @@ class NotificationController extends Controller
     {
         $user = $request->user();
 
-        // Crée aussi les notifications des réservations déjà existantes afin
-        // que l'activation de la fonctionnalité soit immédiatement visible.
+        // Ajoute seulement celles qui manquent, sans toucher aux autres.
         ReservationNotificationService::syncForUser($user->id);
 
         $notifications = Notification::where('user_id', $user->id)

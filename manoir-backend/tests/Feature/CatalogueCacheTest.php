@@ -99,6 +99,33 @@ class CatalogueCacheTest extends TestCase
         $this->assertSame([], $this->appartement());
     }
 
+    public function test_un_nouveau_vip_s_affiche_au_catalogue_et_dans_l_administration_puis_disparait_une_fois_bloque(): void
+    {
+        $unites = fn (string $url): array => collect($this->getJson($url)->assertOk()->json())
+            ->firstWhere('type', 'vip')['units'];
+        $this->assertSame([3, 7], array_column($unites('/api/room-categories'), 'apartment_number'));
+
+        $id = $this->actingAsJwt(User::factory()->admin()->create())
+            ->postJson('/api/admin/rooms', [
+                'name' => 'VIP 12',
+                'description' => 'Nouvel appartement VIP.',
+                'max_occupants' => 2,
+                'apartment_number' => 12,
+                'base_price' => 60000,
+                'type' => 'vip',
+            ])
+            ->assertCreated()
+            ->json('room.id');
+
+        $this->assertSame([3, 7, 12], array_column($unites('/api/room-categories'), 'apartment_number'));
+        $this->assertSame([3, 7, 12], array_column($unites('/api/admin/room-categories'), 'apartment_number'));
+
+        $this->putJson("/api/admin/rooms/{$id}", ['status' => 'unavailable'])->assertOk();
+
+        $this->assertSame([3, 7], array_column($unites('/api/room-categories'), 'apartment_number'));
+        $this->assertSame([3, 7, 12], array_column($unites('/api/admin/room-categories'), 'apartment_number'));
+    }
+
     public function test_une_categorie_modifiee_s_affiche_aussitot(): void
     {
         $category = RoomCategory::firstOrFail();

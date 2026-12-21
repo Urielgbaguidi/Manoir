@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class Reservation extends Model
@@ -397,6 +398,20 @@ class Reservation extends Model
         }
 
         return true;
+    }
+
+    /**
+     * Depart du sejour d'origine : une prolongation payee repousse `check_out`,
+     * alors que le premier recu ne couvre que les nuits qu'il a reglees.
+     */
+    public function initialCheckOut(): Carbon
+    {
+        $firstPaidExtension = $this->extensions()
+            ->reorder('previous_check_out')
+            ->where('status', StayExtension::STATUS_PAID)
+            ->first();
+
+        return $firstPaidExtension->previous_check_out ?? $this->check_out;
     }
 
     public function nightsCount(): int

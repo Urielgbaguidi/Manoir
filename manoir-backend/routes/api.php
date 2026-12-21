@@ -106,7 +106,6 @@ Route::middleware('calendar.fresh:differe')->group(function () {
 });
 
 Route::middleware('calendar.fresh:10')->group(function () {
-    Route::post('/rooms/{slug}/check-availability', [RoomController::class, 'checkAvailability']);
     Route::post('/room-categories/{category}/check-availability', [RoomCategoryController::class, 'checkAvailability']);
 });
 

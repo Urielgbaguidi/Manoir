@@ -103,7 +103,6 @@ POST /api/register
 POST /api/login
 GET  /api/rooms
 GET  /api/rooms/{slug}
-POST /api/rooms/{slug}/check-availability
 GET  /api/room-categories
 GET  /api/room-categories/{category}
 POST /api/room-categories/{category}/check-availability
