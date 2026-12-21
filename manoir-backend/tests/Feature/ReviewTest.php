@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Mail\ManoirNotificationMail;
 use App\Models\Reservation;
 use App\Models\Review;
 use App\Models\Room;
@@ -58,7 +57,7 @@ class ReviewTest extends TestCase
             ], $data));
     }
 
-    public function test_un_client_note_son_sejour_termine_et_l_administration_est_prevenue(): void
+    public function test_un_client_note_son_sejour_termine_sans_qu_aucun_mail_parte(): void
     {
         $reservation = $this->sejour();
 
@@ -69,8 +68,8 @@ class ReviewTest extends TestCase
         $review = Review::sole();
         $this->assertSame($this->room->id, $review->room_id);
         $this->assertSame($this->client->id, $review->user_id);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
-            && $mail->title === 'Nouvel avis client');
+        // L'equipe lit les avis dans l'administration.
+        Mail::assertNothingSent();
     }
 
     public function test_un_sejour_paye_dont_le_depart_est_passe_peut_etre_note(): void
@@ -111,8 +110,6 @@ class ReviewTest extends TestCase
 
         $review = Review::sole();
         $this->assertSame(3, $review->rating);
-        // L'administration n'est prevenue qu'une fois.
-        Mail::assertSent(ManoirNotificationMail::class, 1);
     }
 
     public function test_la_note_et_le_commentaire_sont_valides(): void

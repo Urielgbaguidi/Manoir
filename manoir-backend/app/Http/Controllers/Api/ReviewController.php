@@ -8,7 +8,6 @@ use App\Models\Reservation;
 use App\Models\Review;
 use App\Models\Room;
 use App\Services\CatalogueCache;
-use App\Services\Notifications\RequestMailer;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -17,6 +16,8 @@ use Illuminate\Http\JsonResponse;
  * - Public : avis visibles d'un appartement, avec la note moyenne.
  * - Client : un avis par sejour termine, modifiable ensuite. Seul un client
  *   ayant reellement sejourne dans l'appartement peut le noter.
+ *
+ * Aucun mail : l'equipe lit les avis dans l'administration.
  */
 class ReviewController extends Controller
 {
@@ -30,7 +31,7 @@ class ReviewController extends Controller
     /**
      * Cree ou modifie l'avis du client sur un de ses sejours termines.
      */
-    public function save(SaveReviewRequest $request, string $id, RequestMailer $mailer): JsonResponse
+    public function save(SaveReviewRequest $request, string $id): JsonResponse
     {
         Reservation::completeFinishedStays($request->user()->id);
 
@@ -53,10 +54,6 @@ class ReviewController extends Controller
                 'comment' => $request->validated('comment'),
             ]
         );
-
-        if ($review->wasRecentlyCreated) {
-            $mailer->newReview($review);
-        }
 
         return response()->json([
             'message' => $review->wasRecentlyCreated

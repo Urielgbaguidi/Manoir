@@ -6,7 +6,6 @@ use App\Mail\ManoirNotificationMail;
 use App\Models\AdminInvitation;
 use App\Models\Payment;
 use App\Models\Reservation;
-use App\Models\Review;
 use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -296,33 +295,6 @@ class RequestMailer
                 'Nous sommes désolés, votre demande de prolongation n\'a pas pu être acceptée. Votre départ reste prévu le '.$extension->previous_check_out->format('d/m/Y').'.',
                 $extension->admin_notes ? 'Motif : '.$extension->admin_notes : null,
             ])),
-        ));
-    }
-
-    /**
-     * Nouvel avis client : l'administration le lit et peut le masquer s'il
-     * ne doit pas apparaitre sur le site.
-     */
-    public function newReview(Review $review): void
-    {
-        $review->loadMissing(['reservation.user', 'reservation.room']);
-        $reservation = $review->reservation;
-
-        $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: "Nouvel avis client, {$review->rating} sur 5, séjour {$this->shortPeriod($reservation)}",
-            title: 'Nouvel avis client',
-            paragraphs: [
-                'Un client a donné son avis sur son séjour. Il est publié sur la page de l\'appartement ; vous pouvez le masquer depuis l\'administration.',
-                '« '.$review->comment.' »',
-            ],
-            details: [
-                'Client' => $this->clientLabel($reservation->user),
-                'Appartement' => $this->apartmentLabel($reservation),
-                'Séjour' => $this->stayPeriod($reservation),
-            ],
-            highlight: ['label' => 'Note', 'value' => $review->rating.' sur 5'],
-            actionUrl: $this->frontendUrl('/admin/avis'),
-            actionLabel: 'Voir les avis',
         ));
     }
 
