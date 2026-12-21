@@ -78,7 +78,7 @@ class RegistrationTest extends TestCase
         $mail = (new VerifyEmailLinkNotification($token))->toMail($user);
         $this->assertInstanceOf(VerifyEmailMail::class, $mail);
         $this->assertSame(
-            route('auth.email.verify-link', ['email' => 'marie@manoir.test', 'token' => $token]),
+            rtrim((string) config('app.frontend_url'), '/').'/auth/confirmer-email?email=marie%40manoir.test&token='.$token,
             $mail->url
         );
         $mail->assertSeeInHtml('Confirmer mon adresse e-mail');
@@ -145,34 +145,57 @@ class RegistrationTest extends TestCase
         $this->assertTrue(Hash::check('motdepasse123', $enAttente->password));
     }
 
-    public function test_le_lien_du_mail_confirme_ouvre_la_session_et_redirige_vers_le_tableau_de_bord(): void
+    public function test_un_tiers_qui_se_reinscrit_avec_l_adresse_ne_fait_pas_activer_son_mot_de_passe(): void
+    {
+        Notification::fake();
+        $this->postJson('/api/auth/register', $this->inscription());
+        $this->postJson('/api/auth/register', $this->inscription(['password' => 'motdepassetiers1']))->assertStatus(202);
+        $user = User::where('email', 'marie@manoir.test')->firstOrFail();
+        // Dernier lien recu par Marie, sans savoir qu'un tiers l'a declenche.
+        $notification = Notification::sent($user, VerifyEmailLinkNotification::class)->last();
+        $token = (new \ReflectionProperty($notification, 'token'))->getValue($notification);
+
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])
+            ->assertStatus(422)
+            ->assertJsonPath('reason', 'wrong_password')
+            ->assertJsonValidationErrors('password');
+
+        $this->assertNull($user->fresh()->email_verified_at);
+        $this->assertDatabaseCount('auth_sessions', 0);
+        $this->postJson('/api/auth/login', ['email' => 'marie@manoir.test', 'password' => 'motdepassetiers1'])
+            ->assertStatus(403)
+            ->assertJsonPath('reason', 'email_not_verified');
+    }
+
+    public function test_le_lien_seul_sans_mot_de_passe_ne_confirme_rien(): void
     {
         Notification::fake();
         $this->postJson('/api/auth/register', $this->inscription());
         $user = User::where('email', 'marie@manoir.test')->firstOrFail();
 
-        $response = $this->get(route('auth.email.verify-link', [
-            'email' => 'marie@manoir.test',
-            'token' => $this->jetonEnvoye($user),
-        ]));
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $this->jetonEnvoye($user)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('password');
 
-        $response->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/espace-client?verified=1')
-            ->assertCookie((string) config('jwt.cookies.access'), null, false)
-            ->assertCookie((string) config('jwt.cookies.refresh'), null, false);
-        $this->assertNotNull($user->fresh()->email_verified_at);
-        $this->assertDatabaseCount('auth_sessions', 1);
+        $this->assertNull($user->fresh()->email_verified_at);
     }
 
-    public function test_un_lien_invalide_ramene_a_la_page_de_confirmation_sans_session(): void
+    public function test_les_mots_de_passe_errones_brulent_le_lien(): void
     {
         Notification::fake();
         $this->postJson('/api/auth/register', $this->inscription());
+        $user = User::where('email', 'marie@manoir.test')->firstOrFail();
+        $token = $this->jetonEnvoye($user);
+        $this->withoutMiddleware(ThrottleRequests::class);
 
-        $this->get(route('auth.email.verify-link', ['email' => 'marie@manoir.test', 'token' => str_repeat('d', 64)]))
-            ->assertRedirect(rtrim((string) config('app.frontend_url'), '/').'/auth/confirmer-email?email=marie%40manoir.test&lien=invalide')
-            ->assertCookieMissing((string) config('jwt.cookies.access'));
+        for ($i = 0; $i < EmailVerificationCode::MAX_TENTATIVES; $i++) {
+            $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'mauvais-'.$i]);
+        }
 
-        $this->assertDatabaseCount('auth_sessions', 0);
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])
+            ->assertStatus(422)
+            ->assertJsonPath('reason', 'invalid_link');
+        $this->assertNull($user->fresh()->email_verified_at);
     }
 
     public function test_l_inscription_refuse_un_code_pays_invalide(): void
@@ -216,6 +239,7 @@ class RegistrationTest extends TestCase
         $response = $this->postJson('/api/auth/email/verify', [
             'email' => 'marie@manoir.test',
             'token' => $this->jetonEnvoye($user),
+            'password' => 'motdepasse123',
         ]);
 
         $response->assertOk($response->getContent())
@@ -239,9 +263,9 @@ class RegistrationTest extends TestCase
         $user = User::where('email', 'marie@manoir.test')->firstOrFail();
         $token = $this->jetonEnvoye($user);
 
-        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token])->assertOk();
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])->assertOk();
 
-        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token])
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])
             ->assertStatus(409)
             ->assertJsonPath('reason', 'already_verified');
     }
@@ -251,8 +275,8 @@ class RegistrationTest extends TestCase
         Notification::fake();
         $this->postJson('/api/auth/register', $this->inscription());
 
-        $inconnu = $this->postJson('/api/auth/email/verify', ['email' => 'personne@manoir.test', 'token' => str_repeat('a', 64)]);
-        $faux = $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => str_repeat('b', 64)]);
+        $inconnu = $this->postJson('/api/auth/email/verify', ['email' => 'personne@manoir.test', 'token' => str_repeat('a', 64), 'password' => 'motdepasse123']);
+        $faux = $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => str_repeat('b', 64), 'password' => 'motdepasse123']);
 
         $inconnu->assertStatus(422);
         $faux->assertStatus(422)->assertJsonPath('message', $inconnu->json('message'));
@@ -268,7 +292,7 @@ class RegistrationTest extends TestCase
 
         $this->travel(EmailVerificationCode::DUREE_MINUTES + 1)->minutes();
 
-        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token])
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])
             ->assertStatus(422)
             ->assertJsonPath('reason', 'invalid_link');
         $this->assertNull($user->fresh()->email_verified_at);
@@ -283,10 +307,10 @@ class RegistrationTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
 
         for ($i = 0; $i < EmailVerificationCode::MAX_TENTATIVES; $i++) {
-            $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => str_repeat('c', 64)]);
+            $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => str_repeat('c', 64), 'password' => 'motdepasse123']);
         }
 
-        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token])
+        $this->postJson('/api/auth/email/verify', ['email' => 'marie@manoir.test', 'token' => $token, 'password' => 'motdepasse123'])
             ->assertStatus(422);
         $this->assertNull($user->fresh()->email_verified_at);
     }

@@ -6,7 +6,8 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Confirmation d'adresse : e-mail + jeton du lien recu par mail.
+ * Confirmation d'adresse : e-mail, jeton du lien recu par mail et mot de passe
+ * choisi a l'inscription.
  */
 class VerifyEmailRequest extends FormRequest
 {
@@ -34,6 +35,7 @@ class VerifyEmailRequest extends FormRequest
         return [
             'email' => ['required', 'string', 'email', 'max:255'],
             'token' => ['required', 'string', 'regex:/^[a-f0-9]{64}$/'],
+            'password' => ['required', 'string', 'max:255'],
         ];
     }
 

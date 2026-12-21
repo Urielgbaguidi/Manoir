@@ -66,9 +66,6 @@ $idempotent = Idempotent::using(
 Route::prefix('auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:register', 'trusted.origin']);
     Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware(['throttle:email-verify', 'trusted.origin']);
-    Route::get('/email/verify-link', [AuthController::class, 'verifyEmailLink'])
-        ->middleware('throttle:email-verify')
-        ->name('auth.email.verify-link');
     Route::post('/email/resend', [AuthController::class, 'resendVerification'])->middleware(['throttle:email-resend', 'trusted.origin']);
     Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle:login', 'trusted.origin']);
     Route::post('/two-factor/challenge', [AuthController::class, 'twoFactorChallenge'])->middleware(['throttle:two-factor', 'trusted.origin']);

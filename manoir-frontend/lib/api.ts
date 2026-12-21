@@ -1174,12 +1174,11 @@ class ApiClient {
     });
   }
 
-  /** Confirme l'adresse avec le code recu et ouvre la session. */
-  /** Jeton du lien de confirmation reçu par e-mail : ouvre la session. */
-  async verifyEmailLink(email: string, token: string): Promise<User> {
+  /** Lien de confirmation reçu par e-mail + mot de passe de l'inscription : ouvre la session. */
+  async verifyEmailLink(email: string, token: string, password: string): Promise<User> {
     const response = await this.request<{ user: User; csrf_token: string }>("/auth/email/verify", {
       method: "POST",
-      body: JSON.stringify({ email, token }),
+      body: JSON.stringify({ email, token, password }),
       skipRefresh: true
     });
     return this.applySession(response).user;

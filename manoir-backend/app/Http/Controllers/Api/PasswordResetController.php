@@ -53,7 +53,10 @@ class PasswordResetController extends Controller
                 $user->forceFill([
                     'password' => Hash::make($password),
                     'remember_token' => Str::random(60),
+                    // Le lien recu par mail prouve aussi que l'adresse est la sienne.
+                    'email_verified_at' => $user->email_verified_at ?? now(),
                 ])->save();
+                $user->emailVerificationCode()->delete();
 
                 // Un mot de passe change doit invalider toutes les sessions
                 // ouvertes : c'est le scenario "on m'a vole mon compte".
