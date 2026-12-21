@@ -23,6 +23,7 @@ import DataTable, {
 import { MonthlyRevenueChart, OccupancyGauge } from "@/components/dashboard/admin/charts";
 import { useToast } from "@/context/ToastContext";
 import { api, type AdminStatsResponse, type Reservation } from "@/lib/api";
+import { loadWithMemory } from "@/lib/memoryCache";
 import {
   formatCurrency,
   formatDay,
@@ -58,19 +59,25 @@ export default function AdminDashboardPage() {
   const [year, setYear] = useState(currentYear);
 
   useEffect(() => {
-    Promise.all([
-      api.getAdminStats(),
-      api.getAdminReservations({ per_page: 500 }),
-      api.getOccupiedRooms(),
-      // Les prolongations ont leur propre table : seul le total est utile ici.
-      api.getAdminExtensions({ status: "EN_ATTENTE", per_page: 1 })
-    ])
-      .then(([statsData, reservationData, occupiedData, extensionData]) => {
+    const fetchAll = () =>
+      Promise.all([
+        api.getAdminStats(),
+        api.getAdminReservations({ per_page: 500 }),
+        api.getOccupiedRooms(),
+        // Les prolongations ont leur propre table : seul le total est utile ici.
+        api.getAdminExtensions({ status: "EN_ATTENTE", per_page: 1 })
+      ]);
+    loadWithMemory(
+      "tableau-de-bord",
+      fetchAll,
+      ([statsData, reservationData, occupiedData, extensionData]) => {
         setStats(statsData.stats);
         setReservations(reservationData.data);
         setOccupied(occupiedData.data);
         setPendingExtensions(extensionData.total);
-      })
+        setLoading(false);
+      }
+    )
       .catch(() => showToast("Impossible de charger le tableau de bord.", "error"))
       .finally(() => setLoading(false));
   }, [showToast]);

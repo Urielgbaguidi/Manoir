@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Reservation;
+use App\Models\Review;
+use App\Models\Room;
+use App\Models\RoomBlock;
+use App\Models\RoomCategory;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * Catalogue garde en cache : moins de requetes, mais jamais un prix, un avis ou
+ * une occupation depasses.
+ */
+class CatalogueCacheTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Room $room;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->room = Room::where('apartment_number', 1)->firstOrFail();
+    }
+
+    private function appartement(): array
+    {
+        return collect($this->getJson('/api/room-categories')->assertOk()->json())
+            ->pluck('units')->collapse()->firstWhere('id', $this->room->id) ?? [];
+    }
+
+    private function requetes(string $table): int
+    {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/api/room-categories')->assertOk();
+        DB::disableQueryLog();
+
+        return collect(DB::getQueryLog())->filter(fn ($q) => preg_match('/from ["`]'.$table.'["`]/', $q['query']) === 1)->count();
+    }
+
+    private function avis(): Review
+    {
+        $client = User::factory()->create(['name' => 'Awa Kone']);
+        $sejour = Reservation::create([
+            'user_id' => $client->id,
+            'room_id' => $this->room->id,
+            'category_type' => $this->room->type,
+            'check_in' => now()->subDays(5)->toDateString(),
+            'check_out' => now()->subDays(2)->toDateString(),
+            'guests' => 1,
+            'total_price' => 90000,
+            'stay_amount' => 90000,
+            'status' => 'LIBEREE',
+        ]);
+
+        return Review::create([
+            'reservation_id' => $sejour->id,
+            'user_id' => $client->id,
+            'room_id' => $this->room->id,
+            'rating' => 5,
+            'comment' => 'Très bon séjour.',
+        ]);
+    }
+
+    public function test_la_deuxieme_visite_ne_relit_pas_les_appartements(): void
+    {
+        $this->assertGreaterThan(0, $this->requetes('rooms'));
+        $this->assertSame(0, $this->requetes('rooms'));
+        $this->assertSame(0, $this->requetes('room_categories'));
+    }
+
+    public function test_l_occupation_de_tous_les_appartements_tient_en_une_requete(): void
+    {
+        $this->assertSame(1, $this->requetes('room_blocks'));
+    }
+
+    public function test_un_prix_modifie_s_affiche_aussitot(): void
+    {
+        $this->appartement();
+
+        $this->room->update(['base_price' => 77000]);
+
+        $this->assertSame(77000, $this->appartement()['base_price']);
+    }
+
+    public function test_un_appartement_retire_de_la_vente_disparait_aussitot(): void
+    {
+        $this->assertNotSame([], $this->appartement());
+
+        $this->room->update(['status' => 'unavailable']);
+
+        $this->assertSame([], $this->appartement());
+    }
+
+    public function test_une_categorie_modifiee_s_affiche_aussitot(): void
+    {
+        $category = RoomCategory::firstOrFail();
+        $this->getJson("/api/room-categories/{$category->slug}")->assertOk();
+
+        $category->update(['label' => 'Nouveau nom']);
+
+        $this->getJson("/api/room-categories/{$category->slug}")->assertJsonPath('label', 'Nouveau nom');
+        $this->getJson("/api/room-categories/{$category->type}")->assertJsonPath('label', 'Nouveau nom');
+        $this->getJson('/api/room-categories/inconnue')->assertNotFound();
+    }
+
+    public function test_l_occupation_n_est_jamais_gardee_en_cache(): void
+    {
+        $this->assertSame('free', $this->appartement()['availability']['status']);
+
+        $bloc = RoomBlock::create([
+            'room_id' => $this->room->id,
+            'starts_on' => now()->subDay()->toDateString(),
+            'ends_on' => now()->addDays(2)->toDateString(),
+            'source' => RoomBlock::SOURCE_MANUAL,
+        ]);
+        $this->assertSame('occupied', $this->appartement()['availability']['status']);
+
+        // Suppression en masse, sans evenement de modele, comme la synchronisation.
+        RoomBlock::whereKey($bloc->id)->delete();
+        $this->assertSame('free', $this->appartement()['availability']['status']);
+    }
+
+    public function test_l_occupation_d_un_appartement_ne_deteint_pas_sur_les_autres(): void
+    {
+        $autre = Room::where('apartment_number', 5)->firstOrFail();
+        RoomBlock::create([
+            'room_id' => $autre->id,
+            'starts_on' => now()->subDay()->toDateString(),
+            'ends_on' => now()->addDays(2)->toDateString(),
+            'source' => RoomBlock::SOURCE_MANUAL,
+        ]);
+
+        $resumes = Room::availabilitySummaries([$this->room->id => 'available', $autre->id => 'available', 999 => 'unavailable']);
+
+        $this->assertSame('free', $resumes[$this->room->id]['status']);
+        $this->assertSame('occupied', $resumes[$autre->id]['status']);
+        $this->assertSame('unavailable', $resumes[999]['status']);
+    }
+
+    public function test_un_avis_publie_ou_masque_se_voit_aussitot(): void
+    {
+        $url = "/api/rooms/{$this->room->slug}/reviews";
+        $this->getJson($url)->assertJsonPath('count', 0);
+
+        $review = $this->avis();
+        $this->getJson($url)->assertJsonPath('count', 1)->assertJsonPath('reviews.0.author', 'Awa K.');
+
+        $review->forceFill(['hidden_at' => now()])->save();
+        $this->getJson($url)->assertJsonPath('count', 0);
+    }
+}

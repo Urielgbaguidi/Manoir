@@ -15,8 +15,9 @@ class AdminRoomController extends Controller
     public function index(): JsonResponse
     {
         // Meme etat d'occupation que celui montre au client (reservations et agenda Google).
-        $rooms = Room::orderBy('type')->orderBy('apartment_number')->orderBy('name')->get()
-            ->each(fn (Room $room) => $room->setAttribute('availability', $room->availabilitySummary()));
+        $rooms = Room::orderBy('type')->orderBy('apartment_number')->orderBy('name')->get();
+        $availability = Room::availabilitySummaries($rooms->pluck('status', 'id')->all());
+        $rooms->each(fn (Room $room) => $room->setAttribute('availability', $availability[$room->id]));
 
         return response()->json($rooms);
     }

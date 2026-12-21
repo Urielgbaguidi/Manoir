@@ -89,10 +89,14 @@ Route::prefix('auth')->group(function () {
 });
 
 // Catalogue. `calendar.fresh` relit Google Agenda avant de repondre ; le nombre
-// est l'age maximal, en secondes, d'une lecture deja faite.
+// est l'age maximal, en secondes, d'une lecture deja faite. Les pages vues par
+// tous (`differe`) s'affichent sans attendre : l'agenda est relu juste apres.
 Route::middleware('calendar.fresh')->group(function () {
     Route::get('/rooms', [RoomController::class, 'index']);
     Route::get('/rooms/{slug}', [RoomController::class, 'show']);
+});
+
+Route::middleware('calendar.fresh:differe')->group(function () {
     Route::get('/rooms/{slug}/reviews', [ReviewController::class, 'index']);
     Route::get('/room-categories', [RoomCategoryController::class, 'index']);
     Route::get('/room-categories/{category}', [RoomCategoryController::class, 'show']);

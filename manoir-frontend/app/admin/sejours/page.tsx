@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AdminTableQuery, type Paginated, type Reservation } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { reservationRef, reservationRefDay } from "@/lib/reservationDisplay";
 import { AdminPageHeader } from "@/components/dashboard/admin/AdminShell";
 import DataTable, {
@@ -108,16 +109,26 @@ export default function AdminStaysPage() {
 
     // Seule la dernière requête lancée met à jour le tableau.
     const current = ++requestId.current;
-    setLoading(true);
+    const key = `sejours:${JSON.stringify(query)}`;
+    setLoading(recall(key) === undefined);
     setError(null);
     try {
-      const data = await api.getAdminReservations(query);
-      if (current !== requestId.current) return;
-      if (data.data.length === 0 && data.current_page > 1 && data.last_page < data.current_page) {
-        setPage(Math.max(1, data.last_page));
-        return;
-      }
-      setResult(data);
+      await loadWithMemory(
+        key,
+        () => api.getAdminReservations(query),
+        (data) => {
+          if (current !== requestId.current) return;
+          if (
+            data.data.length === 0 &&
+            data.current_page > 1 &&
+            data.last_page < data.current_page
+          ) {
+            setPage(Math.max(1, data.last_page));
+            return;
+          }
+          setResult(data);
+        }
+      );
     } catch (err) {
       if (current !== requestId.current) return;
       setResult(emptyPage);

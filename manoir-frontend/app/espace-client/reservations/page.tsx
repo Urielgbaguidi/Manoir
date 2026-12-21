@@ -29,6 +29,7 @@ import {
   type Reservation,
   type ReservationStatus
 } from "@/lib/api";
+import { MY_RESERVATIONS, loadWithMemory, recall } from "@/lib/memoryCache";
 import { clearPendingFeexPay, readPendingFeexPay, safeReference } from "@/lib/feexpaySdk";
 import {
   goingBackDelay,
@@ -122,8 +123,10 @@ function ReservationsContent() {
   // `payer` : anciens liens (« Réserver » ouvrait directement le paiement).
   const selectedId = searchParams.get("reservation") ?? searchParams.get("payer");
 
-  const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Une réservation ouverte (paiement, délai) attend toujours l'état du serveur.
+  const [kept] = useState(() => (selectedId ? undefined : recall<Reservation[]>(MY_RESERVATIONS)));
+  const [reservations, setReservations] = useState<Reservation[]>(kept ?? []);
+  const [loading, setLoading] = useState(kept === undefined);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [cancellingReservation, setCancellingReservation] = useState<Reservation | null>(null);
   const [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
@@ -156,7 +159,13 @@ function ReservationsContent() {
 
   const loadReservations = useCallback(async () => {
     try {
-      setReservations(await api.getMyReservations());
+      await loadWithMemory(
+        MY_RESERVATIONS,
+        () => api.getMyReservations(),
+        (list, fresh) => {
+          if (fresh) setReservations(list);
+        }
+      );
     } catch (error) {
       showToast(errorMessage(error, "Impossible de charger vos réservations."), "error");
     } finally {

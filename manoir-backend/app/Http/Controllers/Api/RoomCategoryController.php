@@ -5,29 +5,30 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Room;
 use App\Models\RoomCategory;
+use App\Services\CatalogueCache;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class RoomCategoryController extends Controller
 {
+    public function __construct(private CatalogueCache $catalogue) {}
+
     public function index(): JsonResponse
     {
-        $categories = RoomCategory::orderBy('id')->get()
-            ->map(fn (RoomCategory $category) => $this->withUnits($category));
-
-        return response()->json($categories);
+        return response()->json($this->withAvailability($this->catalogue->categories()));
     }
 
     public function show(string $category): JsonResponse
     {
-        $roomCategory = RoomCategory::findBySlugOrType($category);
+        $found = collect($this->catalogue->categories())
+            ->first(fn (array $item): bool => in_array($category, [$item['slug'], $item['type']], true));
 
-        if (! $roomCategory) {
+        if (! $found) {
             return response()->json(['message' => 'Catégorie introuvable.'], 404);
         }
 
-        return response()->json($this->withUnits($roomCategory));
+        return response()->json($this->withAvailability([$found])[0]);
     }
 
     public function checkAvailability(Request $request, string $category): JsonResponse
@@ -155,29 +156,24 @@ class RoomCategoryController extends Controller
         ]);
     }
 
-    private function withUnits(RoomCategory $category): RoomCategory
+    /**
+     * Ajoute a chaque appartement son etat d'occupation, lu en base : le client
+     * voit immediatement, sur la carte, s'il est libre ou pris et jusqu'a quand.
+     *
+     * @param  array<int, array<string, mixed>>  $categories
+     * @return array<int, array<string, mixed>>
+     */
+    private function withAvailability(array $categories): array
     {
-        $query = $category->rooms()
-            ->orderBy('apartment_number')
-            ->orderBy('id');
+        $statuses = collect($categories)->pluck('units')->collapse()->pluck('status', 'id')->all();
+        $availability = Room::availabilitySummaries($statuses);
 
-        if ($category->type === 'vip') {
-            $query->where(function ($query) {
-                $query->whereIn('slug', ['appartement-vip-1', 'appartement-vip-2', 'vip-3', 'vip-7'])
-                    ->orWhereIn('apartment_number', [3, 7]);
-            });
-        } else {
-            $query->where('status', 'available');
-        }
-
-        // Chaque appartement porte son etat d'occupation : le client voit
-        // immediatement, sur la carte, s'il est libre ou pris et jusqu'a quand.
-        $units = $query->get()->each(
-            fn (Room $room) => $room->setAttribute('availability', $room->availabilitySummary())
-        );
-
-        $category->setRelation('units', $units);
-
-        return $category;
+        return array_map(fn (array $category): array => [
+            ...$category,
+            'units' => array_map(
+                fn (array $unit): array => [...$unit, 'availability' => $availability[$unit['id']]],
+                $category['units']
+            ),
+        ], $categories);
     }
 }

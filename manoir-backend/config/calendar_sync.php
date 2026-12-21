@@ -107,8 +107,9 @@ return [
     |
     | Avec un compte de service et les ID d'agenda (section `write` plus bas),
     | le site relit Google Agenda avant de repondre sur une disponibilite.
-    | `max_age` : age accepte, en secondes, pour afficher les appartements. Une
-    | demande, une validation ou un paiement relit toujours l'agenda.
+    | `max_age` : age accepte, en secondes, pour afficher les appartements. Les
+    | pages du catalogue montrent la derniere lecture et relisent l'agenda juste
+    | apres. Une demande, une validation ou un paiement le relit toujours avant.
     |
     */
 

@@ -1,3 +1,5 @@
+import { forgetAll } from "@/lib/memoryCache";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
 /**
@@ -68,6 +70,15 @@ type RequestOptions = RequestInit & {
   /** Ne pas tenter de renouveler la session sur un 401 (routes d'auth). */
   skipRefresh?: boolean;
 };
+
+/** Appels en écriture qui ne changent aucune donnée affichée par les pages. */
+const HARMLESS_WRITES =
+  /check-availability|check-conflicts|^\/notifications\/|^\/auth\/reauthenticate/;
+
+function changesData(endpoint: string, options: RequestOptions): boolean {
+  const method = (options.method || "GET").toUpperCase();
+  return method !== "GET" && !HARMLESS_WRITES.test(endpoint);
+}
 
 export type ReservationStatus =
   | "EN_ATTENTE"
@@ -563,6 +574,7 @@ class ApiClient {
 
   clearSession() {
     this.csrfToken = null;
+    forgetAll();
   }
 
   private async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
@@ -664,7 +676,13 @@ class ApiClient {
   }
 
   private async executer<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const response = await this.fetchWithRefresh(endpoint, options);
+    let response: Response;
+    try {
+      response = await this.fetchWithRefresh(endpoint, options);
+    } finally {
+      // Même refusée ou sans réponse, une modification périme les données gardées.
+      if (changesData(endpoint, options)) forgetAll();
+    }
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({ message: "Une erreur est survenue" }));

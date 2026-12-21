@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import ReviewModal from "@/components/reservations/ReviewModal";
 import { useAuth } from "@/context/AuthContext";
 import { api, type Reservation, type RoomReviews as RoomReviewsData } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { formatStayPeriod } from "@/lib/reservationDisplay";
 
 const monthYear = (iso: string | null) =>
@@ -41,7 +42,7 @@ function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
  */
 export default function RoomReviews({ slug }: { slug: string }) {
   const { user, isAdmin } = useAuth();
-  const [data, setData] = useState<RoomReviewsData | null>(null);
+  const [data, setData] = useState<RoomReviewsData | null>(() => recall(`avis:${slug}`) ?? null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [myStays, setMyStays] = useState<Reservation[]>([]);
@@ -50,17 +51,20 @@ export default function RoomReviews({ slug }: { slug: string }) {
   useEffect(() => {
     let active = true;
     setFailed(false);
-    api
-      .getRoomReviews(slug)
-      .then((result) => active && setData(result))
-      .catch(() => active && setFailed(true));
+    loadWithMemory(
+      `avis:${slug}`,
+      () => api.getRoomReviews(slug),
+      (result, fresh) => {
+        if (active && fresh) setData(result);
+      }
+    ).catch(() => active && setFailed(true));
     return () => {
       active = false;
     };
   }, [slug, reload]);
 
   // Nouvel appartement affiché : pas d'avis de l'appartement précédent.
-  useEffect(() => setData(null), [slug]);
+  useEffect(() => setData(recall(`avis:${slug}`) ?? null), [slug]);
 
   // Séjours terminés du client dans cet appartement.
   const userId = user?.id;

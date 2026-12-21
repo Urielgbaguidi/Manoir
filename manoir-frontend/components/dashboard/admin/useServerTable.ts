@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SortDirection } from "@/components/dashboard/admin/DataTable";
 import type { AdminTableQuery, Paginated } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 
 const DEFAULT_PER_PAGE = 10;
 
 type ServerTableOptions<T> = {
+  /** Nom du tableau, pour réafficher aussitôt ses lignes au retour sur la page. */
+  name: string;
   /** Appel paginé. Doit être une référence stable (hors composant). */
   fetchPage: (query: AdminTableQuery) => Promise<Paginated<T>>;
   defaultSort: string;
@@ -18,7 +21,12 @@ type ServerTableOptions<T> = {
  * `DataTable` (`<DataTable {...table.props} />`). `filters` porte les filtres
  * propres à la page (statut, dates…), remis à zéro avec le reste.
  */
-export function useServerTable<T>({ fetchPage, defaultSort, errorMessage }: ServerTableOptions<T>) {
+export function useServerTable<T>({
+  name,
+  fetchPage,
+  defaultSort,
+  errorMessage
+}: ServerTableOptions<T>) {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
   const [search, setSearch] = useState("");
@@ -34,23 +42,34 @@ export function useServerTable<T>({ fetchPage, defaultSort, errorMessage }: Serv
   const load = useCallback(async () => {
     // Seule la dernière requête lancée met à jour le tableau.
     const current = ++requestId.current;
-    setLoading(true);
+    const query: AdminTableQuery = {
+      ...filters,
+      page,
+      per_page: perPage,
+      search: search || undefined,
+      sort,
+      direction
+    };
+    const key = `${name}:${JSON.stringify(query)}`;
+    setLoading(recall(key) === undefined);
     setError(null);
     try {
-      const data = await fetchPage({
-        ...filters,
-        page,
-        per_page: perPage,
-        search: search || undefined,
-        sort,
-        direction
-      });
-      if (current !== requestId.current) return;
-      if (data.data.length === 0 && data.current_page > 1 && data.last_page < data.current_page) {
-        setPage(Math.max(1, data.last_page));
-        return;
-      }
-      setResult(data);
+      await loadWithMemory(
+        key,
+        () => fetchPage(query),
+        (data) => {
+          if (current !== requestId.current) return;
+          if (
+            data.data.length === 0 &&
+            data.current_page > 1 &&
+            data.last_page < data.current_page
+          ) {
+            setPage(Math.max(1, data.last_page));
+            return;
+          }
+          setResult(data);
+        }
+      );
     } catch (err) {
       if (current !== requestId.current) return;
       setResult(null);
@@ -58,7 +77,7 @@ export function useServerTable<T>({ fetchPage, defaultSort, errorMessage }: Serv
     } finally {
       if (current === requestId.current) setLoading(false);
     }
-  }, [fetchPage, errorMessage, filters, page, perPage, search, sort, direction]);
+  }, [name, fetchPage, errorMessage, filters, page, perPage, search, sort, direction]);
 
   useEffect(() => {
     void load();

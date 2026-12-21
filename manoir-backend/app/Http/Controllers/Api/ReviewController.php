@@ -7,6 +7,7 @@ use App\Http\Requests\Reviews\SaveReviewRequest;
 use App\Models\Reservation;
 use App\Models\Review;
 use App\Models\Room;
+use App\Services\CatalogueCache;
 use App\Services\Notifications\RequestMailer;
 use Illuminate\Http\JsonResponse;
 
@@ -19,25 +20,11 @@ use Illuminate\Http\JsonResponse;
  */
 class ReviewController extends Controller
 {
-    /** Nombre maximal d'avis renvoyes pour un appartement. */
-    private const PUBLIC_LIMIT = 50;
-
-    public function index(string $slug): JsonResponse
+    public function index(string $slug, CatalogueCache $catalogue): JsonResponse
     {
         $room = Room::where('slug', $slug)->firstOrFail();
 
-        $visible = $room->reviews()->visible();
-
-        return response()->json([
-            'average' => round((float) (clone $visible)->avg('rating'), 1),
-            'count' => (clone $visible)->count(),
-            'reviews' => (clone $visible)
-                ->with(['user:id,name', 'reservation:id,check_out'])
-                ->latest()
-                ->limit(self::PUBLIC_LIMIT)
-                ->get()
-                ->map(fn (Review $review) => $review->toPublicArray()),
-        ]);
+        return response()->json($catalogue->avis($room));
     }
 
     /**

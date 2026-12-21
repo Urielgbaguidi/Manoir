@@ -18,6 +18,7 @@ import NotFoundView from "@/components/ui/NotFoundView";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { ApiError, api, type AdminInvitationItem, type AdministratorItem } from "@/lib/api";
+import { loadWithMemory } from "@/lib/memoryCache";
 import { initialsOf } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
@@ -67,9 +68,15 @@ function AdministratorsContent() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api.getAdministrators();
-      setAdministrators(data.administrators);
-      setInvitations(data.invitations);
+      await loadWithMemory(
+        "administrateurs",
+        () => api.getAdministrators(),
+        (data) => {
+          setAdministrators(data.administrators);
+          setInvitations(data.invitations);
+          setLoading(false);
+        }
+      );
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Impossible de charger l'équipe.",

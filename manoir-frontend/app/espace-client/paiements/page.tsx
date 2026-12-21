@@ -10,6 +10,7 @@ import { ClientPageHeader } from "@/components/dashboard/client/ClientShell";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { api, type Payment, type Reservation } from "@/lib/api";
+import { MY_RESERVATIONS, loadWithMemory, recall } from "@/lib/memoryCache";
 import {
   formatCurrency,
   formatShortDay,
@@ -27,14 +28,14 @@ const paymentDate = (payment: Payment) => payment.paid_at || payment.created_at;
 export default function PaiementsPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reservations, setReservations] = useState<Reservation[]>(
+    () => recall(MY_RESERVATIONS) ?? []
+  );
+  const [loading, setLoading] = useState(() => recall(MY_RESERVATIONS) === undefined);
 
   useEffect(() => {
     if (!user) return;
-    api
-      .getMyReservations()
-      .then(setReservations)
+    loadWithMemory(MY_RESERVATIONS, () => api.getMyReservations(), setReservations)
       .catch(() => showToast("Impossible de charger vos paiements.", "error"))
       .finally(() => setLoading(false));
   }, [user, showToast]);

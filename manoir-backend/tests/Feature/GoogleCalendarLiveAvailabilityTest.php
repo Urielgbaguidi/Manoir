@@ -214,6 +214,57 @@ class GoogleCalendarLiveAvailabilityTest extends TestCase
         Http::assertSentCount(2); // un appel par agenda, une seule fois
     }
 
+    /** Occupation montree sur la carte de l'appartement 1. */
+    private function occupationAffichee(): string
+    {
+        return collect($this->getJson('/api/room-categories')->assertOk()->json())
+            ->pluck('units')->collapse()->firstWhere('id', $this->room->id)['availability']['status'];
+    }
+
+    private function agendasLusIlYA(int $secondes): void
+    {
+        foreach ([1, 2] as $numero) {
+            Cache::put("calendar-live:last:{$numero}", microtime(true) - $secondes, now()->addDays(7));
+        }
+    }
+
+    public function test_le_catalogue_s_affiche_sans_attendre_l_agenda_puis_se_met_a_jour(): void
+    {
+        $this->agendasLusIlYA(300);
+        $this->evenements[1] = [$this->journees('e1', '2026-09-01', '2026-09-04')];
+
+        $this->assertSame('free', $this->occupationAffichee(), 'La derniere lecture connue est montree.');
+        Http::assertSentCount(2);
+        $this->assertSame('occupied', $this->occupationAffichee(), 'L\'agenda a ete relu apres la reponse.');
+        Http::assertSentCount(2);
+    }
+
+    public function test_des_dates_restent_verifiees_dans_l_agenda_malgre_un_catalogue_en_retard(): void
+    {
+        $this->agendasLusIlYA(300);
+        $this->evenements[1] = [$this->journees('e1', '2026-09-10', '2026-09-13')];
+
+        $this->assertFalse($this->estLibre('2026-09-10', '2026-09-12'));
+        $this->demander()->assertUnprocessable();
+    }
+
+    public function test_sans_lecture_recente_le_catalogue_attend_l_agenda(): void
+    {
+        $this->evenements[1] = [$this->journees('e1', '2026-09-01', '2026-09-04')];
+        $this->assertSame('occupied', $this->occupationAffichee(), 'Premiere lecture.');
+
+        $this->evenements[1] = [];
+        $this->agendasLusIlYA(2 * 86400);
+        $this->assertSame('free', $this->occupationAffichee(), 'Lecture trop ancienne.');
+    }
+
+    public function test_la_taille_de_la_reponse_est_annoncee(): void
+    {
+        $response = $this->getJson('/api/room-categories')->assertOk();
+
+        $response->assertHeader('Content-Length', (string) strlen($response->getContent()));
+    }
+
     public function test_un_evenement_avec_des_heures_garde_la_derniere_nuit(): void
     {
         // Arrivee le 10 a 14 h, depart le 13 a 11 h : trois nuits.

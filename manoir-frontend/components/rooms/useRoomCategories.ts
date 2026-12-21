@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, type RoomCategory } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 
 export type CategoriesStatus = "loading" | "ready" | "error";
+
+const MEMORY_KEY = "categories";
 
 /**
  * Catégories d'appartements lues en base (prix, textes, photos). Aucun prix de
@@ -11,23 +14,27 @@ export type CategoriesStatus = "loading" | "ready" | "error";
  * montant qui pourrait être faux.
  */
 export function useRoomCategories() {
-  const [categories, setCategories] = useState<RoomCategory[]>([]);
-  const [status, setStatus] = useState<CategoriesStatus>("loading");
+  const [categories, setCategories] = useState<RoomCategory[]>(() => recall(MEMORY_KEY) ?? []);
+  const [status, setStatus] = useState<CategoriesStatus>(() =>
+    recall(MEMORY_KEY) ? "ready" : "loading"
+  );
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    setStatus("loading");
-    api
-      .getRoomCategories()
-      .then((results) => {
+    const kept = recall(MEMORY_KEY) !== undefined;
+    if (!kept) setStatus("loading");
+    loadWithMemory(
+      MEMORY_KEY,
+      () => api.getRoomCategories(),
+      (results) => {
         if (!active) return;
         setCategories(results);
         setStatus("ready");
-      })
-      .catch(() => {
-        if (active) setStatus("error");
-      });
+      }
+    ).catch(() => {
+      if (active && !kept) setStatus("error");
+    });
     return () => {
       active = false;
     };
