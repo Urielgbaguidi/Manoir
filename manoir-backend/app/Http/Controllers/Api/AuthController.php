@@ -193,7 +193,7 @@ class AuthController extends Controller
     {
         $email = $request->validated('email');
 
-        if ($retryAfter = $this->throttle->lockedFor($email, $request)) {
+        if ($retryAfter = $this->throttle->lockedFor($email, $request, openToAnyone: true)) {
             return $this->tooManyAttempts($retryAfter);
         }
 
@@ -205,13 +205,13 @@ class AuthController extends Controller
         $passwordMatches = Hash::check($request->validated('password'), $passwordHash);
 
         if (! $user || ! $user->getAuthPassword() || ! $passwordMatches) {
-            $this->throttle->recordFailure($email, $request);
+            $this->throttle->recordFailure($email, $request, openToAnyone: true);
             $this->securityLogger->warning('auth.login_failed', ['email' => $email]);
 
             return response()->json(['message' => self::INVALID_CREDENTIALS], 401);
         }
 
-        $this->throttle->clear($email);
+        $this->throttle->clear($email, $request, openToAnyone: true);
 
         // Le mot de passe est juste : on peut dire que l'adresse reste a
         // confirmer sans rien reveler a un tiers.
@@ -263,7 +263,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Code de vérification incorrect.'], 422);
         }
 
-        $this->throttle->clear($throttleKey);
+        $this->throttle->clear($throttleKey, $request);
         $this->securityLogger->info('auth.login_succeeded', ['user_id' => $user->id, 'method' => 'two_factor']);
 
         return $this->openSession($user, $request, 'Connexion reussie.');

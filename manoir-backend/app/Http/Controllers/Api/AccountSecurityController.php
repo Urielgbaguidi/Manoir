@@ -99,7 +99,7 @@ class AccountSecurityController extends Controller
             return response()->json(['message' => 'Vérification échouée.'], 422);
         }
 
-        $throttle->clear($throttleKey);
+        $throttle->clear($throttleKey, $request);
         $session->forceFill(['reauthenticated_at' => now()])->save();
         $this->securityLogger->info('auth.reauthenticated', ['user_id' => $user->id]);
 
