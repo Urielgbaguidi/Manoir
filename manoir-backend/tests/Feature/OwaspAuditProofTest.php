@@ -47,7 +47,7 @@ class OwaspAuditProofTest extends TestCase
      */
     public function test_promoting_a_user_to_admin_requires_recent_authentication(): void
     {
-        $superAdmin = User::factory()->create(['is_admin' => true, 'is_super_admin' => true]);
+        $superAdmin = User::factory()->superAdmin()->create();
         $target = User::factory()->create(['is_admin' => false]);
         $tokens = $this->openSession($superAdmin);
         $tokens->session->forceFill(['reauthenticated_at' => now()->subHour()])->save();

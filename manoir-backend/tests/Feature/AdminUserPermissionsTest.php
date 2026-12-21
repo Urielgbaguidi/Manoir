@@ -97,7 +97,7 @@ class AdminUserPermissionsTest extends TestCase
 
     public function test_the_user_policy_never_allows_deletion(): void
     {
-        $superAdmin = User::factory()->create(['is_admin' => true, 'is_super_admin' => true]);
+        $superAdmin = User::factory()->superAdmin()->create();
         $client = User::factory()->create();
 
         $this->assertFalse($superAdmin->can('delete', $client));
@@ -157,9 +157,8 @@ class AdminUserPermissionsTest extends TestCase
 
     public function test_super_admin_without_admin_flag_can_still_list_users(): void
     {
-        $superAdmin = User::factory()->create([
+        $superAdmin = User::factory()->superAdmin()->create([
             'is_admin' => false,
-            'is_super_admin' => true,
         ]);
 
         $this->actingAsJwt($superAdmin)
@@ -170,9 +169,8 @@ class AdminUserPermissionsTest extends TestCase
     public function test_admin_filter_includes_super_admins_without_admin_flag(): void
     {
         [, $token] = $this->authenticatedAdmin();
-        $superAdmin = User::factory()->create([
+        $superAdmin = User::factory()->superAdmin()->create([
             'is_admin' => false,
-            'is_super_admin' => true,
         ]);
 
         $this->withToken($token)
@@ -184,11 +182,8 @@ class AdminUserPermissionsTest extends TestCase
     public function test_regular_admin_can_edit_a_client_but_not_other_admins(): void
     {
         [, $token] = $this->authenticatedAdmin();
-        $superAdmin = User::factory()->create([
-            'is_admin' => true,
-            'is_super_admin' => true,
-        ]);
-        $otherAdmin = User::factory()->create(['is_admin' => true]);
+        $superAdmin = User::factory()->superAdmin()->create();
+        $otherAdmin = User::factory()->admin()->create();
         $client = User::factory()->create(['is_admin' => false]);
 
         $this->withToken($token)
@@ -213,8 +208,7 @@ class AdminUserPermissionsTest extends TestCase
      */
     private function authenticatedAdmin(bool $isSuperAdmin = false): array
     {
-        $user = User::factory()->create([
-            'is_admin' => true,
+        $user = User::factory()->admin()->create([
             'is_super_admin' => $isSuperAdmin,
         ]);
 

@@ -7,6 +7,7 @@ import Switch from "@/components/ui/Switch";
 import { ApiError, AuthSessionInfo, api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { isAdminUser } from "@/lib/roles";
 
 /**
  * Exécute une action sensible ; si l'API exige une réauthentification
@@ -315,14 +316,17 @@ export function TwoFactorSettings({
             >
               <KeyRound size={14} /> Nouveaux codes de secours
             </button>
-            <button
-              type="button"
-              onClick={disable}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-full border border-terracotta/40 px-5 py-2.5 text-xs font-semibold text-terracotta-light hover:bg-terracotta/10 disabled:opacity-50"
-            >
-              <ShieldOff size={14} /> Désactiver
-            </button>
+            {/* Obligatoire pour les administrateurs : l'API refuse la désactivation. */}
+            {!isAdminUser(user) && (
+              <button
+                type="button"
+                onClick={disable}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-full border border-terracotta/40 px-5 py-2.5 text-xs font-semibold text-terracotta-light hover:bg-terracotta/10 disabled:opacity-50"
+              >
+                <ShieldOff size={14} /> Désactiver
+              </button>
+            )}
           </div>
         </div>
       ) : setup ? (
@@ -476,7 +480,7 @@ export default function SecurityPanel() {
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
               Un code à 6 chiffres de votre application (Google Authenticator, Microsoft
               Authenticator…) vous sera demandé à chaque connexion.
-              {user.is_admin && " Fortement recommandée pour les comptes administrateurs."}
+              {isAdminUser(user) && " Obligatoire pour les comptes administrateurs."}
             </p>
           </div>
         </div>

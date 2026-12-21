@@ -24,6 +24,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { TwoFactorSettings } from "@/components/account/SecurityPanel";
 import NotificationBell from "@/components/ui/NotificationBell";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { useAuth } from "@/context/AuthContext";
@@ -84,6 +85,16 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   const showLabels = expanded || hovered || mobileOpen;
   const isAdmin = isAdminUser(user);
 
+  // Double authentification obligatoire : l'API refuse l'administration sans
+  // elle. L'écran reste ouvert après l'activation, le temps de noter les codes.
+  const twoFactorEnabled = Boolean(user?.two_factor_enabled);
+  const [securing, setSecuring] = useState(false);
+  const mustSecure = isAdmin && (!twoFactorEnabled || securing);
+
+  useEffect(() => {
+    if (isAdmin && !twoFactorEnabled) setSecuring(true);
+  }, [isAdmin, twoFactorEnabled]);
+
   useEffect(() => setMobileOpen(false), [pathname]);
 
   const toggleSidebar = () => {
@@ -109,6 +120,10 @@ export default function AdminShell({ children }: { children: ReactNode }) {
   // Visiteur ou client : l'administration « n'existe pas » (404), sans
   // redirection qui trahirait sa présence.
   if (!isAdmin) return <NotFoundView fullScreen />;
+
+  if (mustSecure) {
+    return <TwoFactorGate enabled={twoFactorEnabled} onContinue={() => setSecuring(false)} />;
+  }
 
   return (
     <div className="min-h-screen text-cream lg:flex">
@@ -242,6 +257,47 @@ export default function AdminShell({ children }: { children: ReactNode }) {
         </main>
       </div>
     </div>
+  );
+}
+
+/** Première visite d'un administrateur : il active la double authentification. */
+function TwoFactorGate({ enabled, onContinue }: { enabled: boolean; onContinue: () => void }) {
+  const { logout } = useAuth();
+
+  return (
+    <main className="grid min-h-screen place-items-center px-4 py-10 text-cream">
+      <section className="admin-panel w-full max-w-lg rounded-2xl border border-gold/15 p-6 sm:p-8">
+        <h1 className="font-display text-xl font-semibold sm:text-2xl">
+          {enabled ? "Votre compte est protégé" : "Protégez votre compte"}
+        </h1>
+        <p className="mb-6 mt-2 text-sm leading-6 text-cream/60">
+          {enabled
+            ? "Notez vos codes de secours avant de continuer. Ils vous permettent d'entrer si vous perdez votre téléphone."
+            : "La double authentification est obligatoire pour l'administration. Installez Google Authenticator ou Microsoft Authenticator sur votre téléphone, puis activez-la ici."}
+        </p>
+
+        <TwoFactorSettings />
+
+        <div className="mt-6 flex flex-col gap-3 border-t border-gold/15 pt-6">
+          {enabled && (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="h-12 w-full rounded-lg bg-gold text-sm font-bold text-night transition hover:brightness-105"
+            >
+              J&apos;ai noté mes codes, continuer
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => logout()}
+            className="inline-flex items-center justify-center gap-2 py-2 text-sm font-medium text-cream/60 transition hover:text-cream"
+          >
+            <LogOut size={16} /> Déconnexion
+          </button>
+        </div>
+      </section>
+    </main>
   );
 }
 

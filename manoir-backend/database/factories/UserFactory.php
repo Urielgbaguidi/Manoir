@@ -35,10 +35,20 @@ class UserFactory extends Factory
         ];
     }
 
+    /** Administrateur pret a travailler : la double authentification est obligatoire. */
     public function admin(): static
     {
         return $this->state(fn (array $attributes) => [
             'is_admin' => true,
+            'two_factor_secret' => 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+            'two_factor_confirmed_at' => now(),
+        ]);
+    }
+
+    public function superAdmin(): static
+    {
+        return $this->admin()->state(fn (array $attributes) => [
+            'is_super_admin' => true,
         ]);
     }
 

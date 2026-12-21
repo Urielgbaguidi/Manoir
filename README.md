@@ -218,6 +218,7 @@ Apres execution des seeders :
 ```text
 Email: admin@manoir.com
 Mot de passe: password123
+(double authentification a activer a la premiere visite de l'administration)
 ```
 
 ### Client

@@ -24,7 +24,7 @@ class AdministratorManagementTest extends TestCase
         parent::setUp();
 
         Mail::fake();
-        $this->superAdmin = User::factory()->create(['is_admin' => true, 'is_super_admin' => true]);
+        $this->superAdmin = User::factory()->superAdmin()->create();
     }
 
     /**
@@ -145,7 +145,7 @@ class AdministratorManagementTest extends TestCase
 
     public function test_retirer_les_droits_d_un_administrateur(): void
     {
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->admin()->create();
 
         $this->actingAsJwt($this->superAdmin)->postJson("/api/admin/administrators/{$admin->id}/revoke")->assertOk();
 
@@ -163,7 +163,7 @@ class AdministratorManagementTest extends TestCase
 
     public function test_retirer_des_droits_exige_une_identite_confirmee_recemment(): void
     {
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->admin()->create();
         $tokens = $this->openSession($this->superAdmin);
         $tokens->session->forceFill(['reauthenticated_at' => now()->subHour()])->save();
 

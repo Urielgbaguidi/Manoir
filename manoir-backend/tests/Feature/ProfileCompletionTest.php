@@ -28,10 +28,9 @@ class ProfileCompletionTest extends TestCase
 
     public function test_un_super_admin_sans_telephone_n_est_pas_bloque(): void
     {
-        $superAdmin = User::factory()->create([
+        $superAdmin = User::factory()->superAdmin()->create([
             'phone' => null,
             'is_admin' => false,
-            'is_super_admin' => true,
         ]);
 
         $this->assertTrue($superAdmin->hasCompletedProfile());

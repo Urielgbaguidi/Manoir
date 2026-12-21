@@ -31,7 +31,7 @@ class SameDayArrivalTest extends TestCase
         parent::setUp();
 
         $this->room = Room::where('apartment_number', 1)->firstOrFail();
-        $this->admin = User::factory()->create(['is_admin' => true, 'is_super_admin' => true]);
+        $this->admin = User::factory()->superAdmin()->create();
         $this->client = User::factory()->create();
     }
 
