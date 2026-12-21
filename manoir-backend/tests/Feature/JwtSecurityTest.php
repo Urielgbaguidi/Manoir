@@ -260,7 +260,7 @@ class JwtSecurityTest extends TestCase
 
     public function test_les_reponses_portent_les_en_tetes_de_securite(): void
     {
-        $this->getJson('/api/rooms')
+        $this->getJson('/api/room-categories')
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('Content-Security-Policy');
@@ -270,6 +270,6 @@ class JwtSecurityTest extends TestCase
     {
         config(['app.force_https' => true]);
 
-        $this->getJson('/api/rooms')->assertStatus(426);
+        $this->getJson('/api/room-categories')->assertStatus(426);
     }
 }

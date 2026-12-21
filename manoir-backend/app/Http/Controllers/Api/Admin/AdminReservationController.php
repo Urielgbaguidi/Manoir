@@ -272,34 +272,4 @@ class AdminReservationController extends Controller
             'reservation' => $reservation->fresh(['room', 'user', 'payments']),
         ]);
     }
-
-    public function checkConflicts(Request $request): JsonResponse
-    {
-        $request->validate([
-            'category_type' => 'required|string|in:'.implode(',', RoomCategory::TYPES),
-            'check_in' => 'required|date',
-            'check_out' => 'required|date|after:check_in',
-            'exclude_reservation_id' => 'nullable|exists:reservations,id',
-        ]);
-
-        $query = Reservation::with(['user', 'room'])
-            ->where('category_type', $request->category_type)
-            // Meme regle que la disponibilite publique.
-            ->holdingRoom()
-            ->where(function ($query) use ($request) {
-                $query->where('check_in', '<', $request->check_out)
-                    ->where('check_out', '>', $request->check_in);
-            });
-
-        if ($request->filled('exclude_reservation_id')) {
-            $query->where('id', '!=', $request->exclude_reservation_id);
-        }
-
-        $conflicts = $query->get();
-
-        return response()->json([
-            'has_conflicts' => $conflicts->isNotEmpty(),
-            'conflicts' => $conflicts,
-        ]);
-    }
 }

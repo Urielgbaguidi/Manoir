@@ -95,7 +95,6 @@ Route::prefix('auth')->group(function () {
 // est l'age maximal, en secondes, d'une lecture deja faite. Les pages vues par
 // tous (`differe`) s'affichent sans attendre : l'agenda est relu juste apres.
 Route::middleware('calendar.fresh')->group(function () {
-    Route::get('/rooms', [RoomController::class, 'index']);
     Route::get('/rooms/{slug}', [RoomController::class, 'show']);
 });
 
@@ -253,7 +252,6 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     Route::get('/reservations', [AdminReservationController::class, 'index']);
     Route::post('/reservations/report', [AdminReservationReportController::class, 'download']);
     Route::get('/occupied-rooms', [AdminReservationController::class, 'occupiedRooms']);
-    Route::post('/reservations/check-conflicts', [AdminReservationController::class, 'checkConflicts'])->middleware('calendar.fresh:0');
     Route::post('/reservations/{id}/approve', [AdminReservationController::class, 'approve'])->middleware('calendar.fresh:0');
     Route::post('/reservations/{id}/reject', [AdminReservationController::class, 'reject']);
 

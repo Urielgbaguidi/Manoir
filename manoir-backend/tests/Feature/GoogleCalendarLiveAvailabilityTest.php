@@ -212,8 +212,8 @@ class GoogleCalendarLiveAvailabilityTest extends TestCase
 
     public function test_les_consultations_rapprochees_partagent_la_meme_lecture(): void
     {
-        $this->getJson('/api/rooms')->assertOk();
-        $this->getJson('/api/rooms')->assertOk();
+        $this->getJson("/api/rooms/{$this->room->slug}")->assertOk();
+        $this->getJson("/api/rooms/{$this->room->slug}")->assertOk();
 
         Http::assertSentCount(2); // un appel par agenda, une seule fois
     }
