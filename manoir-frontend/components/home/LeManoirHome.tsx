@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import LogoSeal from "@/components/ui/LogoSeal";
 import Reveal from "@/components/ui/Reveal";
+import ReviewScore from "@/components/rooms/ReviewScore";
 import {
   categoryPrice,
   formatPrice,
@@ -229,18 +230,21 @@ function ApartmentCard({
         <p className="mt-2 min-h-[5.25rem] text-base leading-7 text-cream/75">
           {category?.short_description}
         </p>
-        <div className="mt-auto flex min-h-14 flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-6">
-          {price && (
-            <p className="text-sm text-cream/75">
-              {price.varies ? "Par nuit, à partir de" : "Prix par nuit"}
-              <span className="block whitespace-nowrap font-display text-2xl font-semibold tabular-nums text-cream">
-                {formatPrice(price.from)}
-              </span>
-            </p>
-          )}
-          <span className="ml-auto inline-flex h-11 items-center whitespace-nowrap rounded-full bg-gold px-5 text-sm font-semibold text-night transition-colors group-hover:bg-gold-light">
-            Découvrir
-          </span>
+        <div className="mt-auto pt-5">
+          <ReviewScore score={category?.score} />
+          <div className="mt-5 flex min-h-14 flex-wrap items-end justify-between gap-x-4 gap-y-3">
+            {price && (
+              <p className="text-sm text-cream/75">
+                {price.varies ? "Par nuit, à partir de" : "Prix par nuit"}
+                <span className="block whitespace-nowrap font-display text-2xl font-semibold tabular-nums text-cream">
+                  {formatPrice(price.from)}
+                </span>
+              </p>
+            )}
+            <span className="ml-auto inline-flex h-11 items-center whitespace-nowrap rounded-full bg-gold px-5 text-sm font-semibold text-night transition-colors group-hover:bg-gold-light">
+              Découvrir
+            </span>
+          </div>
         </div>
       </div>
     </Link>

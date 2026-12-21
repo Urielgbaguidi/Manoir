@@ -135,10 +135,18 @@ class ReviewTest extends TestCase
             ->assertOk()
             ->assertJsonPath('count', 2)
             ->assertJsonPath('average', 4.5)
+            ->assertJsonPath('distribution', [
+                ['rating' => 5, 'count' => 1],
+                ['rating' => 4, 'count' => 1],
+                ['rating' => 3, 'count' => 0],
+                ['rating' => 2, 'count' => 0],
+                ['rating' => 1, 'count' => 0],
+            ])
             ->assertJsonCount(2, 'reviews');
 
-        // Seuls le prenom et l'initiale du nom sont publies.
+        // Seuls le prenom, l'initiale du nom et le pays sont publies.
         $this->assertSame('Awa K.', $response->json('reviews.0.author'));
+        $this->assertSame('BJ', $response->json('reviews.0.country'));
         $this->assertArrayNotHasKey('user_id', $response->json('reviews.0'));
         $this->assertStringNotContainsString($this->client->email, $response->getContent());
     }

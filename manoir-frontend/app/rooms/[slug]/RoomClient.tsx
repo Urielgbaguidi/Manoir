@@ -13,6 +13,7 @@ import {
   Info,
   Mail,
   Maximize2,
+  MessageSquareText,
   Pause,
   Play,
   ShieldCheck,
@@ -28,6 +29,7 @@ import {
   AvailableAlternative,
   OwnFreeWindow,
   Reservation,
+  ReviewSummary,
   Room,
   RoomAvailability,
   RoomCategory
@@ -43,6 +45,7 @@ import GuestsInput, {
   MIN_GUESTS,
   parseGuests
 } from "@/components/reservations/GuestsInput";
+import ReviewScore from "@/components/rooms/ReviewScore";
 import RoomReviews from "@/components/rooms/RoomReviews";
 import { formatPrice } from "@/components/rooms/useRoomCategories";
 import { cn } from "@/lib/utils";
@@ -197,6 +200,10 @@ export default function RoomCategoryDetailPage() {
     [units, selectedUnitSlug]
   );
   const activeRoom = selectedUnit;
+  // Note relue par la section des avis : l'en-tête suit un avis donné à l'instant.
+  const [freshScore, setFreshScore] = useState<{ slug: string; score: ReviewSummary } | null>(null);
+  const activeScore =
+    freshScore && freshScore.slug === activeRoom?.slug ? freshScore.score : activeRoom?.score;
   const detailTitle = activeRoom ? roomDisplayName(activeRoom) : (category?.label ?? "Appartement");
   const detailDescription = activeRoom?.description || category?.full_description || "";
   const pricePerNight = activeRoom?.base_price ?? category?.price_per_night ?? 0;
@@ -693,26 +700,29 @@ export default function RoomCategoryDetailPage() {
                     <p className="min-h-[4rem] text-[15px] leading-6 text-cream/70">
                       {unit.description}
                     </p>
+                    <div className="mt-auto pt-5">
+                      <ReviewScore score={unit.score} />
 
-                    <div className="mt-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-gold/15 pt-5">
-                      <div>
-                        <span className="block text-sm font-medium text-gold/80">
-                          Prix par nuit
-                        </span>
-                        <span className="font-display text-2xl font-semibold text-cream">
-                          {formatCurrency(unit.base_price)}
+                      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-t border-gold/15 pt-5">
+                        <div>
+                          <span className="block text-sm font-medium text-gold/80">
+                            Prix par nuit
+                          </span>
+                          <span className="font-display text-2xl font-semibold text-cream">
+                            {formatCurrency(unit.base_price)}
+                          </span>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition ${
+                            isUnitBlocked
+                              ? "bg-white/10 text-cream/50"
+                              : "bg-gold text-night group-hover:brightness-105"
+                          }`}
+                        >
+                          <Images size={14} />
+                          {isUnitBlocked ? "Indisponible" : "Voir les photos"}
                         </span>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition ${
-                          isUnitBlocked
-                            ? "bg-white/10 text-cream/50"
-                            : "bg-gold text-night group-hover:brightness-105"
-                        }`}
-                      >
-                        <Images size={14} />
-                        {isUnitBlocked ? "Indisponible" : "Voir les photos"}
-                      </span>
                     </div>
                   </div>
                 </article>
@@ -771,6 +781,18 @@ export default function RoomCategoryDetailPage() {
                   {detailTitle}
                 </h1>
                 <p className="max-w-3xl text-lg leading-8 text-cream/70">{detailDescription}</p>
+                {activeScore && activeScore.count > 0 && (
+                  <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
+                    <ReviewScore score={activeScore} />
+                    <a
+                      href="#avis"
+                      className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-current px-6 text-sm font-semibold text-cream transition-colors hover:bg-white/10"
+                    >
+                      Lire les avis
+                      <MessageSquareText size={16} aria-hidden />
+                    </a>
+                  </div>
+                )}
               </div>
 
               <div className="glass-warm grid grid-cols-2 gap-3 rounded-2xl p-5">
@@ -928,8 +950,6 @@ export default function RoomCategoryDetailPage() {
                   </div>
                 )}
               </section>
-
-              {activeRoom?.slug && <RoomReviews slug={activeRoom.slug} />}
             </div>
 
             <aside id="reservation" className="scroll-mt-28">
@@ -1359,6 +1379,13 @@ export default function RoomCategoryDetailPage() {
               </div>
             </aside>
           </div>
+
+          {activeRoom?.slug && (
+            <RoomReviews
+              slug={activeRoom.slug}
+              onScore={(score) => setFreshScore({ slug: activeRoom.slug, score })}
+            />
+          )}
         </motion.div>
       </div>
 

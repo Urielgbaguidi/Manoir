@@ -78,19 +78,22 @@ export default function Modal({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
             className={cn(
-              "modal-light modal-surface relative max-h-full w-full overflow-y-auto rounded-2xl border border-[#EADBCD] p-6 text-[#2C2416] shadow-[0_24px_60px_-12px_rgba(61,40,23,0.35)] sm:p-7",
+              "modal-light modal-surface relative max-h-full w-full overflow-y-auto overscroll-contain rounded-2xl border border-[#EADBCD] p-6 text-[#2C2416] shadow-[0_24px_60px_-12px_rgba(61,40,23,0.35)] sm:p-7",
               maxWidth
             )}
           >
-            <button
-              type="button"
-              onClick={close}
-              disabled={busy}
-              aria-label="Fermer"
-              className="absolute right-4 top-4 inline-flex size-9 items-center justify-center rounded-full text-[#9A8B7E] outline-none transition hover:bg-[#F6EDE4] hover:text-[#3D2817] focus-visible:ring-4 focus-visible:ring-[#8B5A2B]/20 disabled:opacity-40"
-            >
-              <X size={20} />
-            </button>
+            {/* Hauteur nulle : la croix suit le défilement sans décaler le contenu. */}
+            <div className="sticky top-0 z-10 flex h-0 justify-end">
+              <button
+                type="button"
+                onClick={close}
+                disabled={busy}
+                aria-label="Fermer"
+                className="-mr-2 -mt-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/90 text-[#9A8B7E] sm:-mr-3 sm:-mt-3 outline-none transition hover:bg-[#F6EDE4] hover:text-[#3D2817] focus-visible:ring-4 focus-visible:ring-[#8B5A2B]/20 disabled:opacity-40"
+              >
+                <X size={20} />
+              </button>
+            </div>
 
             {(title || description || Icon) && (
               <div className="mb-6 flex items-start gap-4 pr-8">

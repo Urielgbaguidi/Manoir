@@ -44,13 +44,14 @@ class CatalogueCacheTest extends TestCase
         return collect(DB::getQueryLog())->filter(fn ($q) => preg_match('/from ["`]'.$table.'["`]/', $q['query']) === 1)->count();
     }
 
-    private function avis(): Review
+    private function avis(int $rating = 5, ?Room $room = null): Review
     {
+        $room ??= $this->room;
         $client = User::factory()->create(['name' => 'Awa Kone']);
         $sejour = Reservation::create([
             'user_id' => $client->id,
-            'room_id' => $this->room->id,
-            'category_type' => $this->room->type,
+            'room_id' => $room->id,
+            'category_type' => $room->type,
             'check_in' => now()->subDays(5)->toDateString(),
             'check_out' => now()->subDays(2)->toDateString(),
             'guests' => 1,
@@ -62,8 +63,8 @@ class CatalogueCacheTest extends TestCase
         return Review::create([
             'reservation_id' => $sejour->id,
             'user_id' => $client->id,
-            'room_id' => $this->room->id,
-            'rating' => 5,
+            'room_id' => $room->id,
+            'rating' => $rating,
             'comment' => 'Très bon séjour.',
         ]);
     }
@@ -142,6 +143,26 @@ class CatalogueCacheTest extends TestCase
         $this->assertSame('free', $resumes[$this->room->id]['status']);
         $this->assertSame('occupied', $resumes[$autre->id]['status']);
         $this->assertSame('unavailable', $resumes[999]['status']);
+    }
+
+    public function test_les_cartes_affichent_la_note_de_l_appartement_et_celle_de_la_categorie(): void
+    {
+        $autre = Room::where('apartment_number', 5)->firstOrFail();
+        $categorie = fn (): array => $this->getJson("/api/room-categories/{$this->room->type}")->assertOk()->json();
+
+        // Sans avis : aucune note, plutot qu'un zero.
+        $this->assertNull($categorie()['score']);
+        $this->assertNull($this->appartement()['score']);
+
+        $masque = $this->avis(5);
+        $this->avis(4);
+        $this->avis(4, $autre);
+        $this->assertEquals(['average' => 4.5, 'count' => 2], $this->appartement()['score']);
+        $this->assertEquals(['average' => 4.3, 'count' => 3], $categorie()['score']);
+
+        $masque->update(['hidden_at' => now()]);
+        $this->assertEquals(['average' => 4, 'count' => 1], $this->appartement()['score']);
+        $this->assertArrayNotHasKey('reviews_count', $this->appartement());
     }
 
     public function test_un_avis_publie_ou_masque_se_voit_aussitot(): void

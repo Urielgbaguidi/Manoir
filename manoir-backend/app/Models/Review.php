@@ -96,7 +96,7 @@ class Review extends Model
     /**
      * Forme publique de l'avis (page de l'appartement).
      *
-     * @return array{id: int, rating: int, comment: string, author: string, stayed_on: string|null, created_at: string|null}
+     * @return array{id: int, rating: int, comment: string, author: string, country: string|null, stayed_on: string|null, created_at: string|null}
      */
     public function toPublicArray(): array
     {
@@ -105,6 +105,7 @@ class Review extends Model
             'rating' => $this->rating,
             'comment' => $this->comment,
             'author' => $this->authorName(),
+            'country' => $this->user?->country,
             'stayed_on' => $this->reservation?->check_out?->toDateString(),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
