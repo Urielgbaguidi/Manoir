@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff, Info, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Info } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { ApiError } from "@/lib/api";
@@ -102,11 +102,6 @@ function LoginContent() {
         }
       >
         <form onSubmit={handleTwoFactor} className="space-y-5">
-          <div className="flex gap-3 rounded-2xl border border-gold/25 bg-gold/10 p-4 text-sm leading-6 text-cream/80">
-            <ShieldCheck size={18} className="mt-0.5 shrink-0 text-gold-light" />
-            Votre compte est protégé par la double authentification.
-          </div>
-
           <AuthField
             label={useRecoveryCode ? "Code de secours" : "Code de vérification"}
             name="two_factor_code"
