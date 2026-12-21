@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Eye, Shield, User as UserIcon, UserRound } from "lucide-react";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { api, type AdminTableQuery, type Paginated, type User } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { getCountry } from "@/lib/countries";
 import { formatDateTime } from "@/lib/reservationDisplay";
 import { isAdminUser } from "@/lib/roles";
@@ -72,17 +73,27 @@ export default function AdminUsersPage() {
 
     // Seule la derniere requete lancee met a jour le tableau.
     const current = ++requestId.current;
-    setLoading(true);
+    const key = `utilisateurs:${JSON.stringify(query)}`;
+    setLoading(recall(key) === undefined);
     setError(null);
     try {
-      const data = await api.getAdminUsers(query);
-      if (current !== requestId.current) return;
-      // Page devenue vide (ex. apres un filtre) : on revient a la derniere page.
-      if (data.data.length === 0 && data.current_page > 1 && data.last_page < data.current_page) {
-        setPage(Math.max(1, data.last_page));
-        return;
-      }
-      setResult(data);
+      await loadWithMemory(
+        key,
+        () => api.getAdminUsers(query),
+        (data) => {
+          if (current !== requestId.current) return;
+          // Page devenue vide (ex. apres un filtre) : on revient a la derniere page.
+          if (
+            data.data.length === 0 &&
+            data.current_page > 1 &&
+            data.last_page < data.current_page
+          ) {
+            setPage(Math.max(1, data.last_page));
+            return;
+          }
+          setResult(data);
+        }
+      );
     } catch (err) {
       if (current !== requestId.current) return;
       setResult(emptyPage);

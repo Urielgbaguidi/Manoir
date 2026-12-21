@@ -14,6 +14,7 @@ import DataTable, {
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { useToast } from "@/context/ToastContext";
 import { api, type AdminTableQuery, type Paginated, type Review } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { formatDateTime, formatShortDay } from "@/lib/reservationDisplay";
 
 type VisibilityFilter = "all" | "VISIBLE" | "MASQUE";
@@ -81,16 +82,26 @@ export default function AdminReviewsPage() {
     };
 
     const current = ++requestId.current;
-    setLoading(true);
+    const key = `avis:${JSON.stringify(query)}`;
+    setLoading(recall(key) === undefined);
     setError(null);
     try {
-      const data = await api.getAdminReviews(query);
-      if (current !== requestId.current) return;
-      if (data.data.length === 0 && data.current_page > 1 && data.last_page < data.current_page) {
-        setPage(Math.max(1, data.last_page));
-        return;
-      }
-      setResult(data);
+      await loadWithMemory(
+        key,
+        () => api.getAdminReviews(query),
+        (data) => {
+          if (current !== requestId.current) return;
+          if (
+            data.data.length === 0 &&
+            data.current_page > 1 &&
+            data.last_page < data.current_page
+          ) {
+            setPage(Math.max(1, data.last_page));
+            return;
+          }
+          setResult(data);
+        }
+      );
     } catch (err) {
       if (current !== requestId.current) return;
       setResult(emptyPage);
@@ -113,7 +124,9 @@ export default function AdminReviewsPage() {
         ? await api.publishReview(review.id)
         : await api.hideReview(review.id);
       showToast(response.message, "success");
-      setSelected((current) => (current?.id === review.id ? { ...current, ...response.review } : current));
+      setSelected((current) =>
+        current?.id === review.id ? { ...current, ...response.review } : current
+      );
       loadReviews();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "L'action a échoué.", "error");
@@ -286,13 +299,18 @@ export default function AdminReviewsPage() {
         {selected && (
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-0.5" aria-label={`Note ${selected.rating} sur 5`}>
+              <span
+                className="inline-flex items-center gap-0.5"
+                aria-label={`Note ${selected.rating} sur 5`}
+              >
                 {[1, 2, 3, 4, 5].map((value) => (
                   <Star
                     key={value}
                     size={20}
                     aria-hidden
-                    className={value <= selected.rating ? "fill-[#E0A526] text-[#E0A526]" : "text-[#D8C8B6]"}
+                    className={
+                      value <= selected.rating ? "fill-[#E0A526] text-[#E0A526]" : "text-[#D8C8B6]"
+                    }
                   />
                 ))}
               </span>

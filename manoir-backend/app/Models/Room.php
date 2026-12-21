@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CatalogueCache;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,12 @@ class Room extends Model
         'equipments',
         'status',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(CatalogueCache::class)->oublierCategories());
+        static::deleted(fn () => app(CatalogueCache::class)->oublierCategories());
+    }
 
     protected function casts(): array
     {
@@ -88,7 +95,7 @@ class Room extends Model
 
         // Prolongation validee mais pas encore payee : les nuits ajoutees
         // restent retenues jusqu'a l'echeance de paiement.
-        return ! $this->extensionHolds()
+        return ! self::extensionHolds([$this->id])
             ->when($excludeReservationId, fn ($query) => $query->where('stay_extensions.reservation_id', '!=', $excludeReservationId))
             ->whereDate('stay_extensions.previous_check_out', '<', $checkOut)
             ->whereDate('stay_extensions.requested_check_out', '>', $checkIn)
@@ -96,15 +103,16 @@ class Room extends Model
     }
 
     /**
-     * Prolongations de cet appartement qui retiennent des nuits.
+     * Prolongations de ces appartements qui retiennent des nuits.
      *
+     * @param  array<int, int>  $roomIds
      * @return Builder<StayExtension>
      */
-    private function extensionHolds(): Builder
+    private static function extensionHolds(array $roomIds): Builder
     {
         return StayExtension::query()
             ->holdingForPayment()
-            ->whereHas('reservation', fn ($query) => $query->where('room_id', $this->id));
+            ->whereHas('reservation', fn ($query) => $query->whereIn('room_id', $roomIds));
     }
 
     /**
@@ -118,14 +126,38 @@ class Room extends Model
      */
     public function availabilitySummary(): array
     {
-        if ($this->status !== 'available') {
-            return ['status' => 'unavailable', 'occupied_until' => null, 'free_until' => null];
+        return self::availabilitySummaries([$this->id => $this->status])[$this->id];
+    }
+
+    /**
+     * Meme resume pour plusieurs appartements, sans requete supplementaire par
+     * appartement.
+     *
+     * @param  array<int, string>  $statuses  statut de chaque appartement, par id
+     * @return array<int, array{status: string, occupied_until: string|null, free_until: string|null}>
+     */
+    public static function availabilitySummaries(array $statuses): array
+    {
+        $aujourdhui = now()->startOfDay();
+        $disponibles = array_keys($statuses, 'available', true);
+        $periodes = self::periodesOccupeesPar($disponibles, $aujourdhui);
+
+        $resumes = [];
+        foreach (array_keys($statuses) as $id) {
+            $resumes[$id] = isset($periodes[$id])
+                ? self::resumeOccupation($periodes[$id], $aujourdhui)
+                : ['status' => 'unavailable', 'occupied_until' => null, 'free_until' => null];
         }
 
-        $aujourdhui = now()->startOfDay();
+        return $resumes;
+    }
 
-        $periodes = $this->periodesOccupees($aujourdhui);
-
+    /**
+     * @param  array<int, array{0: Carbon, 1: Carbon}>  $periodes
+     * @return array{status: string, occupied_until: string|null, free_until: string|null}
+     */
+    private static function resumeOccupation(array $periodes, Carbon $aujourdhui): array
+    {
         // On avance tant que les periodes se suivent sans interruption.
         $curseur = $aujourdhui->copy();
         foreach ($periodes as [$debut, $fin]) {
@@ -219,29 +251,48 @@ class Room extends Model
      */
     private function periodesOccupees(Carbon $depuis): array
     {
-        $periodes = $this->blocks()
-            ->whereDate('ends_on', '>', $depuis->toDateString())
-            ->get()
-            ->map(fn (RoomBlock $bloc) => [$bloc->starts_on->copy()->startOfDay(), $bloc->ends_on->copy()->startOfDay()])
-            ->all();
+        return self::periodesOccupeesPar([$this->id], $depuis)[$this->id];
+    }
 
-        $reservations = $this->reservations()
+    /**
+     * @param  array<int, int>  $roomIds
+     * @return array<int, array<int, array{0: Carbon, 1: Carbon}>>
+     */
+    private static function periodesOccupeesPar(array $roomIds, Carbon $depuis): array
+    {
+        $periodes = array_fill_keys($roomIds, []);
+
+        if ($roomIds === []) {
+            return $periodes;
+        }
+
+        $jour = $depuis->toDateString();
+        $ajouter = function (int $roomId, Carbon $debut, Carbon $fin) use (&$periodes): void {
+            $periodes[$roomId][] = [$debut->copy()->startOfDay(), $fin->copy()->startOfDay()];
+        };
+
+        RoomBlock::whereIn('room_id', $roomIds)
+            ->whereDate('ends_on', '>', $jour)
+            ->get()
+            ->each(fn (RoomBlock $bloc) => $ajouter($bloc->room_id, $bloc->starts_on, $bloc->ends_on));
+
+        Reservation::whereIn('room_id', $roomIds)
             ->holdingRoom()
-            ->whereDate('check_out', '>', $depuis->toDateString())
+            ->whereDate('check_out', '>', $jour)
             ->get()
-            ->map(fn (Reservation $r) => [$r->check_in->copy()->startOfDay(), $r->check_out->copy()->startOfDay()])
-            ->all();
+            ->each(fn (Reservation $r) => $ajouter($r->room_id, $r->check_in, $r->check_out));
 
-        $prolongations = $this->extensionHolds()
-            ->whereDate('stay_extensions.requested_check_out', '>', $depuis->toDateString())
+        self::extensionHolds($roomIds)
+            ->with('reservation:id,room_id')
+            ->whereDate('stay_extensions.requested_check_out', '>', $jour)
             ->get()
-            ->map(fn (StayExtension $e) => [$e->previous_check_out->copy()->startOfDay(), $e->requested_check_out->copy()->startOfDay()])
-            ->all();
+            ->each(fn (StayExtension $e) => $ajouter($e->reservation->room_id, $e->previous_check_out, $e->requested_check_out));
 
-        $toutes = array_merge($periodes, $reservations, $prolongations);
-        usort($toutes, fn ($a, $b) => $a[0] <=> $b[0]);
+        foreach ($periodes as &$liste) {
+            usort($liste, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        }
 
-        return $toutes;
+        return $periodes;
     }
 
     public function getPriceForDates(string $checkIn, string $checkOut): int

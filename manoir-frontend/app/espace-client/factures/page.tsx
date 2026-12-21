@@ -13,6 +13,7 @@ import VoucherButton from "@/components/reservations/VoucherButton";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { api, type Reservation } from "@/lib/api";
+import { MY_RESERVATIONS, loadWithMemory, recall } from "@/lib/memoryCache";
 import {
   availableDocuments,
   documentHref,
@@ -72,16 +73,16 @@ function invoiceRows(reservation: Reservation): InvoiceRow[] {
 export default function FacturesPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
-  const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reservations, setReservations] = useState<Reservation[]>(
+    () => recall(MY_RESERVATIONS) ?? []
+  );
+  const [loading, setLoading] = useState(() => recall(MY_RESERVATIONS) === undefined);
   const [preview, setPreview] = useState<PreviewedInvoice | null>(null);
   const closePreview = useCallback(() => setPreview(null), []);
 
   useEffect(() => {
     if (!user) return;
-    api
-      .getMyReservations()
-      .then(setReservations)
+    loadWithMemory(MY_RESERVATIONS, () => api.getMyReservations(), setReservations)
       .catch(() => showToast("Impossible de charger vos factures.", "error"))
       .finally(() => setLoading(false));
   }, [user, showToast]);

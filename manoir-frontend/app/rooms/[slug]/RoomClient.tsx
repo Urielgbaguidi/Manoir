@@ -32,6 +32,7 @@ import {
   RoomAvailability,
   RoomCategory
 } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import ImageLightbox from "@/components/ui/ImageLightbox";
@@ -136,8 +137,9 @@ export default function RoomCategoryDetailPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoFrameRef = useRef<HTMLDivElement | null>(null);
 
-  const [category, setCategory] = useState<RoomCategory | null>(null);
-  const [loading, setLoading] = useState(true);
+  const memoryKey = `categorie:${slug}`;
+  const [category, setCategory] = useState<RoomCategory | null>(() => recall(memoryKey) ?? null);
+  const [loading, setLoading] = useState(() => recall(memoryKey) === undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [showForm, setShowForm] = useState(false);
@@ -205,7 +207,8 @@ export default function RoomCategoryDetailPage() {
 
   useEffect(() => {
     const loadCategory = async () => {
-      setLoading(true);
+      const kept = recall(memoryKey) !== undefined;
+      setLoading(!kept);
       setLoadFailed(false);
       setActiveImageIndex(0);
       setAvailable(null);
@@ -216,19 +219,20 @@ export default function RoomCategoryDetailPage() {
       setSelectedVideo(null);
 
       try {
-        const data = await api.getRoomCategory(slug);
-        setCategory(data);
+        await loadWithMemory(memoryKey, () => api.getRoomCategory(slug), setCategory);
       } catch (error) {
         // Pas de contenu de secours : un prix écrit en dur pourrait être faux.
+        const missing = error instanceof ApiError && error.status === 404;
+        if (kept && !missing) return;
         setCategory(null);
-        setLoadFailed(!(error instanceof ApiError && error.status === 404));
+        setLoadFailed(!missing);
       } finally {
         setLoading(false);
       }
     };
 
     if (slug) loadCategory();
-  }, [slug, loadAttempt]);
+  }, [slug, memoryKey, loadAttempt]);
 
   useEffect(() => {
     if (!selectedVideo) return;

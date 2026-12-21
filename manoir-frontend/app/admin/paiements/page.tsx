@@ -37,6 +37,7 @@ const apartmentOf = ({ reservation }: AdminPayment) =>
 /** Paiements de tous les clients, en lecture seule. */
 export default function AdminPaymentsPage() {
   const { props, filters, setFilter } = useServerTable<AdminPayment>({
+    name: "paiements",
     fetchPage,
     defaultSort: "date",
     errorMessage: "Impossible de charger les paiements."

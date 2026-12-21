@@ -25,6 +25,7 @@ import {
   type StayExtension,
   type User
 } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import {
   extensionStatusColor,
   formatDateTime,
@@ -321,24 +322,29 @@ function AdminRequests() {
     };
 
     const current = ++requestId.current;
-    setLoading(true);
+    // Lien vers une demande précise : seule la réponse du serveur dit si elle existe.
+    const targeted = search.startsWith("#");
+    const key = `demandes-${type}:${JSON.stringify(query)}`;
+    setLoading(targeted || recall(key) === undefined);
     setLoadError(null);
     try {
-      const next: TableState =
+      const fetchTable = async (): Promise<TableState> =>
         type === "reservation"
           ? { type, data: await api.getAdminReservations(query) }
           : { type, data: await api.getAdminExtensions(query) };
-      if (current !== requestId.current) return;
-      if (
-        next.data.data.length === 0 &&
-        next.data.current_page > 1 &&
-        next.data.last_page < next.data.current_page
-      ) {
-        setPage(Math.max(1, next.data.last_page));
-        return;
-      }
-      loadedSearch.current = search;
-      setTable(next);
+      await loadWithMemory(key, fetchTable, (next, fresh) => {
+        if (current !== requestId.current || (targeted && !fresh)) return;
+        if (
+          next.data.data.length === 0 &&
+          next.data.current_page > 1 &&
+          next.data.last_page < next.data.current_page
+        ) {
+          setPage(Math.max(1, next.data.last_page));
+          return;
+        }
+        loadedSearch.current = search;
+        setTable(next);
+      });
     } catch (err) {
       if (current !== requestId.current) return;
       setTable({ type, data: emptyPage() } as TableState);

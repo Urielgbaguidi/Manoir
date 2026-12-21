@@ -31,6 +31,9 @@ class CalendarSyncService
     /** Delai avant de relire un agenda en panne pour une simple consultation. */
     private const PAUSE_APRES_ECHEC = 30;
 
+    /** Au-dela d'un jour, une lecture est trop ancienne pour etre affichee. */
+    private const AGE_MAX_AFFICHAGE = 86400;
+
     /** @var array<int, array<int, string>> evenements du site sans reservation, par appartement */
     private array $orphelins = [];
 
@@ -65,6 +68,33 @@ class CalendarSyncService
         } catch (\Throwable $e) {
             Log::warning('Lecture directe des agendas impossible : '.$e->getMessage());
         }
+    }
+
+    /**
+     * Meme relecture, faite apres l'envoi de la reponse : le visiteur voit
+     * aussitot la derniere occupation connue, la visite suivante voit la
+     * nouvelle. Reserve a l'affichage, jamais a une decision.
+     *
+     * Rien de recent a montrer (premiere lecture, site reste sans visite) : on
+     * lit l'agenda avant de repondre.
+     */
+    public function actualiserApresReponse(int $ageMax): void
+    {
+        $maintenant = microtime(true);
+
+        if ($this->agendasPerimes($maintenant - $ageMax, $ageMax) === []) {
+            return;
+        }
+
+        $tropAnciens = $this->agendasPerimes($maintenant - self::AGE_MAX_AFFICHAGE, self::AGE_MAX_AFFICHAGE);
+
+        if (count($tropAnciens) === count($this->agendasDirects())) {
+            $this->actualiser($ageMax);
+
+            return;
+        }
+
+        app()->terminating(fn () => $this->actualiser($ageMax));
     }
 
     /**

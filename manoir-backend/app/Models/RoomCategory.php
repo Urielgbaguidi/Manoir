@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CatalogueCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,6 +21,12 @@ class RoomCategory extends Model
         'images',
         'videos',
     ];
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => app(CatalogueCache::class)->oublierCategories());
+        static::deleted(fn () => app(CatalogueCache::class)->oublierCategories());
+    }
 
     protected function casts(): array
     {

@@ -16,6 +16,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { api, type Reservation, type Room, type RoomCategory } from "@/lib/api";
+import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { isAdminUser } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { categoryLabels, formatCurrency, formatDay } from "@/lib/reservationDisplay";
@@ -83,6 +84,8 @@ const fieldInput = "glass-input w-full rounded-lg px-3 py-2.5 text-sm outline-no
 const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-gold px-4 py-2.5 text-sm font-semibold text-night transition hover:brightness-105 disabled:opacity-50";
 
+const MEMORY_KEY = "appartements-admin";
+
 export default function AdminRoomsPage() {
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
@@ -107,17 +110,16 @@ export default function AdminRoomsPage() {
   }, [user, authLoading, isAdmin, router]);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
+    setLoading(recall(MEMORY_KEY) === undefined);
     setError(null);
     try {
-      const [roomList, categoryList, occupiedList] = await Promise.all([
-        api.getAdminRooms(),
-        api.getAdminRoomCategories(),
-        api.getOccupiedRooms()
-      ]);
-      setRooms(roomList);
-      setCategories(categoryList);
-      setOccupied(occupiedList.data);
+      const fetchAll = () =>
+        Promise.all([api.getAdminRooms(), api.getAdminRoomCategories(), api.getOccupiedRooms()]);
+      await loadWithMemory(MEMORY_KEY, fetchAll, ([roomList, categoryList, occupiedList]) => {
+        setRooms(roomList);
+        setCategories(categoryList);
+        setOccupied(occupiedList.data);
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossible de charger les appartements.");
     } finally {

@@ -29,6 +29,7 @@ const fetchPage = (query: AdminTableQuery) => api.getAdminVouchers(query);
 /** Factures (Bons de Séjour) de tous les clients : aperçu et téléchargement. */
 export default function AdminInvoicesPage() {
   const { props, filters, setFilter } = useServerTable<AdminVoucher>({
+    name: "factures",
     fetchPage,
     defaultSort: "issued_at",
     errorMessage: "Impossible de charger les factures."

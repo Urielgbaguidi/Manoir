@@ -19,6 +19,7 @@ import EmailVerificationBanner from "@/components/ui/EmailVerificationBanner";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { api, type Reservation } from "@/lib/api";
+import { MY_RESERVATIONS, loadWithMemory, recall } from "@/lib/memoryCache";
 import {
   availableDocuments,
   effectiveStatus,
@@ -42,8 +43,10 @@ export default function EspaceClientAccueil() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
-  const [reservations, setReservations] = useState<Reservation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [reservations, setReservations] = useState<Reservation[]>(
+    () => recall(MY_RESERVATIONS) ?? []
+  );
+  const [loading, setLoading] = useState(() => recall(MY_RESERVATIONS) === undefined);
 
   // Anciens liens « /espace-client?payer=ID » : on renvoie vers le détail
   // de la réservation, où se trouve le paiement.
@@ -54,9 +57,7 @@ export default function EspaceClientAccueil() {
 
   useEffect(() => {
     if (!user) return;
-    api
-      .getMyReservations()
-      .then(setReservations)
+    loadWithMemory(MY_RESERVATIONS, () => api.getMyReservations(), setReservations)
       .catch(() => showToast("Impossible de charger vos réservations.", "error"))
       .finally(() => setLoading(false));
   }, [user, showToast]);
