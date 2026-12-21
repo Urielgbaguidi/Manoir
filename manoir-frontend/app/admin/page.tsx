@@ -468,9 +468,10 @@ function YearSelect({
 
 function MiniStat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="px-2 text-center">
+    <div className="flex flex-col px-2 text-center">
       <p className="mb-1 text-xs text-cream/50 sm:text-sm">{label}</p>
-      <p className="font-display text-lg font-semibold text-cream sm:text-xl">{value}</p>
+      {/* mt-auto : le chiffre reste sur la meme ligne meme si le libelle passe sur deux lignes */}
+      <p className="mt-auto font-display text-lg font-semibold text-cream sm:text-xl">{value}</p>
     </div>
   );
 }
