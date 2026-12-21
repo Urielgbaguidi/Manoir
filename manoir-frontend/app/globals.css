@@ -142,6 +142,12 @@ button {
   color: var(--cream);
   transition: background-color 0.2s ease;
 }
+/* Sous 16px, l'iPhone zoome sur la page dès qu'on touche un champ. */
+@media (max-width: 767px) {
+  .glass-input:is(input, select, textarea):not(.text-xl) {
+    font-size: 16px;
+  }
+}
 .glass-input::placeholder {
   color: rgb(245 240 230 / 0.55);
 }

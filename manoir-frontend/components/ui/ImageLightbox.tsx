@@ -60,7 +60,7 @@ export default function ImageLightbox({
             exit={{ scale: 0.9, opacity: 0 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             onClick={(event) => event.stopPropagation()}
-            className="glass-warm relative w-full max-w-4xl rounded-[1.6rem] p-2"
+            className="glass-warm relative w-full max-w-[min(56rem,calc((100vh-6rem)*4/3))] rounded-[1.6rem] p-2"
           >
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[1.2rem] bg-night">
               <Image

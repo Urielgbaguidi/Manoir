@@ -410,10 +410,10 @@ function ConnectedDevices() {
                   <Laptop size={18} className="shrink-0 text-gold-light" />
                 )}
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-cream">
+                  <p className="break-words text-sm font-semibold text-cream">
                     {session.device_name}
                     {session.current && (
-                      <span className="ml-2 text-xs font-normal text-olive-light">
+                      <span className="ml-2 inline-block text-xs font-normal text-olive-light">
                         (cet appareil)
                       </span>
                     )}
@@ -463,14 +463,14 @@ export default function SecurityPanel() {
   if (!user) return null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
       <section className="glass-warm rounded-3xl p-5 sm:p-8">
         <div className="mb-6 flex items-start gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-gold/20 bg-white/5 text-gold-light">
             <ShieldCheck size={22} />
           </div>
           <div>
-            <h2 className="font-display text-2xl font-semibold text-cream">
+            <h2 className="font-display text-xl font-semibold text-cream sm:text-2xl">
               Double authentification
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
@@ -489,7 +489,9 @@ export default function SecurityPanel() {
             <Laptop size={22} />
           </div>
           <div>
-            <h2 className="font-display text-2xl font-semibold text-cream">Appareils connectés</h2>
+            <h2 className="font-display text-xl font-semibold text-cream sm:text-2xl">
+              Appareils connectés
+            </h2>
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
               Déconnectez un appareil que vous ne reconnaissez pas ou que vous n&apos;utilisez plus.
             </p>

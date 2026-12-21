@@ -172,7 +172,7 @@ export default function DataTable<T>({
       )}
 
       {/* Barre du template : « Afficher [10] lignes » à gauche, recherche à droite */}
-      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
         <label className="flex items-center gap-2.5 text-sm text-cream/60">
           Afficher
           <select
@@ -190,8 +190,8 @@ export default function DataTable<T>({
           lignes
         </label>
 
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-          <label className="relative block w-full sm:w-[300px]">
+        <div className="flex w-full min-w-0 flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <label className="relative block w-full min-w-0 sm:w-[300px]">
             <span className="sr-only">Recherche</span>
             <Search
               size={18}
@@ -216,7 +216,7 @@ export default function DataTable<T>({
                   type="button"
                   onClick={onReset}
                   disabled={!canReset}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-gold/20 px-4 text-sm font-medium text-cream/70 transition hover:border-gold/50 hover:text-gold-light disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-gold/20 px-4 text-sm font-medium text-cream/70 transition hover:border-gold/50 hover:text-gold-light disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <RotateCcw size={15} />
                   {resetLabel}

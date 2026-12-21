@@ -18,7 +18,7 @@ import {
 type FooterLink = { label: string; href: string };
 
 const linkClass =
-  "inline-block py-1 text-cream/80 underline decoration-transparent underline-offset-4 transition-colors hover:text-cream hover:decoration-current";
+  "inline-block py-1.5 text-cream/80 underline decoration-transparent underline-offset-4 transition-colors hover:text-cream hover:decoration-current";
 
 const apartmentLinks: FooterLink[] = [
   ...ROOM_CATEGORIES.map((category) => ({
@@ -86,13 +86,13 @@ export default function Footer() {
           <div className="col-span-2 sm:col-span-1 md:col-span-3 lg:col-span-1">
             <h2 className="text-base font-semibold">Contact</h2>
             <address className="mt-4 not-italic">
-              <ul className="space-y-2 text-[15px]">
+              <ul className="space-y-1 text-[15px]">
                 {contacts.map((item) => (
                   <li key={item.label}>
                     <a
                       href={item.href}
                       {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                      className="inline-flex items-start gap-3 py-1 text-cream/80 underline decoration-transparent underline-offset-4 transition-colors hover:text-cream hover:decoration-current"
+                      className="inline-flex items-start gap-3 py-1.5 text-cream/80 underline decoration-transparent underline-offset-4 transition-colors hover:text-cream hover:decoration-current"
                     >
                       <item.icon
                         size={17}
@@ -123,7 +123,7 @@ function FooterColumn({ title, links }: { title: string; links: FooterLink[] }) 
   return (
     <nav aria-label={title}>
       <h2 className="text-base font-semibold">{title}</h2>
-      <ul className="mt-4 space-y-2 text-[15px]">
+      <ul className="mt-4 space-y-1 text-[15px]">
         {links.map((link) => (
           <li key={link.label}>
             <Link href={link.href} className={linkClass}>

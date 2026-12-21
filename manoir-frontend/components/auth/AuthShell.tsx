@@ -147,7 +147,10 @@ export default function AuthShell({
         {!bare && (
           <footer className="flex flex-wrap items-center justify-between gap-2 text-xs text-cream/45">
             <span>© {year} Le Manoir, Cotonou</span>
-            <a href={contactMailto("Aide connexion, Le Manoir")} className="hover:text-gold-light">
+            <a
+              href={contactMailto("Aide connexion, Le Manoir")}
+              className="-my-2 inline-block py-2 hover:text-gold-light"
+            >
               Besoin d'aide ?
             </a>
           </footer>
