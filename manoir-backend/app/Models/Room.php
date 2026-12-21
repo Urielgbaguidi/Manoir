@@ -294,34 +294,4 @@ class Room extends Model
 
         return $periodes;
     }
-
-    public function getPriceForDates(string $checkIn, string $checkOut): int
-    {
-        $totalPrice = 0;
-        $currentDate = new \DateTime($checkIn);
-        $endDate = new \DateTime($checkOut);
-        $interval = new \DateInterval('P1D');
-        $period = new \DatePeriod($currentDate, $interval, $endDate);
-
-        foreach ($period as $date) {
-            $dateStr = $date->format('Y-m-d');
-            $dayOfWeek = $date->format('N'); // 1 (lundi) à 7 (dimanche)
-            $isWeekend = $dayOfWeek >= 6; // samedi et dimanche
-
-            $seasonalPrice = $this->seasonalPrices()
-                ->where('start_date', '<=', $dateStr)
-                ->where('end_date', '>=', $dateStr)
-                ->first();
-
-            if ($seasonalPrice) {
-                $totalPrice += $seasonalPrice->price;
-            } elseif ($isWeekend) {
-                $totalPrice += $this->base_price * 1.2; // +20% le week-end
-            } else {
-                $totalPrice += $this->base_price;
-            }
-        }
-
-        return (int) $totalPrice;
-    }
 }

@@ -40,23 +40,4 @@ class RoomController extends Controller
 
         return response()->json($room);
     }
-
-    public function checkAvailability(Request $request, string $slug): JsonResponse
-    {
-        $request->validate([
-            'check_in' => 'required|date|after_or_equal:today',
-            'check_out' => 'required|date|after:check_in',
-        ]);
-
-        $room = Room::where('slug', $slug)->firstOrFail();
-        $available = $room->isAvailableForDates($request->check_in, $request->check_out);
-        $price = $room->getPriceForDates($request->check_in, $request->check_out);
-
-        return response()->json([
-            'available' => $available,
-            'price' => $price,
-            'check_in' => $request->check_in,
-            'check_out' => $request->check_out,
-        ]);
-    }
 }

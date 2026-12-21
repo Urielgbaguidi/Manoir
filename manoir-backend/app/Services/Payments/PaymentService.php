@@ -500,7 +500,7 @@ class PaymentService
             }
         }
 
-        $status = $this->normalizeProviderStatus($status);
+        $status = FeexPayTransaction::normalizeStatus($status);
 
         // Un succes sans montant n'est pas une preuve de paiement.
         if ($status === 'SUCCESSFUL' && ! $this->notificationAmountIsPresent($payload)) {

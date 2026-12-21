@@ -341,50 +341,6 @@
                 }
             }
         },
-        "/api/rooms/{slug}/check-availability": {
-            "post": {
-                "tags": ["Appartements"],
-                "summary": "Vérifier la disponibilité d'un appartement",
-                "operationId": "checkRoomAvailability",
-                "parameters": [
-                    {
-                        "name": "slug",
-                        "in": "path",
-                        "required": true,
-                        "schema": {"type": "string"},
-                        "example": "appartement-vip-1"
-                    }
-                ],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {"$ref": "#/components/schemas/DateRange"}
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Résultat de la vérification.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "available": {"type": "boolean"},
-                                        "price": {"type": "integer", "description": "Prix total en FCFA."},
-                                        "check_in": {"type": "string", "format": "date"},
-                                        "check_out": {"type": "string", "format": "date"}
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "404": {"$ref": "#/components/responses/NotFound"},
-                    "422": {"$ref": "#/components/responses/ValidationError"}
-                }
-            }
-        },
         "/api/room-categories": {
             "get": {
                 "tags": ["Catégories"],

@@ -82,7 +82,11 @@ class GoogleCalendarLiveAvailabilityTest extends TestCase
 
     private function estLibre(string $arrivee, string $depart): bool
     {
-        return $this->postJson("/api/rooms/{$this->room->slug}/check-availability", ['check_in' => $arrivee, 'check_out' => $depart])
+        return $this->postJson("/api/room-categories/{$this->room->type}/check-availability", [
+            'room_id' => $this->room->id,
+            'check_in' => $arrivee,
+            'check_out' => $depart,
+        ])
             ->assertOk()
             ->json('available');
     }
