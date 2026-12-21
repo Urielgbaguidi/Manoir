@@ -44,8 +44,8 @@ interface AuthContextType {
     country: string,
     redirectTo?: string
   ) => Promise<void>;
-  /** Ouverture du lien de confirmation reçu par e-mail : ouvre la session. */
-  verifyEmail: (email: string, token: string) => Promise<void>;
+  /** Lien de confirmation reçu par e-mail et mot de passe : ouvre la session. */
+  verifyEmail: (email: string, token: string, password: string) => Promise<void>;
   logout: (redirectTo?: string) => void;
   refreshUser: () => Promise<User | null>;
   setUser: (user: User | null) => void;
@@ -145,30 +145,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (cancelled) return;
       setUser(restored);
       setLoading(false);
-
-      // Arrivée depuis le lien de confirmation du mail : l'API a confirmé
-      // l'adresse, ouvert la session et redirigé ici (`?verified=1`).
-      const params = new URLSearchParams(window.location.search);
-      if (restored && params.get("verified") === "1") {
-        const next = takeAfterVerification();
-        params.delete("verified");
-        const query = params.toString();
-        const destination =
-          next && roleSafeRedirect(restored, next) === next
-            ? next
-            : `${window.location.pathname}${query ? `?${query}` : ""}`;
-        setArrivalToast({
-          path: destination.split("?")[0],
-          kind: "success",
-          message: `Adresse e-mail confirmée. Bienvenue, ${restored.name.split(" ")[0]} !`
-        });
-        router.replace(destination);
-      }
     });
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     router.prefetch("/espace-client");
@@ -303,8 +284,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const verifyEmail = async (email: string, token: string) => {
-    const verifiedUser = await api.verifyEmailLink(email, token);
+  const verifyEmail = async (email: string, token: string, password: string) => {
+    const verifiedUser = await api.verifyEmailLink(email, token, password);
     onLoggedIn(verifiedUser, takeAfterVerification(), {
       replace: true,
       welcome: `Adresse e-mail confirmée. Bienvenue, ${verifiedUser.name.split(" ")[0]} !`

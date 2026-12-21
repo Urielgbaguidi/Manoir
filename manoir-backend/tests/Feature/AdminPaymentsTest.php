@@ -24,7 +24,7 @@ class AdminPaymentsTest extends TestCase
     {
         parent::setUp();
 
-        $this->admin = User::factory()->create(['is_admin' => true]);
+        $this->admin = User::factory()->admin()->create();
     }
 
     private function paiement(string $client, string $status = 'success', int $amount = 90000, ?string $paidAt = null): Payment

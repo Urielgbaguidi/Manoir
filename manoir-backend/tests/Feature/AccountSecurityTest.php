@@ -85,6 +85,42 @@ class AccountSecurityTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $user->id, 'two_factor_secret' => $secret]);
     }
 
+    public function test_un_administrateur_doit_activer_la_2fa_avant_d_entrer(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $this->actingAsJwt($admin);
+
+        $this->getJson('/api/admin/reservations')
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'two_factor_setup_required');
+
+        $secret = $this->postJson('/api/auth/two-factor/setup')->assertOk()->json('secret');
+        // Secret genere mais pas encore confirme : toujours refuse.
+        $this->getJson('/api/admin/reservations')->assertForbidden();
+        $this->postJson('/api/auth/two-factor/confirm', ['code' => $this->currentCode($secret)])->assertOk();
+
+        $this->getJson('/api/admin/reservations')->assertOk();
+    }
+
+    public function test_un_administrateur_ne_peut_pas_desactiver_la_2fa(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->actingAsJwt($admin)->deleteJson('/api/auth/two-factor')->assertStatus(422);
+
+        $this->assertTrue($admin->fresh()->hasTwoFactorEnabled());
+    }
+
+    public function test_un_client_peut_desactiver_la_2fa(): void
+    {
+        $client = User::factory()->create();
+        $this->enableTwoFactor($client);
+
+        $this->actingAsJwt($client)->deleteJson('/api/auth/two-factor')->assertOk();
+
+        $this->assertFalse($client->fresh()->hasTwoFactorEnabled());
+    }
+
     public function test_avec_la_2fa_le_mot_de_passe_seul_n_ouvre_pas_de_session(): void
     {
         $user = User::factory()->create(['email' => 'admin@manoir.test']);

@@ -470,6 +470,33 @@ class RequestMailer
     }
 
     /**
+     * Argent annonce par le prestataire que le site ne peut pas rattacher seul :
+     * a l'administration de verifier.
+     */
+    public function paymentToReview(Payment $payment, string $transactionReference, string $explanation): void
+    {
+        $payment->loadMissing(['reservation.user', 'reservation.room']);
+        $reservation = $payment->reservation;
+
+        $this->toAdmins(new ManoirNotificationMail(
+            mailSubject: "Paiement à vérifier pour la réservation {$reservation->reference()}",
+            title: 'Paiement à vérifier',
+            paragraphs: [$explanation],
+            details: [
+                'Réservation' => $reservation->reference(),
+                'Client' => $this->clientLabel($reservation->user),
+                'Téléphone' => $this->phone($reservation->user),
+                'Appartement' => $this->apartmentLabel($reservation),
+                'Séjour' => $this->stayPeriod($reservation),
+                'Transaction à vérifier' => $transactionReference,
+            ],
+            highlight: ['label' => 'Montant attendu', 'value' => $this->money((int) $payment->amount)],
+            actionUrl: $this->frontendUrl('/admin/paiements'),
+            actionLabel: 'Voir les paiements',
+        ));
+    }
+
+    /**
      * Lien « Ajouter a Google Agenda » : ouvre l'agenda Google du client avec
      * le sejour pre-rempli (aucun acces a son compte n'est necessaire). Pour
      * une prolongation, l'evenement couvre les nuits supplementaires.

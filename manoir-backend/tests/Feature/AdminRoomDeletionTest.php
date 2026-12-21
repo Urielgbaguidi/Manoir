@@ -62,7 +62,7 @@ class AdminRoomDeletionTest extends TestCase
 
     private function adminToken(): string
     {
-        $admin = User::factory()->create(['is_admin' => true]);
+        $admin = User::factory()->admin()->create();
 
         return $this->openSession($admin)->accessToken;
     }

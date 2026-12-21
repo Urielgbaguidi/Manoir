@@ -99,7 +99,7 @@ class AccountSecurityController extends Controller
             return response()->json(['message' => 'Vérification échouée.'], 422);
         }
 
-        $throttle->clear($throttleKey);
+        $throttle->clear($throttleKey, $request);
         $session->forceFill(['reauthenticated_at' => now()])->save();
         $this->securityLogger->info('auth.reauthenticated', ['user_id' => $user->id]);
 
@@ -216,6 +216,11 @@ class AccountSecurityController extends Controller
     public function disableTwoFactor(Request $request, TwoFactorAuthenticator $twoFactor): JsonResponse
     {
         $user = $request->user();
+
+        if ($user->isAdmin()) {
+            return response()->json(['message' => 'La double authentification est obligatoire pour les administrateurs.'], 422);
+        }
+
         $twoFactor->disable($user);
         $this->securityLogger->warning('account.two_factor_disabled', ['user_id' => $user->id]);
 

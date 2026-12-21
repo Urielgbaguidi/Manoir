@@ -61,6 +61,12 @@ http://localhost:8000/api
 php artisan tinker --execute 'App\Models\User::where("email", "ADRESSE")->firstOrFail()->forceFill(["is_admin" => true, "is_super_admin" => true])->save();'
 ```
 
+Telephone et codes de secours perdus : retirer la double authentification du compte (elle sera a reactiver a la prochaine visite) :
+
+```bash
+php artisan auth:reset-two-factor ADRESSE
+```
+
 ## Comptes de test (developpement uniquement)
 
 ### Admin
@@ -68,6 +74,7 @@ php artisan tinker --execute 'App\Models\User::where("email", "ADRESSE")->firstO
 ```text
 Email: admin@manoir.com
 Mot de passe: password123
+(double authentification a activer a la premiere visite de l'administration)
 ```
 
 ### Client

@@ -4,8 +4,8 @@ import SecurityPanel from "@/components/account/SecurityPanel";
 import { AdminPageHeader } from "@/components/dashboard/admin/AdminShell";
 
 /**
- * Sécurité du compte administrateur : double authentification (fortement
- * recommandée) et appareils connectés.
+ * Sécurité du compte administrateur : double authentification (obligatoire) et
+ * appareils connectés.
  */
 export default function AdminSecurityPage() {
   return (

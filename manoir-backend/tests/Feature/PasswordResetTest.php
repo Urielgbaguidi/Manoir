@@ -59,6 +59,20 @@ class PasswordResetTest extends TestCase
         $this->assertTrue(Hash::check('nouveaupass123', $user->fresh()->password));
     }
 
+    public function test_le_lien_recu_par_mail_confirme_aussi_l_adresse(): void
+    {
+        $user = User::factory()->unverified()->create(['email' => 'client@manoir.test']);
+
+        $this->postJson('/api/auth/reset-password', [
+            'token' => Password::createToken($user),
+            'email' => 'client@manoir.test',
+            'password' => 'nouveaupass123',
+            'password_confirmation' => 'nouveaupass123',
+        ])->assertOk();
+
+        $this->postJson('/api/auth/login', ['email' => 'client@manoir.test', 'password' => 'nouveaupass123'])->assertOk();
+    }
+
     public function test_un_token_invalide_est_refuse(): void
     {
         User::factory()->create(['email' => 'client@manoir.test']);

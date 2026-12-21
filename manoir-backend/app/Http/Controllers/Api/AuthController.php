@@ -23,7 +23,6 @@ use App\Services\Auth\TwoFactorAuthenticator;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -75,9 +74,9 @@ class AuthController extends Controller
 
         if ($existing) {
             // Compte jamais confirme : il reprend les donnees de cette
-            // inscription. Seul le proprietaire de l'adresse, qui recoit le
-            // lien, pourra l'activer ; un tiers qui l'aurait ouvert avant lui
-            // avec son propre mot de passe ne garde donc aucun acces.
+            // inscription. Un tiers peut donc remplacer le mot de passe, mais
+            // pas activer le compte : il faut le lien, recu par le proprietaire
+            // de l'adresse, ET ce mot de passe.
             $existing->forceFill([
                 'name' => $data['name'],
                 'phone' => $data['phone'],
@@ -117,93 +116,52 @@ class AuthController extends Controller
     }
 
     /**
-     * Lien du mail de confirmation (navigation directe, GET).
-     *
-     * Confirme l'adresse, ouvre la session (cookies) et redirige aussitot
-     * vers le tableau de bord. Un lien invalide ou expire ramene a la page de
-     * confirmation, qui propose d'en recevoir un nouveau.
-     */
-    public function verifyEmailLink(Request $request): RedirectResponse
-    {
-        $frontend = rtrim((string) config('app.frontend_url'), '/');
-        $email = strtolower(trim((string) $request->query('email', '')));
-        $token = strtolower(trim((string) $request->query('token', '')));
-
-        $user = filter_var($email, FILTER_VALIDATE_EMAIL) && preg_match('/^[a-f0-9]{64}$/', $token)
-            ? User::where('email', $email)->first()
-            : null;
-
-        $result = $this->consumeVerificationToken($user, $token);
-
-        if ($result === 'verified') {
-            $tokens = $this->sessions->start($user->fresh(), $request);
-            $home = $user->isAdmin() ? '/admin' : '/espace-client';
-
-            /** @var RedirectResponse $redirect */
-            $redirect = $this->cookies->attach(redirect()->away($frontend.$home.'?verified=1'), $tokens);
-
-            return $redirect;
-        }
-
-        if ($result === 'already_verified') {
-            return redirect()->away($frontend.'/auth/login?verified=1');
-        }
-
-        return redirect()->away($frontend.'/auth/confirmer-email?'.http_build_query(array_filter([
-            'email' => $email ?: null,
-            'lien' => 'invalide',
-        ])));
-    }
-
-    /**
-     * Confirme l'adresse avec le jeton du lien recu par mail, puis ouvre la
-     * session (appel API depuis la page de confirmation).
+     * Confirme l'adresse avec le jeton du lien recu par mail et le mot de passe
+     * choisi a l'inscription, puis ouvre la session. Le lien seul ne suffit pas :
+     * un tiers a pu s'inscrire avec l'adresse, et son mot de passe deviendrait
+     * celui du compte. Un mot de passe inconnu se remplace par « oublié », dont le
+     * lien confirme aussi l'adresse (voir PasswordResetController).
      */
     public function verifyEmail(VerifyEmailRequest $request): JsonResponse
     {
         $user = User::where('email', $request->validated('email'))->first();
 
-        return match ($this->consumeVerificationToken($user, $request->validated('token'))) {
-            'verified' => $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmée. Bienvenue !'),
-            'already_verified' => response()->json([
+        if ($user?->hasVerifiedEmail()) {
+            return response()->json([
                 'message' => 'Cette adresse est déjà confirmée. Connectez-vous pour accéder à votre espace.',
                 'reason' => 'already_verified',
-            ], 409),
-            default => response()->json([
-                'message' => 'Ce lien de confirmation est invalide ou a expiré. Demandez-en un nouveau.',
-                'reason' => 'invalid_link',
-            ], 422),
-        };
-    }
-
-    /**
-     * Verifie et consomme le jeton de confirmation d'un compte.
-     *
-     * @return 'verified'|'already_verified'|'invalid'
-     */
-    private function consumeVerificationToken(?User $user, string $token): string
-    {
-        if ($user?->hasVerifiedEmail()) {
-            return 'already_verified';
+            ], 409);
         }
 
         $entry = $user?->emailVerificationCode;
 
-        if (! $user || ! $entry) {
-            return 'invalid';
-        }
-
-        if ($entry->estExpire() || $entry->tropDeTentatives()) {
+        if ($entry && ($entry->estExpire() || $entry->tropDeTentatives())) {
             $entry->delete();
-
-            return 'invalid';
+            $entry = null;
         }
 
-        if (! $entry->correspond($token)) {
-            $entry->increment('attempts');
-            $this->securityLogger->warning('auth.email_link_failed', ['user_id' => $user->id]);
+        if (! $entry || ! $entry->correspond($request->validated('token'))) {
+            if ($entry) {
+                $entry->increment('attempts');
+                $this->securityLogger->warning('auth.email_link_failed', ['user_id' => $user->id]);
+            }
 
-            return 'invalid';
+            return response()->json([
+                'message' => 'Ce lien de confirmation est invalide ou a expiré. Demandez-en un nouveau.',
+                'reason' => 'invalid_link',
+            ], 422);
+        }
+
+        if (! Hash::check($request->validated('password'), (string) $user->getAuthPassword())) {
+            $entry->increment('attempts');
+            $this->securityLogger->warning('auth.email_link_wrong_password', ['user_id' => $user->id]);
+            $message = 'Mot de passe incorrect. Saisissez celui choisi à l\'inscription.';
+
+            return response()->json([
+                'message' => $message,
+                'reason' => 'wrong_password',
+                'errors' => ['password' => [$message]],
+            ], 422);
         }
 
         $user->markEmailAsVerified();
@@ -211,7 +169,7 @@ class AuthController extends Controller
         event(new Verified($user));
         $this->securityLogger->info('auth.email_verified', ['user_id' => $user->id]);
 
-        return 'verified';
+        return $this->openSession($user->fresh(), $request, 'Adresse e-mail confirmée. Bienvenue !');
     }
 
     /**
@@ -235,7 +193,7 @@ class AuthController extends Controller
     {
         $email = $request->validated('email');
 
-        if ($retryAfter = $this->throttle->lockedFor($email, $request)) {
+        if ($retryAfter = $this->throttle->lockedFor($email, $request, openToAnyone: true)) {
             return $this->tooManyAttempts($retryAfter);
         }
 
@@ -247,13 +205,13 @@ class AuthController extends Controller
         $passwordMatches = Hash::check($request->validated('password'), $passwordHash);
 
         if (! $user || ! $user->getAuthPassword() || ! $passwordMatches) {
-            $this->throttle->recordFailure($email, $request);
+            $this->throttle->recordFailure($email, $request, openToAnyone: true);
             $this->securityLogger->warning('auth.login_failed', ['email' => $email]);
 
             return response()->json(['message' => self::INVALID_CREDENTIALS], 401);
         }
 
-        $this->throttle->clear($email);
+        $this->throttle->clear($email, $request, openToAnyone: true);
 
         // Le mot de passe est juste : on peut dire que l'adresse reste a
         // confirmer sans rien reveler a un tiers.
@@ -305,7 +263,7 @@ class AuthController extends Controller
             return response()->json(['message' => 'Code de vérification incorrect.'], 422);
         }
 
-        $this->throttle->clear($throttleKey);
+        $this->throttle->clear($throttleKey, $request);
         $this->securityLogger->info('auth.login_succeeded', ['user_id' => $user->id, 'method' => 'two_factor']);
 
         return $this->openSession($user, $request, 'Connexion reussie.');

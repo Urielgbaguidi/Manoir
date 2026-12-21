@@ -7,6 +7,7 @@ use App\Notifications\VerifyEmailLinkNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class LoginTest extends TestCase
@@ -76,6 +77,53 @@ class LoginTest extends TestCase
         $this->postJson('/api/auth/login', ['email' => 'client@manoir.test', 'password' => 'password'])
             ->assertStatus(429)
             ->assertHeader('Retry-After');
+    }
+
+    public function test_un_tiers_ne_bloque_pas_la_connexion_du_proprietaire(): void
+    {
+        User::factory()->create(['email' => 'client@manoir.test']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+
+        $this->echouerDepuis('203.0.113.9', 6)->assertStatus(429);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.7'])
+            ->postJson('/api/auth/login', ['email' => 'client@manoir.test', 'password' => 'password'])
+            ->assertOk();
+    }
+
+    public function test_une_attaque_depuis_de_nombreuses_adresses_finit_par_bloquer_le_compte(): void
+    {
+        User::factory()->create(['email' => 'client@manoir.test']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+
+        for ($i = 1; $i <= 20; $i++) {
+            $this->echouerDepuis("203.0.113.{$i}", 5)->assertStatus(401);
+        }
+
+        $this->echouerDepuis('198.51.100.7', 1)->assertStatus(429);
+    }
+
+    public function test_changer_d_adresse_ipv6_dans_le_meme_reseau_ne_contourne_pas_le_blocage(): void
+    {
+        User::factory()->create(['email' => 'client@manoir.test']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+
+        $this->echouerDepuis('2001:db8:1:2::1', 5)->assertStatus(401);
+
+        $this->echouerDepuis('2001:db8:1:2:aaaa::9', 1)->assertStatus(429);
+        $this->echouerDepuis('2001:db8:1:3::1', 1)->assertStatus(401);
+    }
+
+    /** Mauvais mots de passe envoyes depuis une adresse ; renvoie la derniere reponse. */
+    private function echouerDepuis(string $ip, int $fois): TestResponse
+    {
+        $this->withServerVariables(['REMOTE_ADDR' => $ip]);
+
+        for ($i = 0; $i < $fois; $i++) {
+            $response = $this->postJson('/api/auth/login', ['email' => 'client@manoir.test', 'password' => 'mauvais'.$i]);
+        }
+
+        return $response;
     }
 
     public function test_la_connexion_est_limitee_par_minute(): void

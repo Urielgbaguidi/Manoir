@@ -2,11 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { KeyRound, Laptop, LogOut, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import Switch from "@/components/ui/Switch";
 import { ApiError, AuthSessionInfo, api } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
+import { isAdminUser } from "@/lib/roles";
 
 /**
  * Exécute une action sensible ; si l'API exige une réauthentification
@@ -202,11 +204,23 @@ export function TwoFactorSettings({
   const setupForm = setup && (
     <form onSubmit={confirmSetup} className="space-y-4">
       <p className="text-xs leading-5 text-cream/70">
-        1. Sur votre téléphone,{" "}
+        1. Scannez ce QR code avec votre application d&apos;authentification :
+      </p>
+      {/* Dessiné dans le navigateur : la clé ne part vers aucun service extérieur. */}
+      <div className="mx-auto w-fit rounded-xl bg-white p-3">
+        <QRCodeSVG
+          value={setup.otpauth_url}
+          size={184}
+          marginSize={1}
+          title="QR code de la double authentification"
+        />
+      </div>
+      <p className="text-xs leading-5 text-cream/70">
+        Vous êtes déjà sur ce téléphone ?{" "}
         <a href={setup.otpauth_url} className="text-gold-light underline">
-          ouvrez ce lien
-        </a>{" "}
-        ou ajoutez manuellement cette clé dans votre application d&apos;authentification :
+          Ouvrez l&apos;application
+        </a>
+        . Sinon, saisissez cette clé à la main :
       </p>
       <p className="break-all rounded-xl bg-night/40 px-3 py-2 text-center font-mono text-sm text-cream">
         {setup.secret.replace(/(.{4})/g, "$1 ").trim()}
@@ -315,14 +329,17 @@ export function TwoFactorSettings({
             >
               <KeyRound size={14} /> Nouveaux codes de secours
             </button>
-            <button
-              type="button"
-              onClick={disable}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-full border border-terracotta/40 px-5 py-2.5 text-xs font-semibold text-terracotta-light hover:bg-terracotta/10 disabled:opacity-50"
-            >
-              <ShieldOff size={14} /> Désactiver
-            </button>
+            {/* Obligatoire pour les administrateurs : l'API refuse la désactivation. */}
+            {!isAdminUser(user) && (
+              <button
+                type="button"
+                onClick={disable}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-full border border-terracotta/40 px-5 py-2.5 text-xs font-semibold text-terracotta-light hover:bg-terracotta/10 disabled:opacity-50"
+              >
+                <ShieldOff size={14} /> Désactiver
+              </button>
+            )}
           </div>
         </div>
       ) : setup ? (
@@ -476,7 +493,7 @@ export default function SecurityPanel() {
             <p className="mt-1 text-xs leading-relaxed text-cream/50">
               Un code à 6 chiffres de votre application (Google Authenticator, Microsoft
               Authenticator…) vous sera demandé à chaque connexion.
-              {user.is_admin && " Fortement recommandée pour les comptes administrateurs."}
+              {isAdminUser(user) && " Obligatoire pour les comptes administrateurs."}
             </p>
           </div>
         </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import { BadgeCheck, CircleAlert, RefreshCw } from "lucide-react";
+import { BadgeCheck, CircleAlert, Eye, EyeOff, Lock, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import AuthShell from "@/components/auth/AuthShell";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
@@ -15,8 +15,8 @@ const RESEND_COOLDOWN_SECONDS = 60;
 type Phase =
   /** En attente : le client doit ouvrir le lien reçu par e-mail. */
   | "inbox"
-  /** Lien ouvert : vérification auprès du serveur. */
-  | "verifying"
+  /** Lien ouvert : le client saisit son mot de passe pour activer son compte. */
+  | "password"
   | "verified"
   /** Lien expiré, déjà remplacé ou incomplet. */
   | "invalid"
@@ -32,8 +32,9 @@ const SHELL = {
  * Confirmation de l'adresse e-mail par lien.
  *
  * - Sans jeton : « Vérifiez votre boîte mail », avec renvoi du lien.
- * - Avec jeton (lien du mail) : vérification automatique, puis ouverture de
- *   la session et redirection.
+ * - Avec jeton (lien du mail) : mot de passe choisi à l'inscription, puis
+ *   ouverture de la session et redirection. Le mot de passe empêche un tiers
+ *   qui se serait inscrit avec cette adresse de faire activer son compte.
  */
 function ConfirmerEmailContent() {
   const searchParams = useSearchParams();
@@ -43,41 +44,39 @@ function ConfirmerEmailContent() {
   const email = (searchParams.get("email") || user?.email || "").trim();
   const token = searchParams.get("token") || "";
 
-  const [phase, setPhase] = useState<Phase>(
-    token ? "verifying" : searchParams.get("lien") === "invalide" ? "invalid" : "inbox"
+  const [phase, setPhase] = useState<Phase>(!token ? "inbox" : email ? "password" : "invalid");
+  const [error, setError] = useState(
+    token && !email
+      ? "Ce lien de confirmation est incomplet. Ouvrez-le directement depuis l'e-mail."
+      : ""
   );
-  const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [resending, setResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [linkSent, setLinkSent] = useState(false);
-  const attempted = useRef(false);
 
-  // Le lien ne doit être consommé qu'une fois (double montage en développement).
-  useEffect(() => {
-    if (!token || attempted.current) return;
-    attempted.current = true;
-
-    if (!email) {
-      setError("Ce lien de confirmation est incomplet. Ouvrez-le directement depuis l'e-mail.");
-      setPhase("invalid");
-      return;
+  const confirm = async (event: FormEvent) => {
+    event.preventDefault();
+    if (confirming) return;
+    setConfirming(true);
+    setError("");
+    try {
+      await verifyEmail(email, token, password);
+      setPhase("verified");
+    } catch (err) {
+      const reason = err instanceof ApiError ? err.reason : undefined;
+      if (reason === "already_verified") {
+        setPhase("already");
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Une erreur est survenue. Réessayez.");
+      if (reason === "invalid_link") setPhase("invalid");
+    } finally {
+      setConfirming(false);
     }
-
-    verifyEmail(email, token)
-      .then(() => setPhase("verified"))
-      .catch((err: unknown) => {
-        if (err instanceof ApiError && err.reason === "already_verified") {
-          setPhase("already");
-          return;
-        }
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Ce lien de confirmation est invalide ou a expiré. Demandez-en un nouveau."
-        );
-        setPhase("invalid");
-      });
-  }, [email, token, verifyEmail]);
+  };
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -119,20 +118,84 @@ function ConfirmerEmailContent() {
     </button>
   );
 
-  if (phase === "verifying") {
+  if (phase === "password") {
     return (
       <AuthShell
         {...SHELL}
-        title="Confirmation en cours…"
-        subtitle="Nous vérifions votre lien de confirmation. Cela ne prend qu'un instant."
+        title="Activez votre compte"
+        subtitle="Saisissez le mot de passe choisi à l'inscription pour confirmer votre adresse e-mail."
       >
-        <div
-          role="status"
-          className="flex items-center gap-4 rounded-2xl border border-gold/15 bg-white/5 p-5"
-        >
-          <span className="inline-block size-8 shrink-0 animate-spin rounded-full border-[3px] border-gold border-t-transparent" />
-          <p className="text-sm text-cream/70">Activation de votre compte…</p>
-        </div>
+        <form onSubmit={confirm} className="space-y-5">
+          <p className="text-sm text-cream/60">
+            Compte : <strong className="break-all text-cream">{email}</strong>
+          </p>
+          {/* Pour que le gestionnaire de mots de passe retrouve le bon compte. */}
+          <input
+            type="email"
+            name="username"
+            value={email}
+            autoComplete="username"
+            readOnly
+            hidden
+          />
+
+          <div className="space-y-2">
+            <label htmlFor="confirm-password" className="block text-xs font-semibold text-gold/80">
+              Mot de passe
+            </label>
+            <div className="relative">
+              <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex items-center pl-4 text-cream/50">
+                <Lock size={16} />
+              </div>
+              <input
+                id="confirm-password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                autoFocus
+                autoComplete="current-password"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? "confirm-password-error" : undefined}
+                className="glass-input w-full rounded-xl py-3.5 pl-11 pr-12 text-sm outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                className="absolute inset-y-0 right-0 flex items-center pr-4 text-cream/40 transition-colors hover:text-gold-light"
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {error && (
+              <p id="confirm-password-error" role="alert" className="text-sm text-terracotta-light">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            disabled={confirming || !password}
+            className="flex h-12 w-full items-center justify-center rounded-full bg-gold text-sm font-bold text-night transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {confirming ? (
+              <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            ) : (
+              "Activer mon compte"
+            )}
+          </button>
+
+          <p className="text-center text-sm text-cream/60">
+            <Link
+              href="/auth/mot-de-passe-oublie"
+              className="font-semibold text-gold-light underline-offset-4 hover:underline"
+            >
+              Mot de passe oublié ou inscription faite par quelqu&apos;un d&apos;autre ?
+            </Link>
+          </p>
+        </form>
       </AuthShell>
     );
   }

@@ -2,7 +2,7 @@
 
 @section('title', 'Confirmez votre adresse e-mail')
 
-@section('preheader', 'Un clic pour activer votre compte Le Manoir.')
+@section('preheader', 'Plus qu'une étape pour activer votre compte Le Manoir.')
 
 @section('content')
     <h1 style="margin:0 0 18px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:normal;line-height:1.3;color:#2c2416;">Confirmez votre adresse e-mail</h1>
@@ -10,8 +10,8 @@
     <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3128;">Bonjour {{ $name }},</p>
 
     <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3128;">
-        Merci d'avoir créé votre compte. Pour l'activer, confirmez votre adresse e-mail avec le bouton
-        ci-dessous. Ce lien est valable {{ $minutes }} minutes et ne fonctionne qu'une fois.
+        Merci d'avoir créé votre compte. Pour l'activer, ouvrez ce lien et saisissez le mot de passe choisi
+        à l'inscription. Il est valable {{ $minutes }} minutes et ne fonctionne qu'une fois.
     </p>
 
     <table role="presentation" cellspacing="0" cellpadding="0" style="margin:26px 0 8px;">
