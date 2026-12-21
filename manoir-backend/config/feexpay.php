@@ -24,6 +24,13 @@
 $mode = strtoupper((string) env('FEEXPAY_MODE', 'SANDBOX'));
 $mode = in_array($mode, ['SANDBOX', 'LIVE'], true) ? $mode : 'SANDBOX';
 
+// En production, le resultat annonce par le navigateur n'est jamais une
+// preuve de paiement : forcer LIVE empeche un FEEXPAY_MODE oublie ou erronne
+// de faire valider des paiements simules sans appel serveur au prestataire.
+if (env('APP_ENV') === 'production') {
+    $mode = 'LIVE';
+}
+
 return [
 
     // SANDBOX (tests, cle `test_key_...`) ou LIVE (production).

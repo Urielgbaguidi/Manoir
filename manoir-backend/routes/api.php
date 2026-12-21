@@ -60,20 +60,23 @@ $idempotent = Idempotent::using(
 |--------------------------------------------------------------------------
 */
 
+// Les POST publics d'authentification verifient l'origine : un formulaire
+// inter-site ne doit pas pouvoir ouvrir une session a l'insu de la victime.
+// Le middleware ignore les clients sans en-tete Origin (CLI, tests, mobile).
 Route::prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
-    Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware('throttle:email-verify');
+    Route::post('/register', [AuthController::class, 'register'])->middleware(['throttle:register', 'trusted.origin']);
+    Route::post('/email/verify', [AuthController::class, 'verifyEmail'])->middleware(['throttle:email-verify', 'trusted.origin']);
     Route::get('/email/verify-link', [AuthController::class, 'verifyEmailLink'])
         ->middleware('throttle:email-verify')
         ->name('auth.email.verify-link');
-    Route::post('/email/resend', [AuthController::class, 'resendVerification'])->middleware('throttle:email-resend');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
-    Route::post('/two-factor/challenge', [AuthController::class, 'twoFactorChallenge'])->middleware('throttle:two-factor');
-    Route::post('/google', [AuthController::class, 'google'])->middleware('throttle:google-auth');
+    Route::post('/email/resend', [AuthController::class, 'resendVerification'])->middleware(['throttle:email-resend', 'trusted.origin']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware(['throttle:login', 'trusted.origin']);
+    Route::post('/two-factor/challenge', [AuthController::class, 'twoFactorChallenge'])->middleware(['throttle:two-factor', 'trusted.origin']);
+    Route::post('/google', [AuthController::class, 'google'])->middleware(['throttle:google-auth', 'trusted.origin']);
 
     // Invitation d'administrateur (lien recu par mail).
     Route::get('/invitations', [AdminInvitationController::class, 'show'])->middleware('throttle:email-verify');
-    Route::post('/invitations/accept', [AdminInvitationController::class, 'accept'])->middleware('throttle:email-verify');
+    Route::post('/invitations/accept', [AdminInvitationController::class, 'accept'])->middleware(['throttle:email-verify', 'trusted.origin']);
 
     // S'appuient sur le seul cookie de refresh : l'origine est controlee.
     Route::post('/refresh', [AuthController::class, 'refresh'])->middleware(['throttle:auth-refresh', 'trusted.origin']);
@@ -82,7 +85,7 @@ Route::prefix('auth')->group(function () {
     // Etat de session : user: null pour un visiteur (pas de 401).
     Route::get('/session', [AuthController::class, 'session']);
 
-    Route::middleware('throttle:password-reset')->group(function () {
+    Route::middleware(['throttle:password-reset', 'trusted.origin'])->group(function () {
         Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink']);
         Route::post('/reset-password', [PasswordResetController::class, 'reset']);
     });
@@ -282,7 +285,9 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     // de suppression (voir UserPolicy).
     Route::get('/users', [AdminUserController::class, 'index']);
     Route::put('/users/{id}', [AdminUserController::class, 'update']);
-    Route::put('/users/{id}/toggle-admin', [AdminUserController::class, 'toggleAdmin']);
+    // Nommation/demission d'un administrateur : identite confirmee recentement,
+    // comme pour inviter ou retirer un administrateur.
+    Route::put('/users/{id}/toggle-admin', [AdminUserController::class, 'toggleAdmin'])->middleware('reauth');
 
     // Equipe d'administration : super administrateur uniquement (404 sinon).
     // Les actions qui donnent ou retirent des droits exigent une identite
