@@ -99,17 +99,15 @@ class FeexPayWebhookController extends Controller
             ]
         );
 
-        if (! $delivery->wasRecentlyCreated) {
+        // Un envoi dont le traitement a ete interrompu est repris : appliquer deux
+        // fois le meme statut est sans effet.
+        if (! $delivery->wasRecentlyCreated && $delivery->processed_at !== null) {
             return response()->json(['received' => true, 'duplicate' => true]);
         }
 
         try {
             $payment = $this->payments->handleProviderNotification($reference, $status, $payload);
         } catch (Throwable $exception) {
-            // On libere le delivery_id pour qu'une nouvelle tentative FeexPay
-            // puisse retraiter l'evenement.
-            $delivery->delete();
-
             Log::error('FeexPay webhook : echec du traitement.', [
                 'delivery_id' => $deliveryId,
                 'reference' => $reference,

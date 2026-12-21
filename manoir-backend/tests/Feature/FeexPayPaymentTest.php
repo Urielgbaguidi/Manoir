@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\ManoirNotificationMail;
 use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
@@ -195,6 +196,25 @@ class FeexPayPaymentTest extends TestCase
         $this->verifier($paymentId)->assertStatus(422);
 
         $this->assertSame(0, StayVoucher::count());
+    }
+
+    public function test_en_live_un_succes_sans_notre_reference_est_a_verifier_par_l_administration(): void
+    {
+        config(['mail.admin_notification_address' => 'equipe@example.com']);
+        $this->enLive();
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->fakeStatut($paymentId, 'SUCCESSFUL', ['callback_info' => null]);
+
+        $this->verifier($paymentId)->assertOk()->assertJsonPath('payment.status', 'pending');
+        $this->verifier($paymentId)->assertOk();
+
+        $this->assertSame(0, StayVoucher::count());
+        $this->assertSame('REFERENCE_MISSING', Payment::sole()->provider_status);
+        $this->assertNotSame('SEJOUR_PAYE', $this->reservation->fresh()->status);
+        // Une seule alerte, meme si le client recharge la page.
+        $this->assertCount(1, Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('equipe@example.com')
+            && str_contains($mail->mailSubject, 'Paiement à vérifier')
+            && $mail->details['Transaction à vérifier'] === 'fp-ref-1'));
     }
 
     public function test_en_live_un_montant_inferieur_ne_valide_pas_le_paiement(): void

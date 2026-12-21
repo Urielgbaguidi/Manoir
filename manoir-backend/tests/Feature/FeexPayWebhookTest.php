@@ -10,6 +10,7 @@ use App\Models\Room;
 use App\Models\StayVoucher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -283,6 +284,101 @@ class FeexPayWebhookTest extends TestCase
 
         $this->assertSame(1, StayVoucher::count());
         $this->assertSame(1, FeexPayWebhookDelivery::count());
+    }
+
+    public function test_un_envoi_interrompu_est_repris_au_nouvel_essai_de_feexpay(): void
+    {
+        FeexPayWebhookDelivery::create([
+            'delivery_id' => 'envoi-interrompu',
+            'reference' => 'fp-ref-webhook',
+            'status' => 'SUCCESSFUL',
+            'received_at' => now()->subMinutes(2),
+        ]);
+
+        $this->sendWebhook($this->payload(), ['delivery_id' => 'envoi-interrompu'])
+            ->assertOk()
+            ->assertJsonPath('payment_id', $this->payment->id);
+
+        $this->assertSame(Payment::STATUS_SUCCESS, $this->payment->fresh()->status);
+        $this->assertNotNull(FeexPayWebhookDelivery::sole()->processed_at);
+    }
+
+    public function test_un_succes_annonce_apres_un_echec_confirme_le_sejour(): void
+    {
+        $this->sendWebhook($this->payload(['status' => 'TIMEOUT']))->assertOk();
+        $this->assertSame(Payment::STATUS_FAILED, $this->payment->fresh()->status);
+
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $this->assertSame(Payment::STATUS_SUCCESS, $this->payment->fresh()->status);
+        $this->assertSame('SEJOUR_PAYE', $this->reservation->fresh()->status);
+        $this->assertSame(1, StayVoucher::count());
+    }
+
+    public function test_le_second_essai_reussi_du_client_confirme_le_sejour(): void
+    {
+        $this->payment->forceFill(['provider_reference' => 'fp-premier-essai'])->save();
+
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $payment = $this->payment->fresh();
+        $this->assertSame(Payment::STATUS_SUCCESS, $payment->status);
+        $this->assertSame('fp-ref-webhook', $payment->provider_reference);
+    }
+
+    public function test_un_second_essai_refuse_ne_remplace_pas_la_transaction_suivie(): void
+    {
+        $this->payment->forceFill(['provider_reference' => 'fp-premier-essai'])->save();
+
+        $this->sendWebhook($this->payload(['status' => 'FAILED']))->assertOk();
+
+        $payment = $this->payment->fresh();
+        $this->assertSame(Payment::STATUS_PENDING, $payment->status);
+        $this->assertSame('fp-premier-essai', $payment->provider_reference);
+    }
+
+    public function test_un_client_qui_paie_deux_fois_est_signale_a_l_administration(): void
+    {
+        config(['mail.admin_notification_address' => 'equipe@example.com']);
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $this->sendWebhook($this->payload(['reference' => 'fp-second-paiement']))->assertOk();
+        $this->sendWebhook($this->payload(['reference' => 'fp-second-paiement']))->assertOk();
+
+        $this->assertSame('fp-ref-webhook', $this->payment->fresh()->provider_reference);
+        $this->assertSame(1, StayVoucher::count());
+        $this->assertCount(1, $this->alertesPourLaTransaction('fp-second-paiement'));
+    }
+
+    public function test_un_succes_sans_notre_reference_ne_confirme_rien_et_previent_l_administration(): void
+    {
+        config(['mail.admin_notification_address' => 'equipe@example.com']);
+        // Reference annoncee par un navigateur : elle ne prouve pas que ce paiement est le sien.
+        $this->payment->forceFill(['provider_reference' => 'fp-ref-webhook'])->save();
+
+        $this->sendWebhook($this->payload(['callback_info' => '']))->assertOk();
+
+        $this->assertSame(Payment::STATUS_PENDING, $this->payment->fresh()->status);
+        $this->assertSame(0, StayVoucher::count());
+        $this->assertCount(1, $this->alertesPourLaTransaction('fp-ref-webhook'));
+    }
+
+    public function test_un_rappel_sans_reference_d_un_paiement_deja_confirme_ne_previent_personne(): void
+    {
+        config(['mail.admin_notification_address' => 'equipe@example.com']);
+        $this->sendWebhook($this->payload())->assertOk();
+
+        $this->sendWebhook($this->payload(['callback_info' => '']))->assertOk();
+
+        $this->assertSame(Payment::STATUS_SUCCESS, $this->payment->fresh()->status);
+        $this->assertCount(0, $this->alertesPourLaTransaction('fp-ref-webhook'));
+    }
+
+    /** @return Collection<int, ManoirNotificationMail> */
+    private function alertesPourLaTransaction(string $reference): Collection
+    {
+        return Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('equipe@example.com')
+            && ($mail->details['Transaction à vérifier'] ?? null) === $reference);
     }
 
     public function test_un_evenement_duplique_avec_un_nouveau_delivery_id_ne_cree_pas_de_second_bon(): void
