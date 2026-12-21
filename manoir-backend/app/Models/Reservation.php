@@ -215,14 +215,6 @@ class Reservation extends Model
         return max(0, (int) $this->stay_amount - $alreadyPaid);
     }
 
-    /**
-     * La demande a ete validee par l'administration et le paiement est ouvert.
-     */
-    public function isAwaitingPayment(): bool
-    {
-        return $this->status === 'VALIDEE_PAIEMENT_REQUIS' && ! $this->isExpired();
-    }
-
     /** Delai depasse sans qu'aucun paiement ne soit en cours. */
     public function isExpired(): bool
     {
@@ -437,7 +429,6 @@ class Reservation extends Model
         }
 
         $hasOpenExtension = $this->extensions()
-            ->whereIn('status', StayExtension::OPEN_STATUSES)
             ->when($except, fn ($query) => $query->whereKeyNot($except->id))
             ->where(function ($query) {
                 $query->where('status', StayExtension::STATUS_PENDING)
