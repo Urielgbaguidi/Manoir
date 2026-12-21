@@ -1109,11 +1109,7 @@ class PaymentService
 
         // Le sejour paye (ou prolonge) doit apparaitre dans l'agenda de
         // l'appartement. Une panne de Google n'annule pas le paiement.
-        try {
-            $this->calendar->publier($reservation->loadMissing(['room', 'user']));
-        } catch (\Throwable $exception) {
-            Log::warning('Agenda Google non mis à jour après paiement : '.$exception->getMessage());
-        }
+        $this->calendar->reporterApresReponse($reservation);
 
         ReservationNotificationService::sendOnce(
             $reservation,

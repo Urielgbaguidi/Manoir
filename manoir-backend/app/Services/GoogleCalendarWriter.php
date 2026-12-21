@@ -21,6 +21,12 @@ class GoogleCalendarWriter
      */
     private const COULEURS = [1 => '4', 2 => '6', 3 => '5', 4 => '10', 5 => '9', 6 => '3', 7 => '1', 8 => '8'];
 
+    /** Sejours payes : ils figurent dans l'agenda. */
+    private const STATUTS_PUBLIES = ['CONFIRMEE', 'SEJOUR_PAYE'];
+
+    /** Reservations qui ne bloquent plus l'appartement. */
+    private const STATUTS_RETIRES = ['ANNULEE', 'REMBOURSEE', 'REFUSEE', 'EXPIREE'];
+
     public function __construct(private GoogleCalendarClient $client) {}
 
     /**
@@ -30,6 +36,28 @@ class GoogleCalendarWriter
     public function estActif(): bool
     {
         return config('calendar_sync.write.enabled', true) && $this->client->estConfigure();
+    }
+
+    /**
+     * Reporte la reservation dans l'agenda une fois la reponse envoyee : le
+     * client n'attend pas Google. En cas de panne, la synchronisation rattrape.
+     *
+     * La reservation est relue a ce moment-la : elle a pu etre annulee ou deja
+     * publiee entre-temps, et un ancien etat laisserait un evenement en trop.
+     */
+    public function reporterApresReponse(Reservation $reservation): void
+    {
+        $id = $reservation->id;
+
+        defer(function () use ($id): void {
+            $actuelle = Reservation::with(['room', 'user'])->find($id);
+
+            match (true) {
+                in_array($actuelle?->status, self::STATUTS_PUBLIES, true) => $this->publier($actuelle),
+                in_array($actuelle?->status, self::STATUTS_RETIRES, true) => $this->retirer($actuelle),
+                default => null,
+            };
+        }, always: true);
     }
 
     /**
@@ -96,7 +124,7 @@ class GoogleCalendarWriter
         }
 
         $oubliees = Reservation::query()
-            ->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE'])
+            ->whereIn('status', self::STATUTS_PUBLIES)
             ->where(fn ($query) => $query->whereNull('google_event_id')->orWhereNull('google_synced_at'))
             // Le passe n'a plus besoin d'apparaitre : il ne bloque plus rien.
             ->whereDate('check_out', '>=', now()->toDateString())
@@ -164,7 +192,7 @@ class GoogleCalendarWriter
         $retires = 0;
 
         Reservation::query()
-            ->whereIn('status', ['ANNULEE', 'REMBOURSEE', 'REFUSEE', 'EXPIREE'])
+            ->whereIn('status', self::STATUTS_RETIRES)
             ->whereNotNull('google_event_id')
             ->with('room')
             ->get()

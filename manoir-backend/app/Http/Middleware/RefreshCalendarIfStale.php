@@ -41,22 +41,6 @@ class RefreshCalendarIfStale
             $this->sync->actualiserApresReponse($ageParDefaut);
         }
 
-        return $this->annoncerTaille($next($request));
-    }
-
-    /**
-     * Sans PHP-FPM (`php artisan serve`), la connexion reste ouverte jusqu'a la
-     * fin du travail differe. La taille annoncee permet au navigateur d'utiliser
-     * la reponse sans attendre cette fermeture.
-     */
-    private function annoncerTaille(Response $response): Response
-    {
-        $contenu = $response->getContent();
-
-        if (is_string($contenu) && ! ini_get('zlib.output_compression')) {
-            $response->headers->set('Content-Length', (string) strlen($contenu));
-        }
-
-        return $response;
+        return $next($request);
     }
 }

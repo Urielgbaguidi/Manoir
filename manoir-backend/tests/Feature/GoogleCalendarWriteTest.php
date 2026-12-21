@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomBlock;
@@ -9,9 +10,12 @@ use App\Models\User;
 use App\Services\CalendarSyncService;
 use App\Services\GoogleCalendarWriter;
 use App\Services\IcalParser;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
@@ -277,6 +281,84 @@ class GoogleCalendarWriteTest extends TestCase
 
         // La reservation reste confirmee : le client a paye, cela prime.
         $this->assertSame('CONFIRMEE', $this->reservation->fresh()->status);
+    }
+
+    /**
+     * Nombre d'appels a Google deja partis quand la reponse est prete.
+     */
+    private function compterLesAppelsAvantReponse(?int &$avant): void
+    {
+        Event::listen(RequestHandled::class, function () use (&$avant): void {
+            $avant = Http::recorded(fn ($requete) => str_contains($requete->url(), 'googleapis.com'))->count();
+        });
+    }
+
+    public function test_l_annulation_repond_avant_de_retirer_l_evenement(): void
+    {
+        Mail::fake();
+        $this->reservation->forceFill(['google_event_id' => 'evt123'])->save();
+        Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
+        $this->compterLesAppelsAvantReponse($avant);
+
+        $reponse = $this->actingAsJwt($this->reservation->user)
+            ->postJson("/api/reservations/{$this->reservation->id}/cancel", ['reason' => 'Voyage reporté'])
+            ->assertOk();
+
+        // Sans cet en-tete, `php artisan serve` ferait attendre le client quand meme.
+        $reponse->assertHeader('Content-Length', (string) strlen($reponse->getContent()));
+        $this->assertSame(0, $avant);
+        Http::assertSent(fn ($requete) => $requete->method() === 'DELETE' && str_contains($requete->url(), '/events/evt123'));
+        $this->assertNull($this->reservation->fresh()->google_event_id);
+    }
+
+    public function test_le_paiement_verifie_repond_avant_de_publier_le_sejour(): void
+    {
+        Mail::fake();
+        config(['feexpay.mode' => 'LIVE', 'feexpay.base_url' => 'https://api-v2.feexpay.me']);
+        $this->reservation->update([
+            'status' => 'VALIDEE_PAIEMENT_REQUIS',
+            'stay_amount' => 90000,
+            'approved_at' => now(),
+            'payment_deadline' => now()->addHours(12),
+        ]);
+        $paiement = Payment::create([
+            'reservation_id' => $this->reservation->id,
+            'payment_method' => 'widget',
+            'provider' => 'feexpay',
+            'transaction_id' => 'MANOIRAGENDA1',
+            'payment_type' => Payment::TYPE_STAY,
+            'status' => Payment::STATUS_PENDING,
+            'amount' => 90000,
+        ]);
+        Http::fake([
+            'www.googleapis.com/*' => Http::response(['id' => 'evt123', 'iCalUID' => 'evt123@google.com']),
+            'api-v2.feexpay.me/*' => Http::response([
+                'reference' => 'fp-1',
+                'status' => 'SUCCESSFUL',
+                'amount' => 90000,
+                'callback_info' => ['manoir_payment' => 'MANOIRAGENDA1'],
+            ]),
+        ]);
+        $this->compterLesAppelsAvantReponse($avant);
+
+        $this->actingAsJwt($this->reservation->user)
+            ->postJson("/api/payments/{$paiement->id}/verify", ['transaction_id' => 'fp-1'])
+            ->assertOk();
+
+        $this->assertSame(0, $avant);
+        $this->assertSame('SEJOUR_PAYE', $this->reservation->fresh()->status);
+        $this->assertSame('evt123', $this->reservation->fresh()->google_event_id);
+    }
+
+    public function test_un_sejour_annule_avant_le_report_n_est_pas_publie(): void
+    {
+        Http::fake(['www.googleapis.com/*' => Http::response(['id' => 'evt123'])]);
+
+        app(GoogleCalendarWriter::class)->reporterApresReponse($this->reservation);
+        Reservation::whereKey($this->reservation->id)->update(['status' => 'ANNULEE']);
+        defer()->invoke();
+
+        Http::assertNothingSent();
     }
 
     public function test_sans_cle_de_compte_de_service_rien_n_est_envoye(): void

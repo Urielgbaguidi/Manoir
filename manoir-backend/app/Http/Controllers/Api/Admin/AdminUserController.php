@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminTableRequest;
 use App\Models\User;
+use App\Services\Auth\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -17,6 +18,8 @@ use Illuminate\Support\Facades\Gate;
  */
 class AdminUserController extends Controller
 {
+    public function __construct(private readonly SecurityLogger $securityLogger) {}
+
     /**
      * Liste paginee, triable et filtrable cote serveur (DataTables).
      */
@@ -72,6 +75,10 @@ class AdminUserController extends Controller
         }
 
         $user->forceFill(['is_admin' => ! $user->is_admin])->save();
+        $this->securityLogger->warning(
+            $user->is_admin ? 'admin.granted' : 'admin.revoked',
+            ['user_id' => $user->id, 'by' => $request->user()->id]
+        );
 
         return response()->json([
             'message' => 'Statut utilisateur mis à jour avec succès.',
