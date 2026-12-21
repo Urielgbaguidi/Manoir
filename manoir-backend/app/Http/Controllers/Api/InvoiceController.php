@@ -13,23 +13,41 @@ class InvoiceController extends Controller
 {
     public function show(Request $request, string $paymentId): JsonResponse
     {
-        $payment = Payment::with(['reservation.user', 'reservation.room'])
+        $payment = Payment::with(['reservation.user', 'reservation.room', 'stayExtension'])
             ->whereHas('reservation', function ($query) use ($request) {
                 $query->where('user_id', $request->user()->id);
             })
             ->findOrFail($paymentId);
 
+        // Une facture prouve un paiement : rien pour un essai en attente, en
+        // echec ou a rembourser.
+        if ($payment->status !== Payment::STATUS_SUCCESS) {
+            return response()->json([
+                'message' => 'La facture sera disponible après la confirmation de votre paiement.',
+            ], 422);
+        }
+
         $reservation = $payment->reservation;
         $user = $reservation->user;
         $room = $reservation->room;
-        $nights = $reservation->nightsCount();
+        $extension = $payment->stayExtension;
+        // Seulement les nuits reglees par ce paiement : une prolongation repousse
+        // le depart de la reservation.
+        $periodStart = $extension->previous_check_out ?? $reservation->check_in;
+        $periodEnd = $extension->requested_check_out ?? $reservation->initialCheckOut();
+        $nights = max(1, (int) $periodStart->diffInDays($periodEnd));
         $category = RoomCategory::where('type', $reservation->category_type ?: $room->type)->first();
         $roomLabel = $this->formatApartmentLabel($room, $category);
         $isDeposit = $payment->payment_type === 'deposit';
+        $paymentLabel = match (true) {
+            $isDeposit => 'Acompte de réservation',
+            $extension !== null => 'Prolongation de séjour',
+            default => 'Séjour',
+        };
         $total = (int) $payment->amount;
         $unitPrice = $isDeposit
             ? (int) $reservation->deposit_daily_rate
-            : ($nights > 0 ? (int) round($total / $nights) : 0);
+            : (int) round($total / $nights);
         $quantity = $isDeposit && $unitPrice > 0
             ? (int) round($total / $unitPrice)
             : $nights;
@@ -37,8 +55,8 @@ class InvoiceController extends Controller
         return response()->json([
             'invoice' => [
                 'invoice_number' => $payment->invoice_number,
-                'invoice_date' => $payment->paid_at ? $payment->paid_at->format('d/m/Y H:i') : now()->format('d/m/Y H:i'),
-                'payment_type' => $isDeposit ? 'Acompte de réservation' : 'Séjour',
+                'invoice_date' => ($payment->paid_at ?? $payment->updated_at)->format('d/m/Y H:i'),
+                'payment_type' => $paymentLabel,
                 'payment_method' => match ($payment->method) {
                     PaymentChannel::METHOD_CARD => 'Carte',
                     PaymentChannel::METHOD_MOBILE => 'Mobile',
@@ -47,11 +65,10 @@ class InvoiceController extends Controller
                 },
                 'transaction_id' => $payment->transaction_id,
                 'hotel' => [
-                    'name' => 'LE MANOIR',
+                    'name' => mb_strtoupper((string) config('manoir.name')),
                     'tagline' => 'Ce lieu a été façonné par des mains, porté par des cœurs...',
-                    'address' => 'Cotonou, Bénin',
-                    'phone' => '+229 01 00 00 00 00',
-                    'email' => 'contact@manoir.com',
+                    'address' => config('manoir.address'),
+                    'phone' => implode(' / ', config('manoir.phones', [])),
                 ],
                 'client' => [
                     'name' => $user->name,
@@ -61,13 +78,13 @@ class InvoiceController extends Controller
                 'reservation' => [
                     'room_name' => $roomLabel,
                     'room_type' => $reservation->category_type ?: $room->type,
-                    'check_in' => $reservation->check_in->format('d/m/Y'),
-                    'check_out' => $reservation->check_out->format('d/m/Y'),
+                    'check_in' => $periodStart->format('d/m/Y'),
+                    'check_out' => $periodEnd->format('d/m/Y'),
                     'nights' => $nights,
                     'guests' => $reservation->guests,
                 ],
                 'pricing' => [
-                    'description' => $isDeposit ? 'Acompte de réservation' : 'Frais de séjour',
+                    'description' => $paymentLabel === 'Séjour' ? 'Frais de séjour' : $paymentLabel,
                     'unit_price' => $unitPrice,
                     'quantity' => $quantity,
                     'quantity_label' => $isDeposit ? 'Nombre de jours' : 'Nombre de nuits',

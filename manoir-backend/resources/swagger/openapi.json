@@ -1294,7 +1294,15 @@
                         }
                     },
                     "401": {"$ref": "#/components/responses/Unauthorized"},
-                    "404": {"$ref": "#/components/responses/NotFound"}
+                    "404": {"$ref": "#/components/responses/NotFound"},
+                    "422": {
+                        "description": "Paiement non confirmé : aucune facture.",
+                        "content": {
+                            "application/json": {
+                                "schema": {"$ref": "#/components/schemas/MessageResponse"}
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -2737,8 +2745,7 @@
                                     "name": {"type": "string"},
                                     "tagline": {"type": "string"},
                                     "address": {"type": "string"},
-                                    "phone": {"type": "string"},
-                                    "email": {"type": "string", "format": "email"}
+                                    "phone": {"type": "string"}
                                 }
                             },
                             "client": {

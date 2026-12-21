@@ -17,7 +17,6 @@ interface InvoiceData {
     tagline: string;
     address: string;
     phone: string;
-    email: string;
   };
   client: {
     name: string;
@@ -206,22 +205,6 @@ export default function InvoicePage() {
                     </svg>
                     {invoice.hotel.phone}
                   </p>
-                  <p className="flex items-center gap-2">
-                    <svg
-                      className="w-4 h-4 text-amber-600"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-                      />
-                    </svg>
-                    {invoice.hotel.email}
-                  </p>
                 </div>
               </div>
             </div>
@@ -390,7 +373,6 @@ export default function InvoicePage() {
           <p className="text-xs opacity-90">
             Le Manoir - {invoice.hotel.address} - {invoice.hotel.phone}
           </p>
-          <p className="text-xs opacity-90 mt-1">{invoice.hotel.email}</p>
         </div>
       </div>
 
