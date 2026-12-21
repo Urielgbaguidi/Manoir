@@ -121,17 +121,6 @@ class AdminReservationController extends Controller
             ], 422);
         }
 
-        // L'arrivee du jour meme est acceptee : c'est le cas courant d'un
-        // appartement qui se libere le matin et se reloue le soir. Seule une
-        // date deja passee condamne la demande.
-        if ($reservation->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
-            $reservation->update(['status' => 'EXPIREE']);
-
-            return response()->json([
-                'message' => 'La date d\'arrivée est déjà passée. Cette demande a expiré et ne peut plus être confirmée.',
-            ], 422);
-        }
-
         $category = RoomCategory::where('type', $reservation->category_type ?: $reservation->room->type)->first();
 
         if (! $category) {
@@ -162,6 +151,17 @@ class AdminReservationController extends Controller
 
             if ($locked->status !== 'EN_ATTENTE') {
                 return response()->json(['message' => 'Cette demande ne peut plus être confirmée.'], 422);
+            }
+
+            // L'arrivee du jour meme est acceptee : c'est le cas courant d'un
+            // appartement qui se libere le matin et se reloue le soir. Seule une
+            // date deja passee condamne la demande.
+            if ($locked->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
+                $locked->update(['status' => 'EXPIREE']);
+
+                return response()->json([
+                    'message' => 'La date d\'arrivée est déjà passée. Cette demande a expiré et ne peut plus être confirmée.',
+                ], 422);
             }
 
             $checkIn = $locked->check_in->toDateString();

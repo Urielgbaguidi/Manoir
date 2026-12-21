@@ -113,6 +113,32 @@ class ConcurrentDecisionTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_l_expiration_d_une_arrivee_passee_n_ecrase_pas_l_annulation_du_client(): void
+    {
+        $reservation = $this->reservation('EN_ATTENTE', -1);
+        $this->modifierApresLaPremiereLecture(Reservation::class, ['status' => 'ANNULEE']);
+
+        $this->actingAsJwt($this->admin)
+            ->postJson("/api/admin/reservations/{$reservation->id}/approve")
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('reservations', ['id' => $reservation->id, 'status' => 'ANNULEE']);
+    }
+
+    public function test_une_demande_dont_le_client_vient_de_repousser_l_arrivee_n_expire_pas(): void
+    {
+        $reservation = $this->reservation('EN_ATTENTE', -1);
+        $this->modifierApresLaPremiereLecture(Reservation::class, [
+            'check_in' => now()->addDays(10)->toDateString(),
+            'check_out' => now()->addDays(12)->toDateString(),
+        ]);
+
+        $this->actingAsJwt($this->admin)
+            ->postJson("/api/admin/reservations/{$reservation->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('reservation.status', 'VALIDEE_PAIEMENT_REQUIS');
+    }
+
     public function test_la_validation_controle_les_dates_que_le_client_vient_de_choisir(): void
     {
         // Tous les appartements de la categorie sont pris dans 30 jours.
