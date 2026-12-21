@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 import { Images, Mail, RotateCw } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import ReviewScore from "@/components/rooms/ReviewScore";
 import {
   categoryPrice,
   formatPrice,
@@ -81,17 +82,20 @@ export default function RoomsPage() {
                       <p className="mt-2 text-base leading-7 text-cream/75">
                         {category.short_description}
                       </p>
-                      <div className="mt-auto flex items-end justify-between gap-4 pt-6">
-                        <p className="text-sm text-cream/70">
-                          {price.varies ? "Par nuit, à partir de" : "Prix par nuit"}
-                          <span className="block whitespace-nowrap font-display text-2xl font-semibold tabular-nums text-cream">
-                            {formatPrice(price.from)}
+                      <div className="mt-auto pt-5">
+                        <ReviewScore score={category.score} />
+                        <div className="mt-5 flex items-end justify-between gap-4">
+                          <p className="text-sm text-cream/70">
+                            {price.varies ? "Par nuit, à partir de" : "Prix par nuit"}
+                            <span className="block whitespace-nowrap font-display text-2xl font-semibold tabular-nums text-cream">
+                              {formatPrice(price.from)}
+                            </span>
+                          </p>
+                          <span className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-gold px-5 text-sm font-semibold text-night transition-colors group-hover:bg-gold-light">
+                            <Images size={16} aria-hidden />
+                            Voir les photos
                           </span>
-                        </p>
-                        <span className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-gold px-5 text-sm font-semibold text-night transition-colors group-hover:bg-gold-light">
-                          <Images size={16} aria-hidden />
-                          Voir les photos
-                        </span>
+                        </div>
                       </div>
                     </Link>
                   );

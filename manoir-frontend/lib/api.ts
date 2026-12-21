@@ -111,6 +111,8 @@ export interface Room {
   status: string;
   /** Present dans les categories et dans la liste de l'administration. */
   availability?: RoomAvailability;
+  /** Note des voyageurs, presente dans les categories ; null sans avis. */
+  score?: ReviewSummary | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,6 +131,8 @@ export interface RoomCategory {
   images: string[];
   videos: string[];
   units?: Room[];
+  /** Note de tous les appartements de la categorie ; null sans avis. */
+  score?: ReviewSummary | null;
   created_at: string;
   updated_at: string;
 }
@@ -207,19 +211,27 @@ export interface Review {
   reservation?: Pick<Reservation, "id" | "check_in" | "check_out" | "created_at">;
 }
 
-/** Avis publié sur la page d'un appartement (auteur : prénom et initiale). */
+/** Avis publié sur la page d'un appartement (auteur : prénom, initiale et pays). */
 export interface PublicReview {
   id: number;
   rating: number;
   comment: string;
   author: string;
+  /** Pays de résidence, code ISO à deux lettres. */
+  country?: string | null;
   stayed_on: string | null;
   created_at: string | null;
 }
 
-export interface RoomReviews {
+/** Note moyenne sur 5 et nombre d'avis publies. */
+export interface ReviewSummary {
   average: number;
   count: number;
+}
+
+export interface RoomReviews extends ReviewSummary {
+  /** Nombre d'avis pour chaque note, de 5 a 1. */
+  distribution: { rating: number; count: number }[];
   reviews: PublicReview[];
 }
 

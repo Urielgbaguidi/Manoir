@@ -6,9 +6,9 @@ import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { useToast } from "@/context/ToastContext";
 import { api, type Reservation, type Review } from "@/lib/api";
 import { formatStayPeriod, reservationTitle } from "@/lib/reservationDisplay";
+import { RATING_LABELS } from "@/lib/reviews";
 import { cn } from "@/lib/utils";
 
-const RATING_LABELS = ["Très décevant", "Décevant", "Correct", "Très bien", "Excellent"];
 const MIN_COMMENT = 10;
 const MAX_COMMENT = 1000;
 
@@ -146,8 +146,8 @@ export default function ReviewModal({
           </label>
 
           <p className="text-xs leading-5 text-[#7A6B5D]">
-            Votre avis sera publié sur la page de l&apos;appartement avec votre prénom et
-            l&apos;initiale de votre nom.
+            Votre avis sera publié sur la page de l&apos;appartement avec votre prénom,
+            l&apos;initiale de votre nom et votre pays.
           </p>
 
           {error && <p className="text-xs font-semibold text-[#B5432A]">{error}</p>}

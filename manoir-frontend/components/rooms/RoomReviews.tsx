@@ -1,20 +1,23 @@
 "use client";
 
-import { MessageSquareQuote, Star } from "lucide-react";
-import { useEffect, useState } from "react";
+import { MessageSquareText, Star } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import ReviewModal from "@/components/reservations/ReviewModal";
+import ReviewCarousel from "@/components/rooms/ReviewCarousel";
+import ReviewScore from "@/components/rooms/ReviewScore";
+import ReviewsWindow from "@/components/rooms/ReviewsWindow";
 import { useAuth } from "@/context/AuthContext";
-import { api, type Reservation, type RoomReviews as RoomReviewsData } from "@/lib/api";
+import {
+  api,
+  type Reservation,
+  type ReviewSummary,
+  type RoomReviews as RoomReviewsData
+} from "@/lib/api";
 import { loadWithMemory, recall } from "@/lib/memoryCache";
 import { formatStayPeriod } from "@/lib/reservationDisplay";
 
-const monthYear = (iso: string | null) =>
-  iso
-    ? new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString("fr-FR", {
-        month: "long",
-        year: "numeric"
-      })
-    : null;
+/** Avis présentés en cartes ; la fenêtre les montre tous. */
+const CAROUSEL_REVIEWS = 12;
 
 function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
   return (
@@ -34,19 +37,30 @@ function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
 }
 
 /**
- * Avis publiés sur un appartement : note moyenne et commentaires des
- * clients qui y ont séjourné (prénom et initiale du nom).
+ * Avis publiés sur un appartement : note moyenne et commentaires des clients
+ * qui y ont séjourné, en cartes. Une fenêtre donne le détail de tous les avis.
  *
  * Le client connecté dont un séjour dans cet appartement est terminé donne
  * (ou modifie) ici son avis, un par séjour.
  */
-export default function RoomReviews({ slug }: { slug: string }) {
+export default function RoomReviews({
+  slug,
+  onScore
+}: {
+  slug: string;
+  /** Note relue au serveur, pour que le reste de la page l'affiche aussi. */
+  onScore?: (score: ReviewSummary) => void;
+}) {
   const { user, isAdmin } = useAuth();
   const [data, setData] = useState<RoomReviewsData | null>(() => recall(`avis:${slug}`) ?? null);
   const [failed, setFailed] = useState(false);
   const [reload, setReload] = useState(0);
   const [myStays, setMyStays] = useState<Reservation[]>([]);
   const [reviewing, setReviewing] = useState<Reservation | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [startAt, setStartAt] = useState<number | null>(null);
+  const notifyScore = useRef(onScore);
+  notifyScore.current = onScore;
 
   useEffect(() => {
     let active = true;
@@ -55,7 +69,9 @@ export default function RoomReviews({ slug }: { slug: string }) {
       `avis:${slug}`,
       () => api.getRoomReviews(slug),
       (result, fresh) => {
-        if (active && fresh) setData(result);
+        if (!active || !fresh) return;
+        setData(result);
+        notifyScore.current?.({ average: result.average, count: result.count });
       }
     ).catch(() => active && setFailed(true));
     return () => {
@@ -64,7 +80,10 @@ export default function RoomReviews({ slug }: { slug: string }) {
   }, [slug, reload]);
 
   // Nouvel appartement affiché : pas d'avis de l'appartement précédent.
-  useEffect(() => setData(recall(`avis:${slug}`) ?? null), [slug]);
+  useEffect(() => {
+    setData(recall(`avis:${slug}`) ?? null);
+    setListOpen(false);
+  }, [slug]);
 
   // Séjours terminés du client dans cet appartement.
   const userId = user?.id;
@@ -84,26 +103,36 @@ export default function RoomReviews({ slug }: { slug: string }) {
     };
   }, [slug, userId, isAdmin]);
 
+  const openList = (id: number | null) => {
+    setStartAt(id);
+    setListOpen(true);
+  };
+
   // Un incident de chargement ne doit pas encombrer la page de l'appartement.
   if (failed) return null;
 
   return (
-    <section className="space-y-4" aria-busy={data === null}>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 className="flex items-center gap-2 font-display text-xl font-bold text-cream">
-          <MessageSquareQuote size={20} />
-          Avis des voyageurs
-        </h2>
+    <section
+      id="avis"
+      className="mt-16 scroll-mt-20 space-y-8 border-t border-gold/15 pt-12"
+      aria-busy={data === null}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
+        <div>
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-cream">
+            Avis des voyageurs
+          </h2>
+          <ReviewScore score={data} className="mt-4" />
+        </div>
         {data && data.count > 0 && (
-          <div className="flex items-center gap-3">
-            <Stars rating={data.average} size={17} />
-            <span className="text-sm text-cream/70">
-              <strong className="font-semibold text-cream">
-                {data.average.toLocaleString("fr-FR", { minimumFractionDigits: 1 })}
-              </strong>{" "}
-              sur 5, {data.count} avis
-            </span>
-          </div>
+          <button
+            type="button"
+            onClick={() => openList(null)}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-current px-6 text-sm font-semibold text-cream transition-colors hover:bg-white/10"
+          >
+            {data.count > 1 ? `Lire les ${data.count} avis` : "Lire l'avis"}
+            <MessageSquareText size={16} aria-hidden />
+          </button>
         )}
       </div>
 
@@ -149,31 +178,29 @@ export default function RoomReviews({ slug }: { slug: string }) {
       />
 
       {data === null ? (
-        <div className="h-24 animate-pulse rounded-2xl bg-white/5" />
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>
+          <div className="h-56 rounded-xl bg-white/5 motion-safe:animate-pulse" />
+          <div className="hidden h-56 rounded-xl bg-white/5 motion-safe:animate-pulse sm:block" />
+          <div className="hidden h-56 rounded-xl bg-white/5 motion-safe:animate-pulse lg:block" />
+        </div>
       ) : data.count === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gold/20 bg-white/5 p-8 text-[15px] leading-6 text-cream/70">
+        <p className="max-w-2xl text-base leading-7 text-cream/75">
           Aucun avis pour le moment. Les voyageurs qui ont séjourné dans cet appartement peuvent
           donner leur avis sur cette page, une fois connectés.
-        </div>
+        </p>
       ) : (
-        <ul className="space-y-3">
-          {data.reviews.map((review) => (
-            <li key={review.id} className="rounded-2xl border border-gold/15 bg-white/5 p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-cream">{review.author}</p>
-                <Stars rating={review.rating} />
-              </div>
-              {monthYear(review.stayed_on) && (
-                <p className="mt-0.5 text-xs text-cream/50">
-                  Séjour en {monthYear(review.stayed_on)}
-                </p>
-              )}
-              <p className="mt-3 whitespace-pre-line text-[15px] leading-7 text-cream/80">
-                {review.comment}
-              </p>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ReviewCarousel
+            reviews={data.reviews.slice(0, CAROUSEL_REVIEWS)}
+            onOpen={(review) => openList(review.id)}
+          />
+          <ReviewsWindow
+            open={listOpen}
+            data={data}
+            startAt={startAt}
+            onClose={() => setListOpen(false)}
+          />
+        </>
       )}
     </section>
   );
