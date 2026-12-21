@@ -3,6 +3,7 @@
 namespace App\Services\Payments;
 
 use App\Models\StayVoucher;
+use App\Services\DocumentLogo;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
@@ -54,21 +55,12 @@ class StayVoucherPdf
             'unitPrice' => $unitPrice,
             'amount' => (int) $voucher->amount,
             'roomLabel' => $roomLabel,
-            'logoDataUri' => $this->logoDataUri(),
+            'logoDataUri' => DocumentLogo::dataUri(),
         ])->setPaper('a4', 'portrait')->output();
     }
 
     public function filename(StayVoucher $voucher): string
     {
         return 'Recu-de-paiement-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $voucher->number).'.pdf';
-    }
-
-    private function logoDataUri(): ?string
-    {
-        $path = resource_path('images/logo.jpg');
-
-        return is_readable($path)
-            ? 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path))
-            : null;
     }
 }

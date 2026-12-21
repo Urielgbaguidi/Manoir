@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
+use App\Services\DocumentLogo;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -117,22 +118,11 @@ class ReservationInvoicePdfController extends Controller
             'unitPrice' => $unitPrice,
             'amount' => $amount,
             'roomLabel' => $roomLabel,
-            'logoDataUri' => $this->logoDataUri(),
+            'logoDataUri' => DocumentLogo::dataUri(),
         ])->setPaper('a4', 'portrait');
 
         $safeNumber = preg_replace('/[^A-Za-z0-9_-]/', '-', (string) $documentNumber);
 
         return $pdf->download("Document-{$safeNumber}.pdf");
-    }
-
-    private function logoDataUri(): ?string
-    {
-        foreach ([public_path('assets/logo.jpg'), base_path('../manoir-frontend/public/assets/logo.jpg')] as $path) {
-            if (is_file($path) && is_readable($path)) {
-                return 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path));
-            }
-        }
-
-        return null;
     }
 }

@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Reservation;
+use App\Services\DocumentLogo;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 class AdminReservationReportController extends Controller
@@ -14,7 +16,7 @@ class AdminReservationReportController extends Controller
     {
         $data = $request->validate([
             'reservation_ids' => 'required|array|min:1|max:500',
-            'reservation_ids.*' => 'required|integer|distinct|exists:reservations,id',
+            'reservation_ids.*' => 'required|integer|distinct',
             'filter_label' => 'nullable|string|max:100',
             'search' => 'nullable|string|max:255',
             'date_from' => 'nullable|date_format:Y-m-d',
@@ -26,10 +28,15 @@ class AdminReservationReportController extends Controller
             ->get()
             ->keyBy('id');
 
+        // Une seule requete pour toute la liste, au lieu d'une par reservation.
+        if ($reservationsById->count() !== count($data['reservation_ids'])) {
+            throw ValidationException::withMessages([
+                'reservation_ids' => 'Une des réservations demandées n\'existe pas. Actualisez la liste puis réessayez.',
+            ]);
+        }
+
         $reservations = collect($data['reservation_ids'])
-            ->map(fn (int $id) => $reservationsById->get($id))
-            ->filter()
-            ->values();
+            ->map(fn (int $id) => $reservationsById->get($id));
 
         $exportedAt = now();
         $reference = 'RAP-'.$exportedAt->format('Ymd-His');
@@ -49,25 +56,9 @@ class AdminReservationReportController extends Controller
             'dateTo' => $data['date_to'] ?? null,
             'depositTotal' => $depositTotal,
             'stayTotal' => $stayTotal,
-            'logoDataUri' => $this->logoDataUri(),
+            'logoDataUri' => DocumentLogo::dataUri(),
         ])->setPaper('a4', 'landscape');
 
         return $pdf->download("rapport-reservations-{$exportedAt->format('Y-m-d-His')}.pdf");
-    }
-
-    private function logoDataUri(): ?string
-    {
-        $candidates = [
-            public_path('assets/logo.jpg'),
-            base_path('../manoir-frontend/public/assets/logo.jpg'),
-        ];
-
-        foreach ($candidates as $path) {
-            if (is_file($path) && is_readable($path)) {
-                return 'data:image/jpeg;base64,'.base64_encode((string) file_get_contents($path));
-            }
-        }
-
-        return null;
     }
 }
