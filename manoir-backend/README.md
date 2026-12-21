@@ -101,7 +101,6 @@ Mot de passe: password123
 ```text
 POST /api/register
 POST /api/login
-GET  /api/rooms
 GET  /api/rooms/{slug}
 GET  /api/room-categories
 GET  /api/room-categories/{category}
@@ -143,7 +142,6 @@ POST   /api/admin/reservations/{id}/reject
 POST   /api/admin/reservations/{id}/release-room
 POST   /api/admin/reservations/{id}/extension/approve
 POST   /api/admin/reservations/{id}/extension/reject
-POST   /api/admin/reservations/check-conflicts
 GET    /api/admin/room-categories
 PUT    /api/admin/room-categories/{category}
 POST   /api/admin/room-categories/{category}/media

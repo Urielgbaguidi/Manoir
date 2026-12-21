@@ -342,31 +342,6 @@ class Reservation extends Model
     }
 
     /**
-     * Solde restant apres l'acompte.
-     *
-     * L'acompte se deduit du sejour : le client verse d'abord un pourcentage,
-     * puis ce solde. Les deux additionnes font le prix du sejour, jamais plus.
-     */
-    public function balanceAmount(): int
-    {
-        return max(0, (int) $this->stay_amount - (int) $this->deposit_amount);
-    }
-
-    /**
-     * Part du sejour representee par l'acompte, pour l'affichage (« 30 % »).
-     */
-    public function depositPercentage(): int
-    {
-        $sejour = (int) $this->stay_amount;
-
-        if ($sejour <= 0) {
-            return 0;
-        }
-
-        return (int) round(((int) $this->deposit_amount / $sejour) * 100);
-    }
-
-    /**
      * Statuts pour lesquels le client n'a plus rien a faire ni a attendre.
      *
      * @var array<int, string>

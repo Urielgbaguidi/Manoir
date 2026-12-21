@@ -266,54 +266,6 @@
                 }
             }
         },
-        "/api/rooms": {
-            "get": {
-                "tags": ["Appartements"],
-                "summary": "Lister les appartements disponibles",
-                "description": "Sans `check_in`/`check_out`, renvoie les appartements au statut `available`. Avec les deux dates, filtre sur la disponibilité réelle.",
-                "operationId": "listRooms",
-                "parameters": [
-                    {
-                        "name": "type",
-                        "in": "query",
-                        "schema": {"$ref": "#/components/schemas/RoomType"}
-                    },
-                    {
-                        "name": "min_price",
-                        "in": "query",
-                        "schema": {"type": "integer", "minimum": 0}
-                    },
-                    {
-                        "name": "max_price",
-                        "in": "query",
-                        "schema": {"type": "integer", "minimum": 0}
-                    },
-                    {
-                        "name": "check_in",
-                        "in": "query",
-                        "schema": {"type": "string", "format": "date"}
-                    },
-                    {
-                        "name": "check_out",
-                        "in": "query",
-                        "schema": {"type": "string", "format": "date"}
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Liste des appartements.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "array",
-                                    "items": {"$ref": "#/components/schemas/Room"}
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/rooms/{slug}": {
             "get": {
                 "tags": ["Appartements"],
@@ -1730,53 +1682,6 @@
                     "401": {"$ref": "#/components/responses/Unauthorized"},
                     "403": {"$ref": "#/components/responses/Forbidden"},
                     "404": {"$ref": "#/components/responses/NotFound"},
-                    "422": {"$ref": "#/components/responses/ValidationError"}
-                }
-            }
-        },
-        "/api/admin/reservations/check-conflicts": {
-            "post": {
-                "tags": ["Administration"],
-                "summary": "Détecter les conflits de réservation",
-                "operationId": "adminCheckConflicts",
-                "security": [{"bearerAuth": []}],
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "required": ["category_type", "check_in", "check_out"],
-                                "properties": {
-                                    "category_type": {"$ref": "#/components/schemas/RoomCategoryType"},
-                                    "check_in": {"type": "string", "format": "date"},
-                                    "check_out": {"type": "string", "format": "date"},
-                                    "exclude_reservation_id": {"type": "integer", "nullable": true}
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Résultat de la détection.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "has_conflicts": {"type": "boolean"},
-                                        "conflicts": {
-                                            "type": "array",
-                                            "items": {"$ref": "#/components/schemas/Reservation"}
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "401": {"$ref": "#/components/responses/Unauthorized"},
-                    "403": {"$ref": "#/components/responses/Forbidden"},
                     "422": {"$ref": "#/components/responses/ValidationError"}
                 }
             }

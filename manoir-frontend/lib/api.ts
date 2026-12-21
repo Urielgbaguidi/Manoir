@@ -72,8 +72,7 @@ type RequestOptions = RequestInit & {
 };
 
 /** Appels en écriture qui ne changent aucune donnée affichée par les pages. */
-const HARMLESS_WRITES =
-  /check-availability|check-conflicts|^\/notifications\/|^\/auth\/reauthenticate/;
+const HARMLESS_WRITES = /check-availability|^\/notifications\/|^\/auth\/reauthenticate/;
 
 function changesData(endpoint: string, options: RequestOptions): boolean {
   const method = (options.method || "GET").toUpperCase();
@@ -744,24 +743,6 @@ class ApiClient {
     return { blob: await response.blob(), filename };
   }
 
-  async getRooms(params?: {
-    type?: string;
-    min_price?: number;
-    max_price?: number;
-    check_in?: string;
-    check_out?: string;
-  }): Promise<Room[]> {
-    const queryParams = new URLSearchParams();
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined) queryParams.append(key, String(value));
-      });
-    }
-    const query = queryParams.toString();
-    return this.request<Room[]>(`/rooms${query ? `?${query}` : ""}`);
-  }
-
-  /** Avis visibles d'un appartement, avec la note moyenne. */
   async getRoomReviews(slug: string): Promise<RoomReviews> {
     return this.request<RoomReviews>(`/rooms/${slug}/reviews`);
   }
