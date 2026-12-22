@@ -6,6 +6,14 @@
     $designation ??= 'Location';
     $periodStart ??= $reservation->check_in;
     $periodEnd ??= $reservation->check_out;
+    // Lignes du tableau : une par defaut, une par prolongation sur la facture du sejour.
+    $lines ??= [[
+        'designation' => $designation,
+        'detail' => $roomLabel,
+        'quantity' => $quantity,
+        'unit_price' => $unitPrice,
+        'amount' => $amount,
+    ]];
 
     $money = fn (int $value): string => number_format($value, 0, ',', '.');
 
@@ -115,16 +123,18 @@
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td>1</td>
-                <td class="designation">
-                    <strong>{{ $designation }}</strong> {{ $roomLabel }}
-                </td>
-                <td>1</td>
-                <td>{{ $quantity }}</td>
-                <td>{{ $money($unitPrice) }}</td>
-                <td>{{ $money($amount) }}</td>
-            </tr>
+            @foreach ($lines as $index => $line)
+                <tr>
+                    <td>{{ $index + 1 }}</td>
+                    <td class="designation">
+                        <strong>{{ $line['designation'] }}</strong> {{ $line['detail'] }}
+                    </td>
+                    <td>1</td>
+                    <td>{{ $line['quantity'] }}</td>
+                    <td>{{ $money($line['unit_price']) }}</td>
+                    <td>{{ $money($line['amount']) }}</td>
+                </tr>
+            @endforeach
             <tr>
                 <td colspan="2" class="total-label"><strong>Prix Total</strong></td>
                 <td></td>

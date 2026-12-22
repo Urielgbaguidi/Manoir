@@ -117,6 +117,15 @@ class Reservation extends Model
         return $this->hasMany(StayVoucher::class)->orderBy('issued_at');
     }
 
+    /**
+     * Facture du sejour. Une prolongation payee la met a jour (montant cumule,
+     * une ligne par prolongation) au lieu d'en emettre une nouvelle.
+     */
+    public function stayVoucher(): HasOne
+    {
+        return $this->hasOne(StayVoucher::class)->whereNull('stay_extension_id');
+    }
+
     public function review(): HasOne
     {
         return $this->hasOne(Review::class);

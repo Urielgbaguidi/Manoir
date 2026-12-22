@@ -28,6 +28,7 @@ class AdminPaymentController extends Controller
                 'reservation:id,user_id,room_id,category_type,check_in,check_out,status,created_at',
                 'reservation.user:id,name,email',
                 'reservation.room:id,name,type,apartment_number',
+                'reservation.stayVoucher',
                 'voucher',
             ])
             ->when($statuses, fn ($q) => $q->whereIn('status', $statuses))
@@ -40,6 +41,7 @@ class AdminPaymentController extends Controller
                 ->where('transaction_id', 'like', $term)
                 ->orWhere('provider_reference', 'like', $term)
                 ->orWhereHas('voucher', fn ($q) => $q->where('number', 'like', $term))
+                ->orWhere('invoice_number', 'like', $term)
                 ->orWhereHas('reservation', fn ($q) => $q->matchingSearch($search, $term)));
         }
 
@@ -49,8 +51,17 @@ class AdminPaymentController extends Controller
             'status' => 'status',
         ], 'date');
 
-        return response()->json(
-            $query->orderBy($sort === 'date' ? $date : $sort, $request->direction())->orderByDesc('id')->paginate($request->perPage())
-        );
+        $page = $query->orderBy($sort === 'date' ? $date : $sort, $request->direction())
+            ->orderByDesc('id')
+            ->paginate($request->perPage());
+
+        // Une prolongation payee n'a pas de bon a elle : sa facture est celle
+        // du sejour, mise a jour.
+        $page->getCollection()->each(function (Payment $payment): void {
+            $payment->setRelation('voucher', $payment->invoiceVoucher());
+            $payment->reservation?->unsetRelation('stayVoucher');
+        });
+
+        return response()->json($page);
     }
 }

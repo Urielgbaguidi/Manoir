@@ -1,7 +1,7 @@
 "use client";
 
 import { CalendarPlus, Info, Pencil, TriangleAlert, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { IconAction } from "@/components/dashboard/admin/DataTable";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import { useToast } from "@/context/ToastContext";
@@ -29,21 +29,24 @@ type ExtensionsState = {
 
 /**
  * Prolongation d'un séjour payé : demande, validation par l'équipe, puis
- * paiement de la prolongation et nouveau Bon de Séjour.
+ * paiement de la prolongation, ajoutée à la facture du séjour.
  */
 export default function ExtensionSection({
   reservation,
   onReservationChanged,
   verifyingPayment = false,
-  refreshKey
+  refreshKey,
+  onRefreshed
 }: {
   reservation: Reservation;
-  /** À appeler quand la réservation change côté serveur (nouvelle date de départ, bon émis). */
-  onReservationChanged: () => void;
+  /** À appeler quand la réservation change côté serveur (nouvelle date de départ, facture mise à jour). */
+  onReservationChanged: () => void | Promise<unknown>;
   /** Un retour FeexPay est en cours de vérification : le paiement attend. */
   verifyingPayment?: boolean;
   /** Change après un retour FeexPay : recharge les prolongations. */
   refreshKey?: number;
+  /** Prolongations rechargées pour ce refreshKey (la page attend avant son toast). */
+  onRefreshed?: (refreshKey: number | undefined) => void;
 }) {
   const { showToast } = useToast();
   const [state, setState] = useState<ExtensionsState | null>(null);
@@ -82,8 +85,11 @@ export default function ExtensionSection({
     }
   }, [reservation.id]);
 
+  const onRefreshedRef = useRef(onRefreshed);
+  onRefreshedRef.current = onRefreshed;
+
   useEffect(() => {
-    load();
+    void load().then(() => onRefreshedRef.current?.(refreshKey));
   }, [load, reservation.check_out, refreshKey]);
 
   const minDate = addDaysIso(reservation.check_out, 1);
@@ -249,10 +255,7 @@ export default function ExtensionSection({
               key={extension.id}
               extension={extension}
               verifyingPayment={verifyingPayment}
-              onPaid={() => {
-                load();
-                onReservationChanged();
-              }}
+              onPaid={() => Promise.all([load(), onReservationChanged()])}
               onExpired={load}
               onEdit={formVisible ? undefined : () => openForm(extension)}
               onCancel={() => setCancelTarget(extension)}
@@ -319,7 +322,7 @@ function ExtensionItem({
 }: {
   extension: StayExtension;
   verifyingPayment: boolean;
-  onPaid: () => void;
+  onPaid: () => Promise<unknown>;
   onExpired: () => void;
   /** Changement de date (demande en attente) ; absent quand le formulaire est déjà ouvert. */
   onEdit?: () => void;

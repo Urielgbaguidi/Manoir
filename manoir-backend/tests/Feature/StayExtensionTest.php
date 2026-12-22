@@ -153,9 +153,34 @@ class StayExtensionTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_validation_puis_paiement_prolonge_le_sejour_et_emet_un_bon(): void
+    /** Paiement du sejour et sa facture, comme apres un paiement confirme. */
+    private function factureDuSejour(Reservation $reservation): StayVoucher
+    {
+        $paiement = Payment::create([
+            'reservation_id' => $reservation->id,
+            'payment_method' => 'widget',
+            'provider' => 'feexpay',
+            'transaction_id' => 'MANOIRRECU',
+            'payment_type' => Payment::TYPE_STAY,
+            'status' => Payment::STATUS_SUCCESS,
+            'amount' => 120000,
+            'paid_at' => now(),
+        ]);
+
+        return StayVoucher::create([
+            'payment_id' => $paiement->id,
+            'reservation_id' => $reservation->id,
+            'number' => 'BS-2026-000001',
+            'transaction_reference' => 'recu-1',
+            'amount' => 120000,
+            'issued_at' => now(),
+        ]);
+    }
+
+    public function test_validation_puis_paiement_prolonge_le_sejour_et_met_a_jour_la_facture(): void
     {
         $reservation = $this->sejour();
+        $facture = $this->factureDuSejour($reservation);
         $this->demander($reservation)->assertCreated();
         $extension = StayExtension::sole();
 
@@ -193,19 +218,24 @@ class StayExtensionTest extends TestCase
         $this->actingAsJwt($this->client)
             ->postJson("/api/payments/{$paymentId}/verify", ['transaction_id' => 'ext-1'])
             ->assertOk()
-            ->assertJsonPath('extension_status', StayExtension::STATUS_PAID);
+            ->assertJsonPath('extension_status', StayExtension::STATUS_PAID)
+            ->assertJsonPath('voucher.id', $facture->id);
 
         $reservation->refresh();
         $this->assertTrue($reservation->check_out->isSameDay($extension->requested_check_out));
         $this->assertSame(120000 + $extension->amount, $reservation->stay_amount);
-        $this->assertSame($extension->id, StayVoucher::sole()->stay_extension_id);
+
+        // Pas de nouvelle facture : celle du sejour porte le montant cumule.
+        $this->assertSame($facture->id, StayVoucher::sole()->id);
+        $this->assertSame(120000 + $extension->amount, $facture->fresh()->amount);
+        $this->assertSame($facture->number, Payment::findOrFail($paymentId)->invoice_number);
 
         // L'administration est prevenue du paiement de la prolongation.
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
             && $mail->title === 'Prolongation payée');
     }
 
-    public function test_le_recu_du_sejour_garde_ses_nuits_et_son_prix_apres_deux_prolongations(): void
+    public function test_la_facture_du_sejour_ajoute_une_ligne_par_prolongation_payee(): void
     {
         $this->travelTo('2026-12-10 10:00:00');
 
@@ -225,25 +255,8 @@ class StayExtensionTest extends TestCase
             ]);
         }
         $reservation->update(['check_out' => '2026-12-15', 'stay_amount' => 210000]);
-
-        $paiement = Payment::create([
-            'reservation_id' => $reservation->id,
-            'payment_method' => 'widget',
-            'provider' => 'feexpay',
-            'transaction_id' => 'MANOIRRECU',
-            'payment_type' => Payment::TYPE_STAY,
-            'status' => Payment::STATUS_SUCCESS,
-            'amount' => 120000,
-            'paid_at' => now(),
-        ]);
-        $bon = StayVoucher::create([
-            'payment_id' => $paiement->id,
-            'reservation_id' => $reservation->id,
-            'number' => 'BS-2026-000001',
-            'transaction_reference' => 'recu-1',
-            'amount' => 120000,
-            'issued_at' => now(),
-        ]);
+        $bon = $this->factureDuSejour($reservation);
+        $bon->update(['amount' => 210000]);
         $recu = [];
         View::composer('invoices.reservation', function (ViewContract $view) use (&$recu): void {
             $recu = $view->getData();
@@ -251,11 +264,14 @@ class StayExtensionTest extends TestCase
 
         $this->actingAsJwt($this->client)->get("/api/vouchers/{$bon->id}/pdf")->assertOk();
 
-        $this->assertSame(4, $recu['quantity']);
-        $this->assertSame(30000, $recu['unitPrice']);
-        $this->assertSame(120000, $recu['amount']);
+        // Le sejour initial garde ses 4 nuits a 30 000, puis une ligne par prolongation.
+        $this->assertSame([4, 2, 1], array_column($recu['lines'], 'quantity'));
+        $this->assertSame([30000, 30000, 30000], array_column($recu['lines'], 'unit_price'));
+        $this->assertSame([120000, 60000, 30000], array_column($recu['lines'], 'amount'));
+        $this->assertSame(7, $recu['quantity']);
+        $this->assertSame(210000, $recu['amount']);
         $this->assertSame('2026-12-08', $recu['periodStart']->toDateString());
-        $this->assertSame('2026-12-12', $recu['periodEnd']->toDateString());
+        $this->assertSame('2026-12-15', $recu['periodEnd']->toDateString());
     }
 
     public function test_le_client_annule_sa_demande_et_l_administration_est_prevenue(): void

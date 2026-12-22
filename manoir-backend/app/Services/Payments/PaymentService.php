@@ -16,6 +16,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -708,7 +709,7 @@ class PaymentService
             return $payment->fresh();
         }
 
-        $payment = $payment->fresh(['reservation.user', 'reservation.room', 'stayExtension', 'voucher']);
+        $payment = $payment->fresh(['reservation.user', 'reservation.room', 'reservation.stayVoucher', 'stayExtension', 'voucher']);
 
         if ($justReceived) {
             $sideEffects = fn () => $payment->status === Payment::STATUS_TO_REFUND
@@ -1095,6 +1096,32 @@ class PaymentService
     private function finalizeSuccess(Payment $payment, Reservation $reservation, ?StayExtension $extension): void
     {
         $now = now();
+
+        // Prolongation : la facture du sejour est mise a jour (montant cumule)
+        // au lieu d'une nouvelle. La reservation est verrouillee : deux
+        // prolongations ne peuvent pas l'ajuster en meme temps.
+        $stayVoucher = $extension
+            ? StayVoucher::where('reservation_id', $reservation->id)
+                ->whereNull('stay_extension_id')
+                ->lockForUpdate()
+                ->first()
+            : null;
+
+        if ($extension && $stayVoucher) {
+            $payment->forceFill([
+                'status' => Payment::STATUS_SUCCESS,
+                'provider_status' => 'SUCCESSFUL',
+                'failure_reason' => null,
+                'paid_at' => $now,
+                'invoice_number' => $stayVoucher->number,
+            ])->save();
+
+            $stayVoucher->update(['amount' => (int) $stayVoucher->amount + (int) $extension->amount]);
+            $this->extendStay($reservation, $extension, $now);
+
+            return;
+        }
+
         $voucherNumber = 'BS-'.$now->format('Y').'-'.str_pad((string) $payment->id, 6, '0', STR_PAD_LEFT);
 
         $payment->forceFill([
@@ -1115,23 +1142,10 @@ class PaymentService
             'issued_at' => $now,
         ]);
 
+        // Sejour paye sans facture (ancien parcours) : la prolongation garde
+        // son propre bon.
         if ($extension) {
-            $extension->update([
-                'status' => StayExtension::STATUS_PAID,
-                'paid_at' => $now,
-                'processed_at' => $now,
-            ]);
-
-            // Les nuits payees rejoignent le sejour. Cloture ce matin, au jour du
-            // depart initial, il reprend : sinon elles ne seraient plus retenues.
-            $reservation->forceFill([
-                ...($reservation->status === 'LIBEREE' ? ['status' => 'SEJOUR_PAYE', 'released_at' => null] : []),
-                'check_out' => $extension->requested_check_out,
-                'stay_amount' => (int) $reservation->stay_amount + (int) $extension->amount,
-                'total_price' => (int) $reservation->total_price + (int) $extension->amount,
-                // L'evenement Google porte encore l'ancien depart.
-                'google_synced_at' => null,
-            ])->save();
+            $this->extendStay($reservation, $extension, $now);
 
             return;
         }
@@ -1142,6 +1156,26 @@ class PaymentService
             'stay_paid_at' => $now,
             'stay_invoice_number' => $voucherNumber,
         ]);
+    }
+
+    private function extendStay(Reservation $reservation, StayExtension $extension, Carbon $now): void
+    {
+        $extension->update([
+            'status' => StayExtension::STATUS_PAID,
+            'paid_at' => $now,
+            'processed_at' => $now,
+        ]);
+
+        // Les nuits payees rejoignent le sejour. Cloture ce matin, au jour du
+        // depart initial, il reprend : sinon elles ne seraient plus retenues.
+        $reservation->forceFill([
+            ...($reservation->status === 'LIBEREE' ? ['status' => 'SEJOUR_PAYE', 'released_at' => null] : []),
+            'check_out' => $extension->requested_check_out,
+            'stay_amount' => (int) $reservation->stay_amount + (int) $extension->amount,
+            'total_price' => (int) $reservation->total_price + (int) $extension->amount,
+            // L'evenement Google porte encore l'ancien depart.
+            'google_synced_at' => null,
+        ])->save();
     }
 
     /** Argent recu sans rien confirmer : le client et l'administration sont prevenus. */
