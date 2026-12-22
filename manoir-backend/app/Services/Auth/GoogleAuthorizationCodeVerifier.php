@@ -7,12 +7,18 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Exchanges a single-use OAuth code for an ID token without exposing the
- * OAuth secret to the browser.
+ * Echange le code OAuth a usage unique recu du navigateur contre un jeton
+ * d'identite Google. Le secret OAuth reste sur le serveur.
  */
 class GoogleAuthorizationCodeVerifier
 {
     private const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
+    /**
+     * Adresse de retour imposee par Google quand le code vient de la fenetre
+     * (popup) de Google Identity Services : jamais l'adresse du site.
+     */
+    private const POPUP_REDIRECT_URI = 'postmessage';
 
     public function __construct(private readonly GoogleIdTokenVerifier $idTokens) {}
 
@@ -23,9 +29,8 @@ class GoogleAuthorizationCodeVerifier
     {
         $clientId = (string) config('services.google.client_id');
         $clientSecret = (string) config('services.google.client_secret');
-        $redirectUri = (string) config('services.google.redirect_uri');
 
-        if ($code === '' || strlen($code) > 4096 || $clientId === '' || $clientSecret === '' || $redirectUri === '') {
+        if ($code === '' || strlen($code) > 4096 || $clientId === '' || $clientSecret === '') {
             return null;
         }
 
@@ -36,11 +41,11 @@ class GoogleAuthorizationCodeVerifier
                     'code' => $code,
                     'client_id' => $clientId,
                     'client_secret' => $clientSecret,
-                    'redirect_uri' => $redirectUri,
+                    'redirect_uri' => self::POPUP_REDIRECT_URI,
                     'grant_type' => 'authorization_code',
                 ]);
         } catch (Throwable $exception) {
-            Log::warning('Google authorization-code exchange failed.', ['reason' => $exception->getMessage()]);
+            Log::warning('Echange du code OAuth Google impossible.', ['reason' => $exception->getMessage()]);
 
             return null;
         }

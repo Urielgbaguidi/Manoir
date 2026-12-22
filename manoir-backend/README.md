@@ -58,13 +58,16 @@ http://localhost:8000/api
 Le bouton Google du frontend utilise le flux OAuth par code : le secret ne
 quitte jamais l'API. Creer ou reutiliser un client OAuth de type **Application
 Web** dans Google Cloud, autoriser l'origine du frontend (par exemple
-`http://localhost:3000`), puis renseigner dans le backend :
+`http://localhost:3000`) dans « Origines JavaScript autorisees », puis
+renseigner dans le backend :
 
 ```env
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
-FRONTEND_URL=http://localhost:3000
 ```
+
+Aucune URI de redirection n'est a declarer : le code vient de la fenetre
+Google et l'API l'echange avec `redirect_uri=postmessage`.
 
 La meme valeur `GOOGLE_CLIENT_ID` doit etre definie comme
 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` dans le frontend. Apres une modification de la

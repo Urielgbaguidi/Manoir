@@ -87,6 +87,7 @@ class GoogleAuthTest extends TestCase
 
         Http::assertSent(fn ($request) => $request->url() === 'https://oauth2.googleapis.com/token'
             && $request['code'] === 'code-oauth-a-usage-unique'
+            && $request['redirect_uri'] === 'postmessage'
             && $request['grant_type'] === 'authorization_code');
     }
 

@@ -18,8 +18,8 @@ class GoogleAuthRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // `code` is used by the current OAuth flow. Keep `credential`
-            // briefly for pages opened before the frontend deployment.
+            // `code` : flux OAuth actuel. `credential` reste accepte un temps
+            // pour les pages ouvertes avant le deploiement du frontend.
             'code' => ['nullable', 'required_without:credential', 'string', 'max:4096'],
             'credential' => ['nullable', 'required_without:code', 'string', 'max:4096'],
         ];

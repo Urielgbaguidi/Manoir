@@ -76,8 +76,9 @@ function GoogleGlyph() {
 }
 
 /**
- * A full-width Google button matching the site design. Its click opens the
- * OAuth consent window and sends only a short-lived authorization code to API.
+ * Bouton « Continuer avec Google » aux couleurs du site, sur toute la largeur.
+ * Le clic ouvre la fenêtre de connexion Google, puis seul un code à usage
+ * unique est envoyé à l'API, qui l'échange contre l'identité Google.
  */
 export default function GoogleSignInButton({
   mode = "signin",
@@ -125,8 +126,8 @@ export default function GoogleSignInButton({
     if (!GOOGLE_CLIENT_ID || !window.google?.accounts.oauth2) {
       showToast(
         GOOGLE_CLIENT_ID
-          ? "Google est momentanement indisponible. Reessayez dans un instant."
-          : "La connexion avec Google sera bientot disponible.",
+          ? "Google est momentanément indisponible. Réessayez dans un instant."
+          : "La connexion avec Google sera bientôt disponible.",
         "info"
       );
       return;
@@ -150,7 +151,7 @@ export default function GoogleSignInButton({
               twoFactorRef.current(result.challengeToken);
             } else {
               toastRef.current(
-                "Votre compte est protege par la double authentification : connectez-vous depuis la page de connexion.",
+                "Votre compte est protégé par la double authentification : connectez-vous depuis la page de connexion.",
                 "info"
               );
               window.location.href = "/auth/login";
@@ -188,7 +189,7 @@ export default function GoogleSignInButton({
       ) : (
         <GoogleGlyph />
       )}
-      {pending ? "Connexion a Google..." : label}
+      {pending ? "Connexion à Google…" : label}
     </button>
   );
 }
