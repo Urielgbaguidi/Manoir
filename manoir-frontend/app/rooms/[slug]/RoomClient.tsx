@@ -426,8 +426,8 @@ export default function RoomCategoryDetailPage() {
       return;
     }
 
+    // Pas connecté : directement la page d'inscription, sans message.
     if (!user) {
-      showToast("Créez votre compte pour finaliser votre réservation.", "info");
       router.push(`/auth/register?redirect=${encodeURIComponent(returnPath())}`);
       return;
     }
