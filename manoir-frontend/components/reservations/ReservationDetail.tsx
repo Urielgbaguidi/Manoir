@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { IconAction } from "@/components/dashboard/admin/DataTable";
 import type { Reservation, ReservationStatus } from "@/lib/api";
 import {
   availableDocuments,
@@ -42,6 +41,10 @@ import PaymentPanel from "./PaymentPanel";
 import VoucherButton from "./VoucherButton";
 
 /** Détail d'une réservation : où en est-elle, et quelle est la prochaine action. */
+/** Bouton d'action du détail (retour, modifier, annuler), à fond plein. */
+const detailButton =
+  "inline-flex h-9 items-center gap-2 rounded-lg px-4 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold/70";
+
 export default function ReservationDetail({
   reservation,
   status,
@@ -85,11 +88,8 @@ export default function ReservationDetail({
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/espace-client/reservations"
-        className="inline-flex items-center gap-2 text-xs font-semibold text-cream/60 transition hover:text-gold-light"
-      >
-        <ArrowLeft size={14} /> Toutes mes réservations
+      <Link href="/espace-client/reservations" className={cn(detailButton, "action-secondary")}>
+        <ArrowLeft size={16} /> Toutes mes réservations
       </Link>
 
       <article className="glass-warm space-y-8 rounded-3xl p-5 sm:p-8">
@@ -108,20 +108,24 @@ export default function ReservationDetail({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {onEdit && (
-                <IconAction
-                  label="Modifier ma demande"
-                  icon={Pencil}
-                  tone="warning"
+                <button
+                  type="button"
                   onClick={onEdit}
-                />
+                  title="Modifier ma demande"
+                  className={cn(detailButton, "action-warning")}
+                >
+                  <Pencil size={16} /> Modifier
+                </button>
               )}
               {canCancel && (
-                <IconAction
-                  label="Annuler ma réservation"
-                  icon={X}
-                  tone="danger"
+                <button
+                  type="button"
                   onClick={onCancel}
-                />
+                  title="Annuler ma réservation"
+                  className={cn(detailButton, "action-danger")}
+                >
+                  <X size={16} /> Annuler
+                </button>
               )}
             </div>
           </div>
