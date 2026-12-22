@@ -348,7 +348,7 @@ class RequestMailer
         $payment->loadMissing(['reservation.user', 'reservation.room', 'voucher', 'stayExtension']);
         $reservation = $payment->reservation;
         $extension = $payment->stayExtension;
-        $voucher = $payment->voucher;
+        $voucher = $payment->invoiceVoucher();
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
             mailSubject: $extension
@@ -358,7 +358,7 @@ class RequestMailer
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: [
                 $extension
-                    ? 'Nous avons bien reçu le paiement de votre prolongation. Votre départ est désormais prévu le '.$extension->requested_check_out->format('d/m/Y').'. Votre facture est disponible ci-dessous.'
+                    ? 'Nous avons bien reçu le paiement de votre prolongation. Votre départ est désormais prévu le '.$extension->requested_check_out->format('d/m/Y').'. Votre facture a été mise à jour avec le montant total de votre séjour.'
                     : 'Nous avons bien reçu votre paiement pour votre séjour '.$this->stayPeriod($reservation).'. Merci de votre confiance. Votre facture est disponible ci-dessous, présentez-la à votre arrivée.',
             ],
             highlight: ['label' => 'Montant payé', 'value' => $this->money((int) $payment->amount)],

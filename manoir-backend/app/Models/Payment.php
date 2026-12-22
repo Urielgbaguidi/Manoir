@@ -111,6 +111,23 @@ class Payment extends Model
         return $this->hasOne(StayVoucher::class);
     }
 
+    /**
+     * Facture qui prouve ce paiement : son propre bon, sinon, pour une
+     * prolongation reglee, la facture du sejour qu'elle a mise a jour.
+     */
+    public function invoiceVoucher(): ?StayVoucher
+    {
+        if ($this->voucher) {
+            return $this->voucher;
+        }
+
+        if ($this->stay_extension_id === null || $this->status !== self::STATUS_SUCCESS) {
+            return null;
+        }
+
+        return $this->reservation?->stayVoucher;
+    }
+
     /** Page du site ou le client revient apres la page du prestataire. */
     public function returnUrl(): string
     {

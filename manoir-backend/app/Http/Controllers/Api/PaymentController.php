@@ -150,6 +150,7 @@ class PaymentController extends Controller
     private function present(Payment $payment, bool $withCheckout = false): array
     {
         $payment->loadMissing(['reservation', 'stayExtension', 'voucher']);
+        $voucher = $payment->invoiceVoucher();
 
         $message = match ($payment->status) {
             Payment::STATUS_SUCCESS => 'Paiement confirmé. Votre Bon de Séjour est disponible.',
@@ -189,9 +190,9 @@ class PaymentController extends Controller
             ],
             'reservation_status' => $payment->reservation?->status,
             'extension_status' => $payment->stayExtension?->status,
-            'voucher' => $payment->voucher ? [
-                'id' => $payment->voucher->id,
-                'number' => $payment->voucher->number,
+            'voucher' => $voucher ? [
+                'id' => $voucher->id,
+                'number' => $voucher->number,
             ] : null,
         ];
     }
