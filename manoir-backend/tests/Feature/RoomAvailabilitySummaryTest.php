@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomBlock;
+use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -114,6 +115,56 @@ class RoomAvailabilitySummaryTest extends TestCase
 
         $this->assertSame('occupied', $resume['status']);
         $this->assertSame(now()->addDays(3)->toDateString(), $resume['occupied_until']);
+    }
+
+    private function sejour(string $status, int $departDans, array $attributs = []): Reservation
+    {
+        return Reservation::create([
+            'user_id' => User::factory()->create()->id,
+            'room_id' => $this->room->id,
+            'category_type' => $this->room->type,
+            'check_in' => now()->subDay()->toDateString(),
+            'check_out' => now()->addDays($departDans)->toDateString(),
+            'guests' => 1,
+            'total_price' => 1,
+            'deposit_amount' => 0,
+            'stay_amount' => 1,
+            'status' => $status,
+            ...$attributs,
+        ]);
+    }
+
+    public function test_un_sejour_valide_mais_pas_encore_paye_n_affiche_pas_occupe(): void
+    {
+        $this->sejour(Reservation::STATUS_AWAITING_PAYMENT, 3, ['payment_deadline' => now()->addHours(6)]);
+
+        $resume = $this->resume();
+
+        $this->assertSame('free', $resume['status']);
+        $this->assertNull($resume['occupied_until']);
+        // Les nuits restent retenues pendant le delai de paiement.
+        $this->assertFalse($this->room->fresh()->isAvailableForDates(
+            now()->toDateString(),
+            now()->addDays(2)->toDateString()
+        ));
+    }
+
+    public function test_une_prolongation_validee_mais_pas_encore_payee_ne_repousse_pas_occupe(): void
+    {
+        $reservation = $this->sejour('SEJOUR_PAYE', 2);
+        StayExtension::create([
+            'reservation_id' => $reservation->id,
+            'user_id' => $reservation->user_id,
+            'previous_check_out' => now()->addDays(2)->toDateString(),
+            'requested_check_out' => now()->addDays(5)->toDateString(),
+            'nights' => 3,
+            'price_per_night' => 1,
+            'amount' => 3,
+            'status' => StayExtension::STATUS_AWAITING_PAYMENT,
+            'payment_deadline' => now()->addHours(6),
+        ]);
+
+        $this->assertSame(now()->addDays(2)->toDateString(), $this->resume()['occupied_until']);
     }
 
     public function test_un_appartement_hors_service_est_signale_comme_tel(): void
