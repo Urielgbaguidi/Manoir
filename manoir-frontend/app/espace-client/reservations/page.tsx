@@ -62,6 +62,8 @@ const statusBadge = reservationStatusColor;
 const RETURN_POLL_INTERVAL_MS = 4000;
 const RETURN_POLL_DURATION_MS = 60 * 1000;
 const RETURN_SLOW_INTERVAL_MS = 10 * 1000;
+/** Attente maximale du rechargement des prolongations avant le toast. */
+const EXTENSIONS_WAIT_MS = 10 * 1000;
 
 const PAYMENT_PENDING_MESSAGE = "Paiement en attente de confirmation.";
 
@@ -137,6 +139,32 @@ function ReservationsContent() {
   const [verifyingReturn, setVerifyingReturn] = useState(hasPendingReturn);
   /** Incrémenté après un retour : recharge les prolongations de la réservation. */
   const [extensionsRefreshKey, setExtensionsRefreshKey] = useState(0);
+  const extensionsKey = useRef(0);
+  /** Attente du rechargement des prolongations demandé après un retour. */
+  const extensionsWaiter = useRef<{ key: number; resolve: () => void } | null>(null);
+  const onExtensionsRefreshed = useCallback((key: number | undefined) => {
+    const waiter = extensionsWaiter.current;
+    if (waiter && waiter.key === key) {
+      extensionsWaiter.current = null;
+      waiter.resolve();
+    }
+  }, []);
+  /**
+   * Recharge les prolongations ; résolue quand elles sont à jour à l'écran
+   * (au plus tard après EXTENSIONS_WAIT_MS, si la section n'est pas affichée).
+   */
+  const refreshExtensions = useCallback((wait: boolean): Promise<void> => {
+    const key = extensionsKey.current + 1;
+    extensionsKey.current = key;
+    const done = wait
+      ? new Promise<void>((resolve) => {
+          extensionsWaiter.current = { key, resolve };
+          window.setTimeout(resolve, EXTENSIONS_WAIT_MS);
+        })
+      : Promise.resolve();
+    setExtensionsRefreshKey(key);
+    return done;
+  }, []);
   /** Incrémenté quand un retour de paiement est prêt à être traité. */
   const [returnCheck, setReturnCheck] = useState(0);
   /** Vérification d'un retour en cours. */
@@ -240,38 +268,43 @@ function ReservationsContent() {
         if (!mounted.current) return;
       }
 
-      if (!result) {
-        showToast(errorMessage(lastError, "Le paiement n'a pas pu être vérifié."), "error");
-      } else if (result.payment.status === "success") {
-        clearPendingFeexPay();
-        showToast(PAYMENT_SUCCESS_MESSAGE, "success");
-      } else if (result.payment.status === "to_refund") {
-        clearPendingFeexPay();
-        showToast(result.message, "error");
-      } else if (result.payment.status === "failed") {
-        clearPendingFeexPay();
-        showToast(PAYMENT_FAILED_MESSAGE, "error");
-      } else if (info.unpaid) {
-        // Rien n'a été soumis : le paiement reste en attente, à reprendre.
-        clearPendingFeexPay();
-        showToast(PAYMENT_ABANDONED_MESSAGE, "info");
-      } else {
-        showToast(PAYMENT_PENDING_MESSAGE, "info");
-      }
+      // Paiement conclu, ou rien n'a été soumis : le retour est traité.
+      if (result && (result.payment.status !== "pending" || info.unpaid)) clearPendingFeexPay();
 
+      // La page est mise à jour avant le toast : il n'annonce le résultat
+      // qu'une fois la vérification terminée à l'écran.
       const targetReservation = info.reservationId ?? result?.payment.reservation_id;
       if (targetReservation) {
         await refreshOne(targetReservation);
       } else {
         await loadReservations();
       }
-      // Le paiement d'une prolongation change la liste des prolongations.
-      setExtensionsRefreshKey((key) => key + 1);
+      // Le paiement d'une prolongation change la liste des prolongations :
+      // on attend qu'elle soit rechargée.
+      await refreshExtensions(
+        result?.payment.status === "success" && result.payment.stay_extension_id != null
+      );
+      if (!mounted.current) return;
+
+      if (!result) {
+        showToast(errorMessage(lastError, "Le paiement n'a pas pu être vérifié."), "error");
+      } else if (result.payment.status === "success") {
+        showToast(PAYMENT_SUCCESS_MESSAGE, "success");
+      } else if (result.payment.status === "to_refund") {
+        showToast(result.message, "error");
+      } else if (result.payment.status === "failed") {
+        showToast(PAYMENT_FAILED_MESSAGE, "error");
+      } else if (info.unpaid) {
+        // Rien n'a été soumis : le paiement reste en attente, à reprendre.
+        showToast(PAYMENT_ABANDONED_MESSAGE, "info");
+      } else {
+        showToast(PAYMENT_PENDING_MESSAGE, "info");
+      }
 
       processing.current = false;
       setVerifyingReturn(false);
     },
-    [showToast, refreshOne, loadReservations]
+    [showToast, refreshOne, loadReservations, refreshExtensions]
   );
 
   /** Lit un retour de FeexPay (`payment_result`, `ref`), de Moneroo ou de FedaPay. */
@@ -537,13 +570,15 @@ function ReservationsContent() {
           canCancel={canCancel(selected)}
           verifyingPayment={verifyingReturn}
           extensionsRefreshKey={extensionsRefreshKey}
+          onExtensionsRefreshed={onExtensionsRefreshed}
           onRefresh={() => refreshOne(selected.id)}
           onCancel={() => setCancellingReservation(selected)}
           onEdit={
             selected.status === "EN_ATTENTE" ? () => setEditingReservation(selected) : undefined
           }
-          // La confirmation est annoncée par le panneau de paiement lui-même.
-          onPaid={() => void refreshOne(selected.id)}
+          // La confirmation est annoncée par le panneau de paiement, une fois
+          // la réservation actualisée.
+          onPaid={() => refreshOne(selected.id)}
         />
         {cancelModal}
         {editModal}

@@ -170,7 +170,8 @@ export default function PaymentPanel({
   disabledReason?: string;
   /** Vérification d'un retour de paiement en cours : le panneau attend. */
   suspended?: boolean;
-  onSuccess?: (result: PaymentResult) => void;
+  /** Actualise la page ; le toast de succès attend sa fin. */
+  onSuccess?: (result: PaymentResult) => void | Promise<unknown>;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [voucher, setVoucher] = useState<PaymentResult["voucher"]>(null);
@@ -236,10 +237,20 @@ export default function PaymentPanel({
       if (!mounted.current) return true;
       if (result.payment.status === "success") {
         stopPolling();
-        setVoucher(result.voucher);
-        setPhase("success");
-        showToast(PAYMENT_SUCCESS_MESSAGE, "success");
-        onSuccessRef.current?.(result);
+        // La page est d'abord mise à jour (séjour, prolongation, facture) :
+        // le toast n'arrive qu'une fois la vérification terminée à l'écran.
+        setPhase("verifying");
+        void (async () => {
+          try {
+            await onSuccessRef.current?.(result);
+          } catch {
+            // Actualisation manquée : le paiement reste confirmé.
+          }
+          showToast(PAYMENT_SUCCESS_MESSAGE, "success");
+          if (!mounted.current) return;
+          setVoucher(result.voucher);
+          setPhase("success");
+        })();
         return true;
       }
       if (result.payment.status === "to_refund") {

@@ -48,6 +48,7 @@ export default function ReservationDetail({
   canCancel,
   verifyingPayment = false,
   extensionsRefreshKey,
+  onExtensionsRefreshed,
   onRefresh,
   onCancel,
   onEdit,
@@ -61,11 +62,14 @@ export default function ReservationDetail({
   verifyingPayment?: boolean;
   /** Change après un retour FeexPay : recharge les prolongations. */
   extensionsRefreshKey?: number;
-  onRefresh: () => void;
+  /** Prolongations rechargées après un retour de paiement. */
+  onExtensionsRefreshed?: (refreshKey: number | undefined) => void;
+  onRefresh: () => void | Promise<unknown>;
   onCancel: () => void;
   /** Demande en attente : ouvre la fenêtre de modification. */
   onEdit?: () => void;
-  onPaid: () => void;
+  /** Actualise la page après un paiement ; le toast de succès attend sa fin. */
+  onPaid: () => void | Promise<unknown>;
 }) {
   const amount = stayAmountOf(reservation);
   const showExtensions = isPaidStatus(status) && Boolean(reservation.room_id);
@@ -146,6 +150,7 @@ export default function ReservationDetail({
                   onReservationChanged={onRefresh}
                   verifyingPayment={verifyingPayment}
                   refreshKey={extensionsRefreshKey}
+                  onRefreshed={onExtensionsRefreshed}
                 />
               </div>
             )}
@@ -248,8 +253,8 @@ function StatusPanel({
   status: ReservationStatus;
   amount: number;
   verifyingPayment: boolean;
-  onRefresh: () => void;
-  onPaid: () => void;
+  onRefresh: () => void | Promise<unknown>;
+  onPaid: () => void | Promise<unknown>;
 }) {
   if (status === "EN_ATTENTE") {
     return (
