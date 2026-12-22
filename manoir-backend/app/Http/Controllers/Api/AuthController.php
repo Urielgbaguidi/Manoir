@@ -13,6 +13,7 @@ use App\Models\EmailVerificationCode;
 use App\Models\User;
 use App\Services\Auth\AuthCookies;
 use App\Services\Auth\AuthSessionManager;
+use App\Services\Auth\GoogleAuthorizationCodeVerifier;
 use App\Services\Auth\GoogleIdTokenVerifier;
 use App\Services\Auth\JwtRequestAuthenticator;
 use App\Services\Auth\JwtService;
@@ -279,9 +280,12 @@ class AuthController extends Controller
     public function google(
         GoogleAuthRequest $request,
         GoogleIdTokenVerifier $verifier,
+        GoogleAuthorizationCodeVerifier $codes,
         TwoFactorAuthenticator $twoFactor,
     ): JsonResponse {
-        $identity = $verifier->verify($request->validated('credential'));
+        $identity = $request->filled('code')
+            ? $codes->verify((string) $request->validated('code'))
+            : $verifier->verify((string) $request->validated('credential'));
 
         if (! $identity) {
             $this->securityLogger->warning('auth.google_token_rejected');

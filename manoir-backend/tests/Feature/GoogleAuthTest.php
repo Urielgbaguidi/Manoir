@@ -38,6 +38,9 @@ class GoogleAuthTest extends TestCase
                 'n' => JWT::urlsafeB64Encode($details['rsa']['n']),
                 'e' => JWT::urlsafeB64Encode($details['rsa']['e']),
             ]]]),
+            'https://oauth2.googleapis.com/token' => fn () => Http::response([
+                'id_token' => $this->credential(),
+            ]),
         ]);
     }
 
@@ -70,6 +73,27 @@ class GoogleAuthTest extends TestCase
         $this->assertNotNull($user->email_verified_at);
         $this->assertSame('109876543210', $user->google_id);
         $this->assertNull($user->phone);
+    }
+
+    public function test_un_code_oauth_est_echange_cote_serveur_avant_la_connexion(): void
+    {
+        config(['services.google.client_secret' => 'secret-de-test']);
+
+        $this->postJson('/api/auth/google', ['code' => 'code-oauth-a-usage-unique'], [
+            'X-Requested-With' => 'XMLHttpRequest',
+        ])
+            ->assertOk()
+            ->assertJsonPath('user.email', 'awa@gmail.com');
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://oauth2.googleapis.com/token'
+            && $request['code'] === 'code-oauth-a-usage-unique'
+            && $request['grant_type'] === 'authorization_code');
+    }
+
+    public function test_un_code_oauth_sans_en_tete_anti_csrf_est_refuse(): void
+    {
+        $this->postJson('/api/auth/google', ['code' => 'code-oauth-a-usage-unique'])
+            ->assertForbidden();
     }
 
     public function test_sans_telephone_l_espace_client_reste_bloque(): void

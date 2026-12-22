@@ -7,20 +7,18 @@ import { useToast } from "@/context/ToastContext";
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const GIS_SRC = "https://accounts.google.com/gsi/client";
 
-type GoogleCredentialResponse = { credential?: string };
+type GoogleCodeResponse = { code?: string; error?: string };
 
 type GoogleIdentity = {
   accounts: {
-    id: {
-      initialize: (config: {
+    oauth2: {
+      initCodeClient: (config: {
         client_id: string;
-        callback: (response: GoogleCredentialResponse) => void;
-        ux_mode?: "popup" | "redirect";
-        auto_select?: boolean;
-        cancel_on_tap_outside?: boolean;
-        context?: "signin" | "signup" | "use";
-      }) => void;
-      renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
+        scope: string;
+        ux_mode: "popup";
+        callback: (response: GoogleCodeResponse) => void;
+        error_callback?: () => void;
+      }) => { requestCode: () => void };
     };
   };
 };
@@ -33,10 +31,9 @@ declare global {
 
 let gisPromise: Promise<void> | null = null;
 
-/** Charge le script Google Identity Services une seule fois pour tout le site. */
 function loadGoogleScript(): Promise<void> {
   if (typeof window === "undefined") return Promise.reject();
-  if (window.google?.accounts?.id) return Promise.resolve();
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
   if (gisPromise) return gisPromise;
 
   gisPromise = new Promise<void>((resolve, reject) => {
@@ -79,11 +76,8 @@ function GoogleGlyph() {
 }
 
 /**
- * Bouton « Continuer avec Google ».
- *
- * Utilise le bouton officiel Google (exige par Google pour le flux par jeton
- * d'identite) et transmet le jeton a l'API. Sans identifiant client configure,
- * un bouton de meme apparence informe l'utilisateur au lieu de casser la page.
+ * A full-width Google button matching the site design. Its click opens the
+ * OAuth consent window and sends only a short-lived authorization code to API.
  */
 export default function GoogleSignInButton({
   mode = "signin",
@@ -92,17 +86,13 @@ export default function GoogleSignInButton({
 }: {
   mode?: "signin" | "signup";
   redirectTo?: string;
-  /** Compte protégé par la 2FA : la page affiche la saisie du code. */
   onTwoFactor?: (challengeToken: string) => void;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const { loginWithGoogle } = useAuth();
   const { showToast } = useToast();
 
-  // Les callbacks Google sont figes a l'initialisation : on passe par une ref
-  // pour toujours utiliser la derniere destination demandee.
   const redirectRef = useRef(redirectTo);
   redirectRef.current = redirectTo;
   const loginRef = useRef(loginWithGoogle);
@@ -118,57 +108,7 @@ export default function GoogleSignInButton({
 
     loadGoogleScript()
       .then(() => {
-        if (cancelled || !containerRef.current || !window.google) return;
-
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          ux_mode: "popup",
-          cancel_on_tap_outside: true,
-          context: mode === "signup" ? "signup" : "signin",
-          callback: async (response) => {
-            if (!response.credential) {
-              toastRef.current("La connexion Google a été annulée.", "info");
-              return;
-            }
-            setPending(true);
-            try {
-              const result = await loginRef.current(response.credential, redirectRef.current);
-              if (result.kind === "two_factor") {
-                if (twoFactorRef.current) {
-                  twoFactorRef.current(result.challengeToken);
-                } else {
-                  toastRef.current(
-                    "Votre compte est protégé par la double authentification : connectez-vous depuis la page de connexion.",
-                    "info"
-                  );
-                  window.location.href = "/auth/login";
-                }
-              }
-            } catch (error) {
-              toastRef.current(
-                error instanceof Error ? error.message : "Connexion Google impossible.",
-                "error"
-              );
-            } finally {
-              setPending(false);
-            }
-          }
-        });
-
-        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-        const width = Math.min(400, Math.max(220, containerRef.current.offsetWidth));
-
-        window.google.accounts.id.renderButton(containerRef.current, {
-          type: "standard",
-          theme: isDark ? "filled_black" : "outline",
-          size: "large",
-          shape: "pill",
-          text: mode === "signup" ? "signup_with" : "continue_with",
-          logo_alignment: "center",
-          locale: "fr",
-          width
-        });
-        setReady(true);
+        if (!cancelled) setReady(true);
       })
       .catch(() => {
         if (!cancelled) setReady(false);
@@ -177,42 +117,78 @@ export default function GoogleSignInButton({
     return () => {
       cancelled = true;
     };
-  }, [mode]);
+  }, []);
 
-  const fallbackLabel = mode === "signup" ? "S'inscrire avec Google" : "Continuer avec Google";
+  const startGoogleSignIn = () => {
+    if (pending) return;
+
+    if (!GOOGLE_CLIENT_ID || !window.google?.accounts.oauth2) {
+      showToast(
+        GOOGLE_CLIENT_ID
+          ? "Google est momentanement indisponible. Reessayez dans un instant."
+          : "La connexion avec Google sera bientot disponible.",
+        "info"
+      );
+      return;
+    }
+
+    setPending(true);
+    const client = window.google.accounts.oauth2.initCodeClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: "openid email profile",
+      ux_mode: "popup",
+      callback: async (response) => {
+        if (!response.code) {
+          setPending(false);
+          return;
+        }
+
+        try {
+          const result = await loginRef.current(response.code, redirectRef.current);
+          if (result.kind === "two_factor") {
+            if (twoFactorRef.current) {
+              twoFactorRef.current(result.challengeToken);
+            } else {
+              toastRef.current(
+                "Votre compte est protege par la double authentification : connectez-vous depuis la page de connexion.",
+                "info"
+              );
+              window.location.href = "/auth/login";
+            }
+          }
+        } catch (error) {
+          toastRef.current(
+            error instanceof Error ? error.message : "Connexion Google impossible.",
+            "error"
+          );
+        } finally {
+          setPending(false);
+        }
+      },
+      error_callback: () => {
+        setPending(false);
+      }
+    });
+
+    client.requestCode();
+  };
+
+  const label = mode === "signup" ? "S'inscrire avec Google" : "Continuer avec Google";
 
   return (
-    <div className="relative w-full">
-      {/* Bouton officiel Google (rendu dans ce conteneur). */}
-      <div
-        ref={containerRef}
-        className={ready ? "flex min-h-[44px] w-full justify-center" : "hidden"}
-        aria-busy={pending}
-      />
-
-      {!ready && (
-        <button
-          type="button"
-          onClick={() =>
-            showToast(
-              GOOGLE_CLIENT_ID
-                ? "Google est momentanément indisponible. Réessayez dans un instant."
-                : "La connexion avec Google sera bientôt disponible.",
-              "info"
-            )
-          }
-          className="flex h-11 w-full items-center justify-center gap-3 rounded-full border border-gold/25 bg-white/5 text-sm font-semibold text-cream transition hover:border-gold/50 hover:bg-white/10"
-        >
-          <GoogleGlyph />
-          {fallbackLabel}
-        </button>
+    <button
+      type="button"
+      onClick={startGoogleSignIn}
+      disabled={!ready || pending}
+      aria-busy={pending}
+      className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-gold/30 bg-white/5 text-sm font-semibold text-cream transition hover:border-gold/60 hover:bg-white/10 disabled:cursor-wait disabled:opacity-60"
+    >
+      {pending ? (
+        <span className="size-5 animate-spin rounded-full border-2 border-gold border-t-transparent" />
+      ) : (
+        <GoogleGlyph />
       )}
-
-      {pending && (
-        <div className="absolute inset-0 grid place-items-center rounded-full bg-night/60 backdrop-blur-sm">
-          <span className="size-5 animate-spin rounded-full border-2 border-gold border-t-transparent" />
-        </div>
-      )}
-    </div>
+      {pending ? "Connexion a Google..." : label}
+    </button>
   );
 }
