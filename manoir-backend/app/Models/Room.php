@@ -122,6 +122,10 @@ class Room extends Model
      * reservations du site. Les periodes qui se touchent sont fusionnees, sinon
      * on annoncerait « libre le 28 » alors qu'un autre sejour commence ce jour-la.
      *
+     * Seuls les sejours payes comptent : une demande validee mais pas encore
+     * reglee retient ses nuits (voir isAvailableForDates) sans afficher
+     * « Occupe jusqu'au ».
+     *
      * @return array{status: string, occupied_until: string|null, free_until: string|null}
      */
     public function availabilitySummary(): array
@@ -140,7 +144,7 @@ class Room extends Model
     {
         $aujourdhui = now()->startOfDay();
         $disponibles = array_keys($statuses, 'available', true);
-        $periodes = self::periodesOccupeesPar($disponibles, $aujourdhui);
+        $periodes = self::periodesOccupeesPar($disponibles, $aujourdhui, payeesSeulement: true);
 
         $resumes = [];
         foreach (array_keys($statuses) as $id) {
@@ -256,9 +260,10 @@ class Room extends Model
 
     /**
      * @param  array<int, int>  $roomIds
+     * @param  bool  $payeesSeulement  sans les nuits retenues en attente de paiement
      * @return array<int, array<int, array{0: Carbon, 1: Carbon}>>
      */
-    private static function periodesOccupeesPar(array $roomIds, Carbon $depuis): array
+    private static function periodesOccupeesPar(array $roomIds, Carbon $depuis, bool $payeesSeulement = false): array
     {
         $periodes = array_fill_keys($roomIds, []);
 
@@ -276,17 +281,24 @@ class Room extends Model
             ->get()
             ->each(fn (RoomBlock $bloc) => $ajouter($bloc->room_id, $bloc->starts_on, $bloc->ends_on));
 
+        // Sejour paye : son depart suit deja les prolongations reglees.
         Reservation::whereIn('room_id', $roomIds)
-            ->holdingRoom()
+            ->when(
+                $payeesSeulement,
+                fn (Builder $query) => $query->whereIn('status', ['CONFIRMEE', 'SEJOUR_PAYE']),
+                fn (Builder $query) => $query->holdingRoom()
+            )
             ->whereDate('check_out', '>', $jour)
             ->get()
             ->each(fn (Reservation $r) => $ajouter($r->room_id, $r->check_in, $r->check_out));
 
-        self::extensionHolds($roomIds)
-            ->with('reservation:id,room_id')
-            ->whereDate('stay_extensions.requested_check_out', '>', $jour)
-            ->get()
-            ->each(fn (StayExtension $e) => $ajouter($e->reservation->room_id, $e->previous_check_out, $e->requested_check_out));
+        if (! $payeesSeulement) {
+            self::extensionHolds($roomIds)
+                ->with('reservation:id,room_id')
+                ->whereDate('stay_extensions.requested_check_out', '>', $jour)
+                ->get()
+                ->each(fn (StayExtension $e) => $ajouter($e->reservation->room_id, $e->previous_check_out, $e->requested_check_out));
+        }
 
         foreach ($periodes as &$liste) {
             usort($liste, fn (array $a, array $b): int => $a[0] <=> $b[0]);
