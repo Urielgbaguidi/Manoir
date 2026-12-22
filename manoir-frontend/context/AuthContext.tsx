@@ -34,7 +34,7 @@ interface AuthContextType {
     code: { code?: string; recovery_code?: string },
     redirectTo?: string
   ) => Promise<void>;
-  loginWithGoogle: (credential: string, redirectTo?: string) => Promise<LoginResult>;
+  loginWithGoogle: (code: string, redirectTo?: string) => Promise<LoginResult>;
   /** Inscription : aucune session n'est ouverte avant la saisie du code reçu. */
   register: (
     name: string,
@@ -244,8 +244,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     onLoggedIn(loggedUser, redirectTo);
   };
 
-  const loginWithGoogle = async (credential: string, redirectTo?: string) => {
-    const result = await api.loginWithGoogle(credential);
+  const loginWithGoogle = async (code: string, redirectTo?: string) => {
+    const result = await api.loginWithGoogle(code);
     if (result.kind === "session") onLoggedIn(result.user, redirectTo);
     return result;
   };

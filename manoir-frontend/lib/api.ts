@@ -1137,10 +1137,10 @@ class ApiClient {
   }
 
   /**
-   * Connexion / inscription avec Google : le jeton d'identite (Google
-   * Identity Services) est verifie par l'API, qui pose les cookies de session.
+   * Connexion / inscription avec Google : un code OAuth a usage unique est
+   * echange et verifie par l'API, qui pose ensuite les cookies de session.
    */
-  async loginWithGoogle(credential: string): Promise<LoginResult> {
+  async loginWithGoogle(code: string): Promise<LoginResult> {
     const response = await this.request<{
       user?: User;
       csrf_token?: string;
@@ -1148,7 +1148,8 @@ class ApiClient {
       challenge_token?: string;
     }>("/auth/google", {
       method: "POST",
-      body: JSON.stringify({ credential }),
+      body: JSON.stringify({ code }),
+      headers: { "X-Requested-With": "XMLHttpRequest" },
       skipRefresh: true
     });
 

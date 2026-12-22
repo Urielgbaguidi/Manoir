@@ -53,6 +53,24 @@ API locale :
 http://localhost:8000/api
 ```
 
+## Connexion Google personnalisee
+
+Le bouton Google du frontend utilise le flux OAuth par code : le secret ne
+quitte jamais l'API. Creer ou reutiliser un client OAuth de type **Application
+Web** dans Google Cloud, autoriser l'origine du frontend (par exemple
+`http://localhost:3000`), puis renseigner dans le backend :
+
+```env
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+FRONTEND_URL=http://localhost:3000
+```
+
+La meme valeur `GOOGLE_CLIENT_ID` doit etre definie comme
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID` dans le frontend. Apres une modification de la
+configuration de production, vider le cache Laravel avec `php artisan
+config:clear` puis redemarrer l'API.
+
 ## Premier administrateur en production
 
 `UserSeeder` est refuse en production : ses mots de passe sont publics. Creer un compte sur le site, confirmer l'adresse e-mail, puis :

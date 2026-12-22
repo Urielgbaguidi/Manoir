@@ -9,7 +9,7 @@ class GoogleAuthRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return ! $this->filled('code') || $this->header('X-Requested-With') === 'XMLHttpRequest';
     }
 
     /**
@@ -18,7 +18,10 @@ class GoogleAuthRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'credential' => ['required', 'string', 'max:4096'],
+            // `code` is used by the current OAuth flow. Keep `credential`
+            // briefly for pages opened before the frontend deployment.
+            'code' => ['nullable', 'required_without:credential', 'string', 'max:4096'],
+            'credential' => ['nullable', 'required_without:code', 'string', 'max:4096'],
         ];
     }
 }
