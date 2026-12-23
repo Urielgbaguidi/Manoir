@@ -34,7 +34,7 @@ import {
   wasPaid
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
-import { StatusStepper } from "./BookingStepper";
+import { StatusStepper, stepForStatus } from "./BookingStepper";
 import DeadlineCountdown from "./DeadlineCountdown";
 import ExtensionSection from "./ExtensionSection";
 import PaymentPanel from "./PaymentPanel";
@@ -87,7 +87,7 @@ export default function ReservationDetail({
   const { nights } = stay;
 
   return (
-    <div className="space-y-6">
+    <div className="tones-manoir space-y-6">
       <Link href="/espace-client/reservations" className={cn(detailButton, "action-secondary")}>
         <ArrowLeft size={16} /> Toutes mes réservations
       </Link>
@@ -134,7 +134,8 @@ export default function ReservationDetail({
           </h2>
         </header>
 
-        <StatusStepper status={status} />
+        {/* Réservation close : le panneau ci-dessous l'explique déjà, pas de bandeau en double. */}
+        {!stepForStatus(status).failure && <StatusStepper status={status} />}
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0 space-y-6">
@@ -183,11 +184,11 @@ export default function ReservationDetail({
             />
             <InfoRow
               icon={<Users size={16} />}
-              label="Voyageurs"
-              value={`${reservation.guests} · ${nights} nuit${nights > 1 ? "s" : ""}`}
+              label="Séjour"
+              value={`${reservation.guests} voyageur${reservation.guests > 1 ? "s" : ""}, ${nights} nuit${nights > 1 ? "s" : ""}`}
             />
 
-            <div className="rounded-2xl border border-gold/10 bg-white/5 p-4">
+            <div className="rounded-2xl border border-gold/30 bg-gold/[0.09] p-4">
               <p className="text-xs text-cream/45">Montant du séjour</p>
               <p className="mt-1 font-display text-2xl font-bold text-cream">
                 {formatCurrency(stay.amount)}
@@ -212,15 +213,6 @@ export default function ReservationDetail({
                   {status === "REFUSEE" ? "Motif du refus" : "Message du Manoir"}
                 </span>
                 {reservation.admin_notes}
-              </div>
-            )}
-
-            {reservation.cancellation_reason && (
-              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
-                <span className="mb-1 block text-xs text-gold/70">
-                  Votre motif d&apos;annulation
-                </span>
-                {reservation.cancellation_reason}
               </div>
             )}
 
@@ -262,7 +254,7 @@ function StatusPanel({
 }) {
   if (status === "EN_ATTENTE") {
     return (
-      <Panel icon={<Hourglass size={20} />} title="Demande envoyée · en attente de validation">
+      <Panel icon={<Hourglass size={20} />} title="Demande envoyée, en attente de validation">
         <p>
           L&apos;équipe du Manoir vérifie votre demande. Vous recevrez un{" "}
           <strong className="text-cream">email</strong> dès qu&apos;elle sera validée : le paiement
@@ -285,7 +277,7 @@ function StatusPanel({
       <div className="space-y-4">
         <Panel
           icon={<CheckCircle2 size={20} />}
-          title={processing ? "Paiement en cours" : "Demande validée · réglez votre séjour"}
+          title={processing ? "Paiement en cours" : "Demande validée : réglez votre séjour"}
           tone="olive"
         >
           {processing ? (
@@ -364,7 +356,7 @@ function StatusPanel({
       ? "Votre paiement est arrivé après le délai : il ne confirme pas votre séjour. L'équipe du Manoir vous contactera pour le remboursement."
       : "Le délai de paiement est dépassé : l'appartement a été remis à la location. Vous pouvez refaire une demande.",
     ANNULEE: wasPaid(reservation)
-      ? "Ce séjour a été annulé. L'équipe du Manoir a reçu votre motif et vous contactera pour la suite."
+      ? "Ce séjour a été annulé. L'équipe du Manoir vous contactera pour la suite."
       : "Cette réservation a été annulée.",
     REMBOURSEE: "Le remboursement de cette réservation a été effectué.",
     LIBEREE: "Votre séjour est terminé. Merci d'avoir choisi Le Manoir."
@@ -383,10 +375,11 @@ function StatusPanel({
   );
 }
 
+/* Chaque panneau prend la teinte du Manoir qui correspond à son état. */
 const panelTones = {
-  gold: "border-gold/25 bg-white/5 [&_.panel-icon]:text-gold-light",
-  olive: "border-olive/35 bg-olive/10 [&_.panel-icon]:text-olive-light",
-  terracotta: "border-terracotta/35 bg-terracotta/10 [&_.panel-icon]:text-terracotta-light"
+  gold: "border-gold/30 bg-gold/[0.08] [&_.panel-icon]:text-gold-light",
+  olive: "border-olive/35 bg-olive/[0.09] [&_.panel-icon]:text-olive-light",
+  terracotta: "border-terracotta/30 bg-terracotta/[0.08] [&_.panel-icon]:text-terracotta-light"
 } as const;
 
 function Panel({

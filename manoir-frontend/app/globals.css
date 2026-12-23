@@ -12,6 +12,8 @@
   --olive-light: #8a9e52;
   --terracotta: #8b5a2b;
   --terracotta-light: #a67c52;
+  /* Rouge brique : annulé / refusé dans l'espace client. */
+  --brick: #a63d2a;
   --sand: #d4c4a8;
   --charcoal: #2c2c2c;
   --black: #0a0a0a;
@@ -670,6 +672,28 @@ p {
   --tone: #6c757d;
   --tone-hover: #5c636a;
   --tone-text: #ffffff;
+}
+/* Espace client : mêmes rôles, teintes du Manoir (olive, or, rouge brique,
+   sable) au lieu de la palette Bootstrap gardée pour le back-office. */
+.tones-manoir :is(.status-success, .action-success) {
+  --tone: var(--olive);
+  --tone-hover: color-mix(in srgb, var(--olive) 85%, var(--black));
+  --tone-text: var(--white);
+}
+.tones-manoir :is(.status-warning, .action-warning) {
+  --tone: var(--gold);
+  --tone-hover: var(--gold-light);
+  --tone-text: var(--night);
+}
+.tones-manoir :is(.status-danger, .action-danger) {
+  --tone: var(--brick);
+  --tone-hover: color-mix(in srgb, var(--brick) 85%, var(--black));
+  --tone-text: var(--white);
+}
+.tones-manoir :is(.status-neutral, .action-secondary) {
+  --tone: var(--sand);
+  --tone-hover: color-mix(in srgb, var(--sand) 88%, var(--bark));
+  --tone-text: var(--bark);
 }
 .status-success,
 .status-warning,
