@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\RoomCategory;
+use App\Models\StayExtension;
 use App\Services\GoogleCalendarWriter;
 use App\Services\Notifications\RequestMailer;
 use App\Services\ReservationNotificationService;
@@ -358,24 +359,34 @@ class ReservationController extends Controller
                 ], 422);
             }
 
-            // Sejour paye : le jour de l'arrivee, il est considere comme commence.
-            if ($locked->status === 'SEJOUR_PAYE'
-                && $locked->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())) {
-                return response()->json([
-                    'message' => 'Un séjour payé peut être annulé jusqu\'à la veille de l\'arrivée. Contactez l\'équipe du Manoir.',
-                ], 422);
-            }
-
             if ($reason === null && in_array($locked->status, ['SEJOUR_PAYE', 'CONFIRMEE'], true)) {
                 throw ValidationException::withMessages([
                     'reason' => 'Indiquez le motif de votre annulation.',
                 ]);
             }
 
+            // Sejour paye commence (des le jour de l'arrivee) : annulable
+            // jusqu'a la veille du depart. Les nuits restantes se liberent et
+            // l'administration recoit le motif.
+            $duringStay = $locked->isStayUnderway();
+
+            if ($duringStay && ! $locked->check_out->copy()->startOfDay()->greaterThan(now()->startOfDay())) {
+                return response()->json([
+                    'message' => 'Votre séjour se termine aujourd\'hui : il ne peut plus être annulé.',
+                ], 422);
+            }
+
+            if ($duringStay && $locked->extensions()->where('status', StayExtension::STATUS_PAYMENT_PROCESSING)->exists()) {
+                return response()->json([
+                    'message' => 'Le paiement d\'une prolongation est en cours de confirmation. Attendez son résultat avant d\'annuler votre séjour.',
+                ], 422);
+            }
+
             // Une arrivee prevue aujourd'hui reste annulable : le client doit
             // pouvoir se retracter dans la journee, et l'appartement se relouer le
-            // soir meme. Seule une date d'arrivee DEPASSEE ferme l'annulation.
-            if ($locked->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
+            // soir meme. Seule une date d'arrivee DEPASSEE ferme l'annulation,
+            // sauf pour un sejour paye en cours.
+            if (! $duringStay && $locked->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
                 return response()->json([
                     'message' => 'La date d\'arrivée est passée. Cette réservation ne peut plus être annulée.',
                 ], 422);
@@ -389,6 +400,11 @@ class ReservationController extends Controller
                 'cancellation_reason' => $reason,
                 'cancellation_document_number' => $documentNumber,
             ]);
+
+            // Une prolongation encore ouverte ne retient plus de nuits.
+            $locked->extensions()
+                ->whereIn('status', StayExtension::OPEN_STATUSES)
+                ->update(['status' => StayExtension::STATUS_CANCELLED, 'processed_at' => now()]);
 
             return null;
         }, attempts: 3);

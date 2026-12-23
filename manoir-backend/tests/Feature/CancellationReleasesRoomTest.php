@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Mail\ManoirNotificationMail;
 use App\Models\Reservation;
 use App\Models\Room;
+use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -203,25 +204,88 @@ class CancellationReleasesRoomTest extends TestCase
             && in_array(['label' => 'Motif du client', 'text' => 'Mon vol a été annulé'], $mail->paragraphs, true)
             && $mail->highlight['value'] === '30 000 FCFA');
 
-        // Le libelle du motif est en gras dans le mail affiche.
-        $mailAdmin = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
-        $this->assertStringContainsString('Motif du client :</strong> Mon vol a été annulé', $mailAdmin->render());
-
         // Le client est prevenu, sans montant ni delai de remboursement promis.
         $mailClient = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
         $this->assertNull($mailClient->highlight);
         $this->assertStringContainsString('vous contactera pour la suite', implode(' ', $mailClient->paragraphs));
     }
 
-    public function test_un_sejour_paye_n_est_plus_annulable_le_jour_de_l_arrivee(): void
+    public function test_un_sejour_paye_en_cours_s_annule_avec_un_motif_envoye_a_l_administration(): void
+    {
+        config([
+            'mail.admin_notification_address' => 'admin@manoir.test',
+            'calendar_sync.write.enabled' => true,
+            'calendar_sync.write.credentials' => $this->cleFactice(),
+            'calendar_sync.write.calendars' => [1 => 'appartement1@group.calendar.google.com'],
+        ]);
+        cache()->put('google-calendar:access-token', 'jeton-de-test', 600);
+        Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
+
+        // Arrive hier, depart dans deux jours, avec une prolongation validee non payee.
+        $reservation = $this->sejourPaye(arriveeDans: -1);
+        $reservation->forceFill(['google_event_id' => 'evt-sejour'])->save();
+        $this->assertSame('occupied', $this->room->fresh()->availabilitySummary()['status']);
+        $prolongation = StayExtension::create([
+            'reservation_id' => $reservation->id,
+            'user_id' => $this->client->id,
+            'previous_check_out' => $reservation->check_out->toDateString(),
+            'requested_check_out' => $reservation->check_out->copy()->addDays(2)->toDateString(),
+            'nights' => 2,
+            'price_per_night' => 15000,
+            'amount' => 30000,
+            'status' => StayExtension::STATUS_AWAITING_PAYMENT,
+            'payment_deadline' => now()->addHours(6),
+        ]);
+
+        $this->actingAs($this->client)
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Urgence familiale'])
+            ->assertOk();
+
+        $this->assertSame('ANNULEE', $reservation->fresh()->status);
+        $this->assertSame(StayExtension::STATUS_CANCELLED, $prolongation->fresh()->status);
+        // Les nuits restantes, prolongation comprise, se liberent des aujourd'hui.
+        $this->assertTrue($this->room->fresh()->isAvailableForDates(
+            now()->toDateString(),
+            $prolongation->requested_check_out->toDateString()
+        ));
+        // Le repere « Occupe jusqu'au » disparait et l'agenda Google est libere.
+        $this->assertSame('free', $this->room->fresh()->availabilitySummary()['status']);
+        Http::assertSent(fn ($requete) => $requete->method() === 'DELETE'
+            && str_contains($requete->url(), '/events/evt-sejour'));
+        $this->assertNull($reservation->fresh()->google_event_id);
+
+        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
+            && $mail->title === 'Un séjour en cours a été annulé'
+            && in_array(['label' => 'Motif du client', 'text' => 'Urgence familiale'], $mail->paragraphs, true));
+
+        // Le libelle du motif est en gras dans le mail affiche.
+        $mailAdmin = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
+        $this->assertStringContainsString('Motif du client :</strong> Urgence familiale', $mailAdmin->render());
+    }
+
+    public function test_un_sejour_paye_en_cours_exige_aussi_un_motif(): void
     {
         $reservation = $this->sejourPaye(arriveeDans: 0);
 
         $this->actingAs($this->client)
-            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporté'])
-            ->assertStatus(422);
+            ->postJson("/api/reservations/{$reservation->id}/cancel")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('reason');
 
         $this->assertSame('SEJOUR_PAYE', $reservation->fresh()->status);
+        Mail::assertNothingSent();
+    }
+
+    public function test_un_sejour_qui_se_termine_aujourd_hui_n_est_plus_annulable(): void
+    {
+        $reservation = $this->reserver(now()->subDays(2)->toDateString(), now()->toDateString(), 'SEJOUR_PAYE');
+        $reservation->update(['paid_at' => now(), 'stay_paid_at' => now()]);
+
+        $this->actingAs($this->client)
+            ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Je pars plus tot'])
+            ->assertStatus(422);
+
+        $this->assertNotSame('ANNULEE', $reservation->fresh()->status);
     }
 
     private function cleFactice(): string

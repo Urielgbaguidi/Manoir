@@ -242,8 +242,9 @@ export default function EspaceClientAccueil() {
             </InfoBlock>
 
             <InfoBlock index={3} title="Documents de séjour">
-              Votre Bon de Séjour est émis dès que le paiement est confirmé, et un nouveau bon pour
-              chaque prolongation payée. Retrouvez-les sur votre réservation ou depuis la page{" "}
+              Votre Bon de Séjour est émis dès que le paiement est confirmé. Une prolongation payée
+              s'ajoute à ce même bon, mis à jour avec le montant total. Retrouvez-le sur votre
+              réservation ou depuis la page{" "}
               <InlineLink href="/espace-client/factures">Factures</InlineLink>.
             </InfoBlock>
 
@@ -251,7 +252,8 @@ export default function EspaceClientAccueil() {
               Pendant un séjour payé, après au moins une nuit sur place, vous pouvez demander une
               prolongation : elle est validée par notre équipe puis réglée en ligne. Une demande pas
               encore payée peut être annulée sans frais jusqu'au jour de l'arrivée. Un séjour payé
-              s'annule jusqu'à la veille, avec un motif transmis à notre équipe.
+              s'annule jusqu'à la veille du départ, même en cours de séjour, avec un motif transmis
+              à notre équipe.
             </InfoBlock>
           </div>
         </section>

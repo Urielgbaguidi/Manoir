@@ -142,6 +142,21 @@ class Reservation extends Model
             || (int) $this->cancellation_refund_amount > 0;
     }
 
+    /** Sejour paye deja commence (des le jour de l'arrivee). */
+    public function isStayUnderway(): bool
+    {
+        return $this->status === 'SEJOUR_PAYE'
+            && $this->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay());
+    }
+
+    /** Annule par le client alors que son sejour paye avait commence. */
+    public function wasCancelledDuringStay(): bool
+    {
+        return $this->cancelled_at !== null
+            && $this->wasPaid()
+            && $this->check_in->copy()->startOfDay()->lessThanOrEqualTo($this->cancelled_at->copy()->startOfDay());
+    }
+
     /**
      * Message du client apres l'annulation. Aucun montant ni delai n'est
      * promis pour un sejour paye : l'equipe gere la suite hors du site.

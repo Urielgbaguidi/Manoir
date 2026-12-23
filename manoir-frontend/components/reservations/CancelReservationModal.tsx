@@ -8,7 +8,8 @@ import {
   formatStayPeriod,
   isPaidStatus,
   reservationRef,
-  reservationTitle
+  reservationTitle,
+  todayIso
 } from "@/lib/reservationDisplay";
 
 const MIN_REASON = 5;
@@ -29,6 +30,10 @@ export default function CancelReservationModal({
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
   const needsReason = reservation ? isPaidStatus(reservation.status) : false;
+  // Séjour payé déjà commencé (dès le jour de l'arrivée).
+  const duringStay =
+    reservation?.status === "SEJOUR_PAYE" &&
+    reservation.check_in.slice(0, 10) <= todayIso(Date.now());
 
   useEffect(() => {
     setReason("");
@@ -55,10 +60,12 @@ export default function CancelReservationModal({
       busy={cancelling}
       icon={TriangleAlert}
       tone="danger"
-      title="Annuler ma réservation"
+      title={duringStay ? "Annuler mon séjour" : "Annuler ma réservation"}
       description={
         reservation
-          ? `Voulez-vous vraiment annuler la réservation ${reservationRef(reservation)} ? Cette action est définitive.`
+          ? duringStay
+            ? `Voulez-vous vraiment arrêter votre séjour ${reservationRef(reservation)} ? Cette action est définitive.`
+            : `Voulez-vous vraiment annuler la réservation ${reservationRef(reservation)} ? Cette action est définitive.`
           : undefined
       }
     >
@@ -73,7 +80,7 @@ export default function CancelReservationModal({
             </p>
           </div>
 
-          {needsReason ? (
+          {duringStay ? null : needsReason ? (
             <p className="rounded-xl border border-gold/25 bg-gold/[0.08] p-4 text-sm leading-6 text-cream/75">
               Ce séjour est déjà payé. Votre motif est transmis à l&apos;équipe du Manoir, qui vous
               contactera pour la suite.
@@ -119,7 +126,11 @@ export default function CancelReservationModal({
               Retour
             </ModalButton>
             <ModalButton variant="danger" disabled={cancelling} onClick={confirm}>
-              {cancelling ? "Annulation…" : "Oui, annuler la réservation"}
+              {cancelling
+                ? "Annulation…"
+                : duringStay
+                  ? "Oui, annuler mon séjour"
+                  : "Oui, annuler la réservation"}
             </ModalButton>
           </ModalActions>
         </div>
