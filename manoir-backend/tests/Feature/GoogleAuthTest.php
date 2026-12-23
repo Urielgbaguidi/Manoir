@@ -147,6 +147,21 @@ class GoogleAuthTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_un_jeton_date_quelques_secondes_dans_le_futur_est_accepte(): void
+    {
+        // Horloge du serveur un peu en retard sur celle de Google.
+        $this->postJson('/api/auth/google', ['credential' => $this->credential(['iat' => time() + 5])])
+            ->assertOk();
+
+        $this->assertSame(0, JWT::$leeway);
+    }
+
+    public function test_un_jeton_emis_loin_dans_le_futur_est_refuse(): void
+    {
+        $this->postJson('/api/auth/google', ['credential' => $this->credential(['iat' => time() + 600])])
+            ->assertUnauthorized();
+    }
+
     public function test_un_jeton_expire_ou_mal_emis_est_refuse(): void
     {
         $this->postJson('/api/auth/google', ['credential' => $this->credential(['exp' => time() - 3600, 'iat' => time() - 7200])])

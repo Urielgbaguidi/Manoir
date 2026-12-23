@@ -22,6 +22,9 @@ class GoogleIdTokenVerifier
 
     private const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 
+    /** Tolerance d'horloge avec Google, en secondes. */
+    private const LEEWAY_SECONDS = 60;
+
     /**
      * @return array{sub: string, email: string, name: string|null}|null
      */
@@ -43,22 +46,40 @@ class GoogleIdTokenVerifier
             return null;
         }
 
+        // Google date le jeton a sa propre heure : une horloge locale en retard
+        // d'une seconde le rejetait (« iat prior to »). Tolerance limitee a
+        // cette verification, puis remise a sa valeur.
+        $previousLeeway = JWT::$leeway;
+
         try {
+            JWT::$leeway = self::LEEWAY_SECONDS;
             $claims = (array) JWT::decode($credential, $keys);
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            // Signature, cle inconnue ou horloge decalee (« prior to »,
+            // « expired ») : la raison seule, jamais le jeton.
+            Log::warning('Jeton d\'identité Google refusé.', ['reason' => $exception->getMessage()]);
+
             return null;
+        } finally {
+            JWT::$leeway = $previousLeeway;
         }
 
         if (! in_array($claims['iss'] ?? null, self::ISSUERS, true)) {
+            Log::warning('Jeton d\'identité Google refusé.', ['reason' => 'émetteur inattendu']);
+
             return null;
         }
 
         if (($claims['aud'] ?? null) !== $clientId) {
+            Log::warning('Jeton d\'identité Google refusé.', ['reason' => 'audience différente de GOOGLE_CLIENT_ID']);
+
             return null;
         }
 
         $emailVerified = $claims['email_verified'] ?? false;
         if (! ($emailVerified === true || $emailVerified === 'true')) {
+            Log::warning('Jeton d\'identité Google refusé.', ['reason' => 'adresse non vérifiée par Google']);
+
             return null;
         }
 
