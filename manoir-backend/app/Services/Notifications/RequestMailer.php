@@ -179,7 +179,7 @@ class RequestMailer
                 $wasPaid
                     ? 'Le client a annulé un séjour déjà payé. L\'appartement est de nouveau disponible sur ces dates. La suite est à voir directement avec le client.'
                     : 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
-                $reason ? 'Motif du client : '.$reason : null,
+                $reason ? ['label' => 'Motif du client', 'text' => $reason] : null,
             ])),
             details: [
                 'Réservation' => $reservation->reference(),

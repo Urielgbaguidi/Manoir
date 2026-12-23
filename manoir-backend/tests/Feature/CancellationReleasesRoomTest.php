@@ -200,8 +200,12 @@ class CancellationReleasesRoomTest extends TestCase
 
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
             && $mail->title === 'Un séjour payé a été annulé'
-            && in_array('Motif du client : Mon vol a été annulé', $mail->paragraphs, true)
+            && in_array(['label' => 'Motif du client', 'text' => 'Mon vol a été annulé'], $mail->paragraphs, true)
             && $mail->highlight['value'] === '30 000 FCFA');
+
+        // Le libelle du motif est en gras dans le mail affiche.
+        $mailAdmin = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
+        $this->assertStringContainsString('Motif du client :</strong> Mon vol a été annulé', $mailAdmin->render());
 
         // Le client est prevenu, sans montant ni delai de remboursement promis.
         $mailClient = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();

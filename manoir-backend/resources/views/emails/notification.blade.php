@@ -14,7 +14,11 @@
     @endif
 
     @foreach ($paragraphs as $paragraph)
-        <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3128;">{{ $paragraph }}</p>
+        @if (is_array($paragraph))
+            <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3128;"><strong style="color:#1f1a14;">{{ $paragraph['label'] }} :</strong> {{ $paragraph['text'] }}</p>
+        @else
+            <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#3a3128;">{{ $paragraph }}</p>
+        @endif
     @endforeach
 
     @if (! empty($highlight))
