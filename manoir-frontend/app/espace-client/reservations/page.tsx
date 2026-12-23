@@ -411,8 +411,9 @@ function ReservationsContent() {
   const canCancel = (reservation: Reservation) => {
     const status = effectiveStatus(reservation, nowMs);
     const arrival = reservation.check_in.slice(0, 10);
-    // Séjour payé : jusqu'à la veille de l'arrivée, avec un motif.
-    if (status === "SEJOUR_PAYE") return todayIso(nowMs) < arrival;
+    // Séjour payé : avant l'arrivée comme pendant le séjour, jusqu'à la veille
+    // du départ, avec un motif.
+    if (status === "SEJOUR_PAYE") return todayIso(nowMs) < reservation.check_out.slice(0, 10);
     // Heure limite passée : le prestataire doit d'abord répondre.
     const confirming =
       status === "PAIEMENT_EN_COURS" &&

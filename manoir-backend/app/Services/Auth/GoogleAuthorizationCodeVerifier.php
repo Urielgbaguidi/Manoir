@@ -51,6 +51,14 @@ class GoogleAuthorizationCodeVerifier
         }
 
         if (! $response->successful() || ! is_string($response->json('id_token'))) {
+            // Raison donnee par Google (code expire ou deja utilise, client
+            // refuse...) : sans elle, l'echec est impossible a diagnostiquer.
+            Log::warning('Code OAuth Google refusé.', [
+                'status' => $response->status(),
+                'error' => $response->json('error'),
+                'description' => $response->json('error_description'),
+            ]);
+
             return null;
         }
 

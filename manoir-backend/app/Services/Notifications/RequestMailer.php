@@ -168,18 +168,29 @@ class RequestMailer
         $refund = (int) ($reservation->cancellation_refund_amount ?? 0);
         $wasPaid = $reservation->wasPaid();
         $reason = $reservation->cancellation_reason;
+        $duringStay = $reservation->wasCancelledDuringStay();
         $refundHighlight = $refund > 0
             ? ['label' => 'Montant à rembourser', 'value' => $this->money($refund)]
             : null;
 
         $this->toAdmins(new ManoirNotificationMail(
-            mailSubject: ($wasPaid ? 'Séjour payé ' : 'Réservation ')."{$reservation->reference()} annulé".($wasPaid ? '' : 'e')." par le client, séjour {$this->shortPeriod($reservation)}",
-            title: $wasPaid ? 'Un séjour payé a été annulé' : 'Une réservation a été annulée',
+            mailSubject: match (true) {
+                $duringStay => "Séjour en cours {$reservation->reference()} annulé par le client, séjour {$this->shortPeriod($reservation)}",
+                $wasPaid => "Séjour payé {$reservation->reference()} annulé par le client, séjour {$this->shortPeriod($reservation)}",
+                default => "Réservation {$reservation->reference()} annulée par le client, séjour {$this->shortPeriod($reservation)}",
+            },
+            title: match (true) {
+                $duringStay => 'Un séjour en cours a été annulé',
+                $wasPaid => 'Un séjour payé a été annulé',
+                default => 'Une réservation a été annulée',
+            },
             paragraphs: array_values(array_filter([
-                $wasPaid
-                    ? 'Le client a annulé un séjour déjà payé. L\'appartement est de nouveau disponible sur ces dates. La suite est à voir directement avec le client.'
-                    : 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
-                $reason ? 'Motif du client : '.$reason : null,
+                match (true) {
+                    $duringStay => 'Le client a annulé son séjour alors qu\'il était sur place. L\'appartement est de nouveau disponible dès aujourd\'hui. La suite est à voir directement avec le client.',
+                    $wasPaid => 'Le client a annulé un séjour déjà payé. L\'appartement est de nouveau disponible sur ces dates. La suite est à voir directement avec le client.',
+                    default => 'Le client a annulé sa réservation. L\'appartement est de nouveau disponible sur ces dates.',
+                },
+                $reason ? ['label' => 'Motif du client', 'text' => $reason] : null,
             ])),
             details: [
                 'Réservation' => $reservation->reference(),
@@ -187,6 +198,7 @@ class RequestMailer
                 'Téléphone' => $this->phone($reservation->user),
                 'Appartement' => $this->apartmentLabel($reservation),
                 'Séjour' => $this->stayPeriod($reservation),
+                ...($duringStay ? ['Annulé le' => $reservation->cancelled_at->format('d/m/Y à H:i')] : []),
             ],
             highlight: $refundHighlight ?? ($wasPaid
                 ? ['label' => 'Montant payé par le client', 'value' => $this->money((int) $reservation->stay_amount)]

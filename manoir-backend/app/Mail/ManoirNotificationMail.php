@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 class ManoirNotificationMail extends Mailable
 {
     /**
-     * @param  array<int, string>  $paragraphs
+     * @param  array<int, string|array{label: string, text: string}>  $paragraphs  Un paragraphe avec libelle affiche le libelle en gras.
      * @param  array<string, string>  $details
      * @param  array{label: string, value: string, note?: string}|null  $highlight  Montant mis en avant.
      */
