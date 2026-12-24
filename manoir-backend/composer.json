@@ -12,6 +12,7 @@
         "laravel/framework": "^13.30",
         "laravel/sanctum": "^4.3",
         "laravel/tinker": "^3.0",
+        "spatie/laravel-csp": "^3.33",
         "wendelladriel/laravel-idempotency": "^1.5",
         "wotz/laravel-swagger-ui": "^2.1"
     },

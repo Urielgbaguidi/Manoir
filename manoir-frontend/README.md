@@ -73,9 +73,13 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```bash
 npm run dev
 npm run lint
-npm run build
-npm run start
+npm run build          # export statique dans out/, puis empreintes SHA-256 de la CSP
+npm run start          # sert out/ en local avec les adresses de production
+npm test               # calcul des empreintes
+npm run verify:export  # ouvre chaque page de out/ dans un navigateur
 ```
+
+Toujours construire avec `npm run build` : `next build` seul laisse une CSP plus faible.
 
 ## Pages principales
 

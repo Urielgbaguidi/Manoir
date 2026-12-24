@@ -6,7 +6,7 @@
  *   245 pays, sans appel réseau, sans clé ni abonnement (≈ 75 ko de données).
  * - Noms français / anglais : réutilise `lib/countries` (i18n-iso-countries),
  *   déjà utilisé par le sélecteur « Pays de résidence ».
- * - Drapeaux : flagcdn, comme le reste du site.
+ * - Drapeaux : /public/flags, comme le reste du site.
  * Une API en ligne (REST Countries…) aurait ajouté une dépendance réseau et un
  * risque de panne sur le formulaire d'inscription, pour des données qui ne
  * changent presque jamais.

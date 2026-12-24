@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AddContentSecurityPolicy;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\AnnounceContentLength;
 use App\Http\Middleware\EnsureEmailIsVerified;
@@ -29,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => null);
 
         $middleware->api(prepend: [AnnounceContentLength::class, SecurityHeaders::class]);
+        $middleware->web(append: [AddContentSecurityPolicy::class]);
 
         $middleware->alias([
             'admin' => AdminMiddleware::class,
