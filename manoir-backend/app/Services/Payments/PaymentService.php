@@ -56,6 +56,7 @@ class PaymentService
         private readonly SecurityLogger $securityLogger,
         private readonly RequestMailer $mailer,
         private readonly GoogleCalendarWriter $calendar,
+        private readonly ProductionPaymentCheck $productionCheck,
     ) {}
 
     public function isSandbox(): bool
@@ -70,11 +71,12 @@ class PaymentService
     }
 
     /**
-     * Le paiement en ligne peut etre propose (cles du prestataire renseignees).
+     * Le paiement en ligne peut etre propose (cles du prestataire renseignees,
+     * et mode reel en production).
      */
     public function isAvailable(): bool
     {
-        return $this->gateways->current()->isConfigured();
+        return $this->canOpenPayments($this->gateways->current());
     }
 
     /**
@@ -893,8 +895,9 @@ class PaymentService
             ->get();
 
         foreach ($started as $attempt) {
-            // Prestataire abandonne depuis, sans cles : rien a verifier.
-            if (! $this->gateways->for($attempt->provider)?->isConfigured()) {
+            // Prestataire abandonne depuis, sans cles ou reste en mode test : rien a verifier.
+            $gateway = $this->gateways->for($attempt->provider);
+            if (! $gateway || ! $this->canOpenPayments($gateway)) {
                 continue;
             }
 
@@ -1233,8 +1236,20 @@ class PaymentService
 
     private function ensureProviderReady(PaymentGateway $gateway): void
     {
-        if (! $gateway->isConfigured()) {
+        if (! $this->canOpenPayments($gateway)) {
             throw new PaymentException('Le paiement en ligne n\'est pas encore disponible. Réessayez plus tard.', 503);
         }
+    }
+
+    /** En production, un prestataire en mode test n'ouvre aucun paiement. */
+    private function canOpenPayments(PaymentGateway $gateway): bool
+    {
+        if (app()->isProduction() && $this->productionCheck->usesTestMode($gateway)) {
+            Log::critical("Paiements bloques : {$gateway->name()} est en mode test en production.");
+
+            return false;
+        }
+
+        return $gateway->isConfigured();
     }
 }

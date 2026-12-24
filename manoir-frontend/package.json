@@ -4,11 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "build": "next build && node scripts/csp-hashes.mjs",
+    "start": "node scripts/serve-out.mjs",
     "lint": "next lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test": "node --test scripts/csp-hashes.test.mjs",
+    "verify:export": "node scripts/verify-export.mjs",
     "verify:countries": "node scripts/verify-country-selector.mjs",
     "feexpay:sandbox-sdk": "node scripts/feexpay-sandbox-sdk.mjs"
   },

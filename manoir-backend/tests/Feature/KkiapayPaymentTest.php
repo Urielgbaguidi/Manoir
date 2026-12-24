@@ -155,6 +155,19 @@ class KkiapayPaymentTest extends TestCase
             && $request->header('X-SECRET-KEY')[0] === 'tsk_phpunit');
     }
 
+    public function test_en_production_une_transaction_de_test_ne_valide_aucun_sejour(): void
+    {
+        $paymentId = $this->preparer()->json('payment.id');
+        $this->transaction('abc123', 'SUCCESS');
+        $this->app['env'] = 'production';
+
+        $this->verifier($paymentId, 'abc123')->assertStatus(503);
+        $this->webhook('abc123');
+
+        $this->assertSame('pending', Payment::sole()->status);
+        $this->assertSame(0, StayVoucher::count());
+    }
+
     public function test_une_transaction_inventee_trop_faible_ou_d_un_autre_paiement_ne_valide_rien(): void
     {
         $paymentId = $this->preparer()->json('payment.id');

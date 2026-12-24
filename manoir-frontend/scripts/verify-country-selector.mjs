@@ -237,7 +237,7 @@ try {
     await optionFor(expected.code).waitFor({ state: "visible" });
   }
 
-  // --- Territoires absents de flagcdn : nom et drapeau local ---
+  // --- Territoires particuliers : nom et drapeau ---
   for (const [term, code, name] of [
     ["247", "ac", "Île de l'Ascension"],
     ["290", "ta", "Tristan da Cunha"],

@@ -4,6 +4,7 @@ manoir-backend/vendor/
 
 # Build outputs and caches
 manoir-frontend/.next/
+manoir-frontend/out/
 manoir-frontend/.npm-cache/
 manoir-frontend/tsconfig.tsbuildinfo
 manoir-backend/.phpunit.result.cache
@@ -18,6 +19,7 @@ manoir-backend/storage/framework/cache/data/*
 manoir-backend/storage/framework/views/*.php
 
 # Local environment files
+manoir-frontend/.env
 manoir-frontend/.env*.local
 manoir-backend/.env
 

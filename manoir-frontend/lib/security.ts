@@ -1,12 +1,12 @@
 /**
- * Content Security Policy du site (export statique : pas de serveur Next pour
- * poser des en-têtes, elle est donc aussi émise en <meta>, et doublée par les
- * en-têtes de `public/.htaccess` sur l'hébergement).
+ * Content Security Policy du site, émise en <meta> (export statique : pas de
+ * serveur Next pour poser des en-têtes). C'est la seule source : l'hébergement
+ * n'ajoute que `frame-ancestors`, ignoré en <meta>.
  *
- * `'unsafe-inline'` reste nécessaire pour les scripts : l'export statique de
- * Next injecte des scripts en ligne et ne permet pas de nonce. La politique
- * limite en revanche toutes les ORIGINES : un script injecté ne peut ni
- * charger de code externe, ni envoyer de données ailleurs qu'à l'API.
+ * `'unsafe-inline'` de script-src ne sert que pendant `next build` :
+ * `scripts/csp-hashes.mjs` le remplace dans chaque page par l'empreinte
+ * SHA-256 de ses scripts. Il reste nécessaire pour les styles (animations,
+ * fenêtres de paiement). La politique limite aussi toutes les ORIGINES.
  */
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 

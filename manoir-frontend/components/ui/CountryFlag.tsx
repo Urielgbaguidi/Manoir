@@ -7,29 +7,23 @@ type CountryFlagProps = {
 };
 
 /**
- * Territoires absents de flagcdn, servis depuis /public/flags :
+ * Drapeau image : rendu fiable sur tous les OS, contrairement aux emojis.
+ *
+ * Images servies par le site (/public/flags), sans appel à un service externe.
+ * Elles viennent de flagcdn.com (domaine public), sauf deux territoires :
  * - AC, île de l'Ascension (+247) : flag-icons (MIT) ;
  * - TA, Tristan da Cunha (+290) : Wikimedia Commons (domaine public).
  *   (Le drapeau « sh-ta » de flag-icons reprend par erreur l'écusson de
  *   Sainte-Hélène, d'où cette autre source.)
  */
-const LOCAL_FLAGS = new Set(["ac", "ta"]);
-
-/**
- * Drapeau image : rendu fiable sur tous les OS, contrairement aux emojis.
- * Même source que le sélecteur d'indicatif téléphonique existant.
- */
 export default function CountryFlag({ code, className }: CountryFlagProps) {
   const iso = code.toLowerCase();
-  const local = LOCAL_FLAGS.has(iso);
-  const src = local ? `/flags/w40-${iso}.png` : `https://flagcdn.com/w40/${iso}.png`;
-  const src2x = local ? `/flags/w80-${iso}.png` : `https://flagcdn.com/w80/${iso}.png`;
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
-      srcSet={`${src2x} 2x`}
+      src={`/flags/w40-${iso}.png`}
+      srcSet={`/flags/w80-${iso}.png 2x`}
       width={22}
       height={16}
       alt=""

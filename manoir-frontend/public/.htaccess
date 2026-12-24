@@ -7,7 +7,25 @@
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Adresses des pages (memes regles que scripts/serve-out.mjs).
+  # /rooms/ devient /rooms, parametres conserves.
+  RewriteRule ^(.+?)/+$ /$1 [L,R=301]
+  # /rooms sert rooms.html, meme si le dossier rooms/ existe.
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{DOCUMENT_ROOT}/$1.html -f
+  RewriteRule ^(.+)$ /$1.html [L]
+  # Appartement inconnu au moment du build : fiche resolue dans le navigateur.
+  RewriteRule ^rooms/[^/.]+$ /rooms/preview.html [L]
 </IfModule>
+
+# Sans cela, Apache redirige /rooms vers le dossier /rooms/.
+<IfModule mod_dir.c>
+  DirectorySlash Off
+</IfModule>
+Options -Indexes
+
+ErrorDocument 404 /404.html
 
 <IfModule mod_headers.c>
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -15,7 +33,7 @@
   Header always set X-Frame-Options "DENY"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
-  # Meme politique que lib/security.ts, plus frame-ancestors (ignore en <meta>).
-  # Adapter l'origine de l'API si elle change.
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client https://api-v2.feexpay.me https://cdn.fedapay.com https://cdn.kkiapay.me; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.cdnfonts.com https://fonts.googleapis.com; img-src 'self' data: blob: https://images.unsplash.com https://*.googleusercontent.com https://api.lemanoir.bj https://feexpay.me https://cdn.fedapay.com; media-src 'self' blob: https://api.lemanoir.bj; font-src 'self' data: https://fonts.cdnfonts.com https://fonts.gstatic.com; connect-src 'self' https://api.lemanoir.bj https://accounts.google.com/gsi/ https://api-v2.feexpay.me https://sandbox-api.feexpay.me; frame-src https://accounts.google.com/gsi/ https://sandbox-checkout.fedapay.com https://checkout.fedapay.com https://widget-v3.kkiapay.me; object-src 'none'; base-uri 'self'; form-action 'self' https://sandbox-checkout.fedapay.com https://checkout.fedapay.com; frame-ancestors 'none'"
+  # La CSP complete est dans chaque page (<meta>, avec ses empreintes) : voir
+  # lib/security.ts. Seul frame-ancestors, ignore en <meta>, est pose ici.
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
 </IfModule>
