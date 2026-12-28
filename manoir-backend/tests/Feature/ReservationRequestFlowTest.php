@@ -471,13 +471,14 @@ class ReservationRequestFlowTest extends TestCase
         $reservation = $this->creerDemande();
 
         $this->actingAsJwt($this->admin)
-            ->postJson("/api/admin/reservations/{$reservation->id}/approve")
+            ->postJson("/api/admin/reservations/{$reservation->id}/approve", ['admin_notes' => 'Arrivée possible dès 12 h'])
             ->assertOk()
             ->assertJsonPath('reservation.status', 'VALIDEE_PAIEMENT_REQUIS');
 
         $this->assertNotNull($reservation->fresh()->payment_deadline);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email)
-            && str_contains($mail->mailSubject, 'validée'));
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email)
+            && str_contains($mail->mailSubject, 'validée'))->sole();
+        $this->assertStringContainsString('Message de l&#039;équipe :</strong> Arrivée possible dès 12 h', $mail->render());
     }
 
     public function test_le_refus_previent_le_client(): void
@@ -490,7 +491,8 @@ class ReservationRequestFlowTest extends TestCase
             ->assertOk();
 
         $this->assertSame('REFUSEE', $reservation->fresh()->status);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
+        $this->assertStringContainsString('Motif :</strong> Complet', $mail->render());
     }
 
     public function test_un_client_ne_peut_pas_valider_une_demande(): void
