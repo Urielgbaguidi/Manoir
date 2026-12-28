@@ -751,7 +751,7 @@ export default function PaymentPanel({
 
   if (phase === "unavailable") {
     return (
-      <div className="rounded-2xl border border-gold/25 bg-gold/10 p-4 text-sm leading-6 text-cream/80">
+      <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm leading-6 text-cream/80">
         Paiement en ligne bientôt disponible. Votre séjour reste réservé jusqu&apos;à
         l&apos;échéance indiquée ; contactez-nous si besoin.
       </div>
@@ -760,7 +760,7 @@ export default function PaymentPanel({
 
   if (phase === "success") {
     return (
-      <div className="space-y-4 rounded-2xl border border-olive/40 bg-olive/10 p-5">
+      <div className="space-y-4 rounded-2xl border border-gold/15 bg-white/5 p-5">
         <p className="flex items-center gap-2 text-sm font-semibold text-olive-light">
           <CheckCircle2 size={18} /> Paiement confirmé.
         </p>
@@ -785,7 +785,7 @@ export default function PaymentPanel({
 
   if (phase === "refund" || (deadlinePassed && phase !== "verifying" && phase !== "waiting")) {
     return (
-      <div className="rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-sm leading-6 text-terracotta-light">
+      <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm leading-6 text-cream/80">
         {phase === "refund" ? refundMessage : PAYMENT_DEADLINE_MESSAGE}
       </div>
     );
@@ -809,7 +809,7 @@ export default function PaymentPanel({
         disabled={busy}
         aria-busy={busy}
         className={cn(
-          "flex w-full items-center justify-center gap-3 rounded-full bg-gold font-bold text-night shadow-lg shadow-gold/20 transition-all duration-300 ease-out",
+          "flex w-full items-center justify-center gap-3 rounded-full bg-gold font-bold text-night transition-[transform,filter] duration-300 ease-out",
           "hover:brightness-105 disabled:cursor-not-allowed",
           busy ? "scale-[1.04] py-5 text-sm" : "py-4 text-xs",
           phase === "waiting" ? "hidden" : ""

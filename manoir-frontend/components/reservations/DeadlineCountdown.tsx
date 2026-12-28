@@ -53,15 +53,13 @@ export default function DeadlineCountdown({
     <div
       className={cn(
         "rounded-2xl border p-3 text-xs sm:p-4",
-        expired
-          ? "border-terracotta/40 bg-terracotta/15 text-terracotta-light"
-          : urgent
-            ? "border-terracotta/30 bg-terracotta/10 text-terracotta-light"
-            : "border-gold/20 bg-white/5 text-cream"
+        "border-gold/15 bg-white/5 text-cream",
+        // L'urgence se lit sur l'horloge, pas sur tout le cadre.
+        (expired || urgent) && "[&_.deadline-icon]:text-terracotta-light"
       )}
     >
       <div className="flex items-start gap-3">
-        <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+        <Clock className="deadline-icon mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold">
             À régler avant le{" "}
@@ -77,7 +75,7 @@ export default function DeadlineCountdown({
       </div>
 
       {expired ? (
-        <p className="mt-3 rounded-xl border border-terracotta/30 bg-terracotta/15 px-3 py-2 text-xs font-bold">
+        <p className="mt-3 rounded-xl border border-gold/15 bg-white/5 px-3 py-2 text-xs font-bold">
           Délai expiré : le paiement est fermé et l&apos;appartement est de nouveau proposé à la
           location.
         </p>

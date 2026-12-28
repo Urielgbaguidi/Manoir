@@ -287,15 +287,13 @@ function SidebarContent({
           const classes = cn(
             "group flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-[14px] font-semibold transition",
             collapsed && "justify-center px-0",
-            active
-              ? "bg-gold text-night ring-1 ring-gold/60 ring-offset-2 ring-offset-transparent"
-              : "text-cream/75 hover:bg-white/5 hover:text-cream"
+            active ? "bg-gold text-night" : "text-cream/75 hover:bg-white/5 hover:text-cream"
           );
           const content = (
             <>
               <item.icon
                 size={20}
-                className={cn("shrink-0", !active && "text-gold/80 group-hover:text-gold-light")}
+                className={cn("shrink-0", !active && "text-cream/60 group-hover:text-cream")}
               />
               {!collapsed && <span className="truncate">{item.label}</span>}
             </>
@@ -330,7 +328,7 @@ function SidebarContent({
           onClick={onLogout}
           title={collapsed ? "Déconnexion" : undefined}
           className={cn(
-            "flex w-full items-center gap-3.5 rounded-xl bg-red-600 px-3.5 py-3 text-[14px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(220,38,38,0.8)] transition hover:bg-red-700",
+            "flex w-full items-center gap-3.5 rounded-xl bg-red-600 px-3.5 py-3 text-[14px] font-semibold text-white transition hover:bg-red-700",
             collapsed && "justify-center px-0"
           )}
         >

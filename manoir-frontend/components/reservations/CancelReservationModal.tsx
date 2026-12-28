@@ -81,12 +81,12 @@ export default function CancelReservationModal({
           </div>
 
           {duringStay ? null : needsReason ? (
-            <p className="rounded-xl border border-gold/25 bg-gold/[0.08] p-4 text-sm leading-6 text-cream/75">
+            <p className="rounded-xl border border-gold/15 bg-white/5 p-4 text-sm leading-6 text-cream/75">
               Ce séjour est déjà payé. Votre motif est transmis à l&apos;équipe du Manoir, qui vous
               contactera pour la suite.
             </p>
           ) : (
-            <p className="rounded-xl border border-olive/25 bg-olive/10 p-4 text-sm text-cream/75">
+            <p className="rounded-xl border border-gold/15 bg-white/5 p-4 text-sm text-cream/75">
               Aucun paiement n&apos;a été effectué : l&apos;annulation est sans frais.
             </p>
           )}

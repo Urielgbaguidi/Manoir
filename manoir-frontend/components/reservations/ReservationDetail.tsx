@@ -202,14 +202,14 @@ export default function ReservationDetail({
 
             {reservation.special_requests && (
               <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
-                <span className="mb-1 block text-xs text-gold/70">Demandes spéciales</span>
+                <span className="mb-1 block text-xs text-cream/50">Demandes spéciales</span>
                 {reservation.special_requests}
               </div>
             )}
 
             {reservation.admin_notes && (
-              <div className="rounded-2xl border border-gold/20 bg-gold/[0.06] p-4 text-xs text-cream/75">
-                <span className="mb-1 block text-xs text-gold/70">
+              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/75">
+                <span className="mb-1 block text-xs text-cream/50">
                   {status === "REFUSEE" ? "Motif du refus" : "Message du Manoir"}
                 </span>
                 {reservation.admin_notes}
@@ -409,9 +409,7 @@ function Panel({
 function InfoRow({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/15 bg-white/5 text-gold/80">
-        {icon}
-      </span>
+      <span className="flex w-5 shrink-0 justify-center text-cream/45">{icon}</span>
       <div className="min-w-0">
         <p className="text-xs text-cream/45">{label}</p>
         <p className="font-semibold text-cream first-letter:uppercase">{value}</p>

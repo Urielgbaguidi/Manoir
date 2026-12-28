@@ -215,9 +215,8 @@ function FormMessage({ tone, children }: { tone: "error" | "success"; children: 
     <p
       className={cn(
         "mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs font-semibold",
-        tone === "error"
-          ? "border-terracotta/40 bg-terracotta/15 text-terracotta-light"
-          : "border-olive/40 bg-olive/15 text-olive-light"
+        "border-gold/15 bg-white/5 text-cream",
+        tone === "error" ? "[&_svg]:text-terracotta-light" : "[&_svg]:text-olive-light"
       )}
     >
       {tone === "error" ? <XCircle size={16} /> : <Check size={16} />}

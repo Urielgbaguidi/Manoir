@@ -180,7 +180,7 @@ export default function EspaceClientAccueil() {
           key={reservation.id}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col gap-4 rounded-2xl border border-gold/40 bg-gold/10 p-5 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-4 rounded-2xl border border-gold/15 bg-white/5 p-5 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex gap-3">
             <AlertCircle className="mt-0.5 shrink-0 text-gold-light" size={22} />
@@ -269,12 +269,12 @@ export default function EspaceClientAccueil() {
 }
 
 const statTones = {
-  gold: "bg-gold/15 text-gold-light",
-  olive: "bg-olive/15 text-olive-light",
-  terracotta: "bg-terracotta/15 text-terracotta-light"
+  gold: "text-gold-light",
+  olive: "text-olive-light",
+  terracotta: "text-terracotta-light"
 } as const;
 
-/** Carte de stat : icône carrée colorée à gauche ; libellé, chiffre et détail empilés à droite. */
+/** Carte de stat : icône colorée à gauche ; libellé, chiffre et détail empilés à droite. */
 function StatCard({
   icon: Icon,
   tone,
@@ -292,7 +292,7 @@ function StatCard({
 }) {
   return (
     <Link href={href} className="glass-warm flex items-start gap-4 rounded-3xl p-5 lg:p-4 xl:p-6">
-      <span className={cn("grid size-12 shrink-0 place-items-center rounded-2xl", statTones[tone])}>
+      <span className={cn("mt-0.5 shrink-0", statTones[tone])}>
         <Icon size={22} />
       </span>
       <div className="min-w-0 flex-1">
@@ -343,7 +343,7 @@ function HelpCard() {
   return (
     <div className="glass-warm flex h-full flex-col gap-4 rounded-3xl p-6">
       <div className="flex items-start gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-olive/15 text-olive-light">
+        <span className="mt-0.5 shrink-0 text-olive-light">
           <LifeBuoy size={22} />
         </span>
         <div className="min-w-0">
@@ -378,7 +378,7 @@ function NextStayCard({
   if (!next) {
     return (
       <div className="glass-warm flex h-full min-h-56 flex-col items-center justify-center rounded-3xl p-6 text-center">
-        <span className="grid size-12 place-items-center rounded-2xl bg-gold/15 text-gold-light">
+        <span className="text-gold-light">
           <BedDouble size={22} />
         </span>
         <p className="eyebrow mt-4">Prochain séjour</p>

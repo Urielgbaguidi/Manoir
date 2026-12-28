@@ -128,15 +128,16 @@ function PaymentReturn() {
         )}
 
         {state === "refund" && result && (
-          <p className="flex items-start gap-2 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-sm font-semibold text-terracotta-light">
-            <XCircle size={18} className="shrink-0" /> {result.message}
+          <p className="flex items-start gap-2 rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm font-semibold text-cream">
+            <XCircle size={18} className="shrink-0 text-terracotta-light" /> {result.message}
           </p>
         )}
 
         {state === "failed" && (
-          <p className="flex items-start gap-2 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-sm font-semibold text-terracotta-light">
-            <XCircle size={18} className="shrink-0" /> Le paiement n&apos;a pas abouti. Aucun
-            montant n&apos;a été validé : vous pouvez réessayer depuis votre réservation.
+          <p className="flex items-start gap-2 rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm font-semibold text-cream">
+            <XCircle size={18} className="shrink-0 text-terracotta-light" /> Le paiement n&apos;a
+            pas abouti. Aucun montant n&apos;a été validé : vous pouvez réessayer depuis votre
+            réservation.
           </p>
         )}
 
