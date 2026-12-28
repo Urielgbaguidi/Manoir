@@ -185,10 +185,11 @@ class StayExtensionTest extends TestCase
         $extension = StayExtension::sole();
 
         $this->actingAsJwt($this->admin)
-            ->postJson("/api/admin/extensions/{$extension->id}/approve")
+            ->postJson("/api/admin/extensions/{$extension->id}/approve", ['admin_notes' => 'Ménage prévu le matin'])
             ->assertOk()
             ->assertJsonPath('extension.status', StayExtension::STATUS_AWAITING_PAYMENT);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
+        $this->assertStringContainsString('Message de l&#039;équipe :</strong> Ménage prévu le matin', $mail->render());
 
         // Les nuits sont retenues : personne d'autre ne peut les reserver.
         $this->assertFalse($this->room->isAvailableForDates(

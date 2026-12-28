@@ -165,7 +165,7 @@ class RequestMailer
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: array_values(array_filter([
                 'Votre demande de réservation '.$this->stayPeriod($reservation).' ('.$this->apartmentLabel($reservation, withName: false).') a été validée. Vous pouvez régler votre séjour dès maintenant depuis votre espace client.',
-                $reservation->admin_notes ? 'Message de l\'équipe : '.$reservation->admin_notes : null,
+                $reservation->admin_notes ? ['label' => 'Message de l\'équipe', 'text' => $reservation->admin_notes] : null,
             ])),
             highlight: [
                 'label' => 'Montant à régler',
@@ -305,7 +305,7 @@ class RequestMailer
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: array_values(array_filter([
                 'Votre demande de prolongation jusqu\'au '.$extension->requested_check_out->format('d/m/Y').' a été validée ('.$this->nights((int) $extension->nights).'). Réglez-la depuis votre espace client pour la confirmer.',
-                $extension->admin_notes ? 'Message de l\'équipe : '.$extension->admin_notes : null,
+                $extension->admin_notes ? ['label' => 'Message de l\'équipe', 'text' => $extension->admin_notes] : null,
             ])),
             highlight: [
                 'label' => 'Montant à régler',
