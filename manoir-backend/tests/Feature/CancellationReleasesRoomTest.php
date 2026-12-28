@@ -74,7 +74,7 @@ class CancellationReleasesRoomTest extends TestCase
         $this->assertTrue($this->room->fresh()->isAvailableForDates($arrivee, $depart));
     }
 
-    public function test_l_annulation_previent_l_administration_et_le_client_par_mail(): void
+    public function test_l_annulation_d_une_demande_previent_l_administration_sans_mail_au_client(): void
     {
         config(['mail.admin_notification_address' => '']);
         $admin = User::factory()->admin()->create(['email' => 'admin@manoir.test']);
@@ -90,6 +90,22 @@ class CancellationReleasesRoomTest extends TestCase
 
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($admin->email)
             && str_contains($mail->mailSubject, $reservation->fresh()->reference()));
+        // Le client vient d'annuler sa propre demande : rien a lui apprendre.
+        Mail::assertNotSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
+    }
+
+    public function test_une_reservation_validee_annulee_est_confirmee_au_client_par_mail(): void
+    {
+        $reservation = $this->reserver(
+            now()->addDays(3)->toDateString(),
+            now()->addDays(5)->toDateString(),
+            'VALIDEE_PAIEMENT_REQUIS'
+        );
+
+        $this->actingAs($this->client)
+            ->postJson("/api/reservations/{$reservation->id}/cancel")
+            ->assertOk();
+
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
     }
 
@@ -261,6 +277,9 @@ class CancellationReleasesRoomTest extends TestCase
         // Le libelle du motif est en gras dans le mail affiche.
         $mailAdmin = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test'))->sole();
         $this->assertStringContainsString('Motif du client :</strong> Urgence familiale', $mailAdmin->render());
+
+        // Le client a annule lui-meme sur place : pas de mail pour le lui dire.
+        Mail::assertNotSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
     }
 
     public function test_un_sejour_paye_en_cours_exige_aussi_un_motif(): void

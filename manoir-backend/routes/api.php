@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\AdminInvitationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarSyncController;
 use App\Http\Controllers\Api\FedaPayWebhookController;
+use App\Http\Controllers\Api\FeexPayRelayController;
 use App\Http\Controllers\Api\FeexPayWebhookController;
 use App\Http\Controllers\Api\InvoiceController;
 use App\Http\Controllers\Api\KkiapayWebhookController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\Api\RoomCategoryController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\StayExtensionController;
 use App\Http\Controllers\Api\StayVoucherController;
+use App\Services\Payments\FeexPayRelay;
 use Illuminate\Support\Facades\Route;
 use WendellAdriel\Idempotency\Http\Middleware\Idempotent;
 
@@ -101,7 +103,7 @@ Route::middleware('calendar.fresh:differe')->group(function () {
     Route::get('/room-categories/{category}', [RoomCategoryController::class, 'show']);
 });
 
-Route::middleware('calendar.fresh:10')->group(function () {
+Route::middleware(['throttle:availability', 'calendar.fresh:10'])->group(function () {
     Route::post('/room-categories/{category}/check-availability', [RoomCategoryController::class, 'checkAvailability']);
 });
 
@@ -186,16 +188,16 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified'])->group(function ()
 
 Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete'])->group(function () use ($idempotent) {
     // Demandes de reservation : gratuites, soumises a validation.
-    Route::post('/reservations', [ReservationController::class, 'store'])->middleware([$idempotent, 'calendar.fresh:0']);
+    Route::post('/reservations', [ReservationController::class, 'store'])->middleware(['throttle:stay-requests', $idempotent, 'calendar.fresh:0']);
     Route::get('/reservations', [ReservationController::class, 'myReservations']);
     Route::post('/reservations/vider-historique', [ReservationController::class, 'viderHistorique']);
     Route::get('/reservations/{id}', [ReservationController::class, 'show']);
-    Route::get('/reservations/{id}/invoice-pdf', [ReservationInvoicePdfController::class, 'download']);
+    Route::get('/reservations/{id}/invoice-pdf', [ReservationInvoicePdfController::class, 'download'])->middleware('throttle:documents');
     Route::get('/reservations/{id}/payments', [ReservationController::class, 'payments']);
     Route::post('/reservations/{id}/invoice-download', [ReservationController::class, 'markInvoiceDownloaded']);
-    Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel']);
+    Route::post('/reservations/{id}/cancel', [ReservationController::class, 'cancel'])->middleware('throttle:stay-changes');
     // Modification d'une demande tant qu'elle est en attente de validation.
-    Route::put('/reservations/{id}', [ReservationController::class, 'update'])->middleware('calendar.fresh:0');
+    Route::put('/reservations/{id}', [ReservationController::class, 'update'])->middleware(['throttle:stay-changes', 'calendar.fresh:0']);
     Route::post('/reservations/{id}/masquer', [ReservationController::class, 'masquer']);
 
     // Avis : uniquement sur un sejour termine, modifiable ensuite.
@@ -203,15 +205,18 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
 
     // Prolongations de sejour.
     Route::get('/reservations/{id}/extensions', [StayExtensionController::class, 'index']);
-    Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware([$idempotent, 'calendar.fresh:0']);
+    Route::post('/reservations/{id}/extensions', [StayExtensionController::class, 'store'])->middleware(['throttle:stay-requests', $idempotent, 'calendar.fresh:0']);
     // Modification de la date tant que la demande est en attente de validation.
-    Route::put('/extensions/{id}', [StayExtensionController::class, 'update'])->middleware('calendar.fresh:0');
-    Route::post('/extensions/{id}/cancel', [StayExtensionController::class, 'cancel']);
+    Route::put('/extensions/{id}', [StayExtensionController::class, 'update'])->middleware(['throttle:stay-changes', 'calendar.fresh:0']);
+    Route::post('/extensions/{id}/cancel', [StayExtensionController::class, 'cancel'])->middleware('throttle:stay-changes');
 
     // Paiements en ligne : ouverts uniquement apres validation par l'admin.
     Route::middleware('throttle:payments')->group(function () use ($idempotent) {
         Route::post('/reservations/{id}/payments', [PaymentController::class, 'initiateForReservation'])->middleware([$idempotent, 'calendar.fresh:0']);
         Route::post('/extensions/{id}/payments', [PaymentController::class, 'initiateForExtension'])->middleware([$idempotent, 'calendar.fresh:0']);
+        // Appels de la fenetre FeexPay : le serveur y ajoute la cle API.
+        Route::post('/payments/{paymentId}/feexpay/{operation}', [FeexPayRelayController::class, 'send'])
+            ->whereIn('operation', array_keys(FeexPayRelay::OPERATIONS));
     });
     // Verification du resultat annonce par la fenetre FeexPay, puis suivi tant
     // que le client valide sur son telephone : limite dediee.
@@ -220,12 +225,15 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
         Route::post('/payments/{paymentId}/submission', [PaymentController::class, 'submit']);
         Route::delete('/payments/{paymentId}/submission', [PaymentController::class, 'cancelSubmission']);
     });
+    Route::get('/payments/{paymentId}/feexpay/status/{reference}', [FeexPayRelayController::class, 'status'])
+        ->where('reference', '[A-Za-z0-9_\-]{1,100}')
+        ->middleware('throttle:feexpay-status');
     Route::get('/payments/channels', [PaymentController::class, 'channels']);
     Route::get('/payments/{paymentId}/status', [PaymentController::class, 'status']);
 
     // Bons de Sejour (emis apres paiement) et factures.
     Route::get('/reservations/{id}/vouchers', [StayVoucherController::class, 'index']);
-    Route::get('/vouchers/{voucherId}/pdf', [StayVoucherController::class, 'download']);
+    Route::get('/vouchers/{voucherId}/pdf', [StayVoucherController::class, 'download'])->middleware('throttle:documents');
     Route::get('/payments/{paymentId}/invoice', [InvoiceController::class, 'show']);
 
     // Notifications in-app.

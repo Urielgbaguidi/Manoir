@@ -51,8 +51,8 @@ export function StatusStepper({
 
   if (failure) {
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-terracotta/40 bg-terracotta/15 p-4 text-xs text-terracotta-light">
-        <XCircle className="h-5 w-5 shrink-0" />
+      <div className="flex items-center gap-3 rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream">
+        <XCircle className="h-5 w-5 shrink-0 text-terracotta-light" />
         <div>
           <p className="font-bold">{failure}</p>
           <p className="mt-0.5 text-xs text-cream/60">
@@ -114,7 +114,7 @@ export default function BookingStepper({
                   isDone
                     ? "border-gold bg-gold text-night"
                     : isActive
-                      ? "border-gold bg-white/5 text-gold-light ring-4 ring-gold/15"
+                      ? "border-gold bg-white/5 text-gold-light"
                       : "border-gold/20 bg-white/5 text-cream/35"
                 )}
               >

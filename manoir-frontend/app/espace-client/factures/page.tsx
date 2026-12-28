@@ -116,7 +116,7 @@ export default function FacturesPage() {
       sortKey: "document",
       render: (row) => (
         <div className="flex items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gold/15 text-gold-light">
+          <span className="flex shrink-0 text-cream/50">
             <FileText size={16} />
           </span>
           <div>

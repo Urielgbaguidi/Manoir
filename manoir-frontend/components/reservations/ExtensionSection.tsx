@@ -176,7 +176,7 @@ export default function ExtensionSection({
 
       {state && !state.can_request && state.refusal_reason && !formVisible && (
         <p className="flex gap-2 rounded-xl border border-gold/15 bg-white/5 p-3 text-xs leading-5 text-cream/60">
-          <Info size={14} className="mt-0.5 shrink-0 text-gold/70" />
+          <Info size={14} className="mt-0.5 shrink-0 text-cream/50" />
           {state.refusal_reason}
         </p>
       )}
@@ -184,7 +184,7 @@ export default function ExtensionSection({
       {formVisible && (
         <div className="space-y-4 rounded-2xl border border-gold/20 bg-white/5 p-4">
           <label className="block">
-            <span className="mb-2 block text-xs font-semibold text-gold/80">
+            <span className="mb-2 block text-xs font-semibold text-cream/60">
               Nouvelle date de départ (actuellement le {formatDay(reservation.check_out)})
             </span>
             <input
@@ -206,7 +206,7 @@ export default function ExtensionSection({
                 <p className="text-xs text-cream/45">Nuits ajoutées</p>
                 <p className="mt-1 font-display text-lg font-bold text-cream">{addedNights}</p>
               </div>
-              <div className="rounded-xl border border-olive/25 bg-olive/10 p-3">
+              <div className="rounded-xl border border-gold/15 bg-white/5 p-3">
                 <p className="text-xs text-cream/45">Montant estimé</p>
                 <p className="mt-1 font-display text-lg font-bold text-olive-light">
                   {formatCurrency(addedNights * pricePerNight)}
@@ -396,7 +396,7 @@ function ExtensionItem({
       )}
 
       {extension.status === "REFUSEE" && (
-        <p className="rounded-xl border border-terracotta/25 bg-terracotta/10 p-3 text-xs text-terracotta-light">
+        <p className="rounded-xl border border-gold/15 bg-white/5 p-3 text-xs text-cream/75">
           {extension.admin_notes || "Aucun motif précisé."}
         </p>
       )}

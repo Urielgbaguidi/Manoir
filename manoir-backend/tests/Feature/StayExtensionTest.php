@@ -346,6 +346,12 @@ class StayExtensionTest extends TestCase
         Mail::assertSent(ManoirNotificationMail::class, 2);
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
             && $mail->title === 'Demande de prolongation modifiée');
+
+        // Une seconde modification est enregistree, sans nouveau mail.
+        $this->modifier($extension, $reservation->check_out->copy()->addDays(3)->toDateString())
+            ->assertOk()
+            ->assertJsonPath('extension.nights', 3);
+        Mail::assertSent(ManoirNotificationMail::class, 2);
     }
 
     public function test_une_demande_deja_traitee_ne_peut_plus_etre_modifiee(): void

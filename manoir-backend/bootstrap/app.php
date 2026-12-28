@@ -14,6 +14,7 @@ use App\Http\Middleware\VerifyApiCsrfToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -47,6 +48,27 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );
+
+        // Limite de frequence atteinte : dire quand reessayer, en francais.
+        $exceptions->render(function (ThrottleRequestsException $exception, Request $request) {
+            if (! $request->is('api/*')) {
+                return null;
+            }
+
+            $minutes = max(1, (int) ceil(((int) ($exception->getHeaders()['Retry-After'] ?? 60)) / 60));
+            $delay = match (true) {
+                $minutes === 1 => 'une minute',
+                $minutes < 60 => "{$minutes} minutes",
+                $minutes === 60 => 'une heure',
+                default => ceil($minutes / 60).' heures',
+            };
+
+            return response()->json(
+                ['message' => "Vous avez fait trop d'essais. Réessayez dans {$delay}."],
+                429,
+                $exception->getHeaders()
+            );
+        });
 
         // Jamais de jeton, mot de passe ou code dans les rapports d'erreur.
         $exceptions->dontFlash([

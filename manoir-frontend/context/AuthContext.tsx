@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "react-toastify";
 import { ApiError, LoginResult, api, User } from "@/lib/api";
-import { isAdminUser, roleSafeRedirect } from "@/lib/roles";
+import { internalPath, isAdminUser, roleSafeRedirect } from "@/lib/roles";
 
 interface AuthContextType {
   /**
@@ -75,7 +75,7 @@ const AFTER_VERIFY_KEY = "manoir:after-email-verification";
 
 function rememberAfterVerification(redirectTo?: string) {
   try {
-    if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+    if (redirectTo && internalPath(redirectTo)) {
       window.localStorage.setItem(AFTER_VERIFY_KEY, redirectTo);
     } else {
       window.localStorage.removeItem(AFTER_VERIFY_KEY);

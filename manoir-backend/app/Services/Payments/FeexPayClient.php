@@ -11,12 +11,10 @@ use Illuminate\Support\Facades\Log;
 /**
  * FeexPay (API v2) avec la fenetre du SDK JavaScript officiel.
  *
- * - Navigateur : SDK JavaScript officiel (`FeexPayButton`). Il exige la cle
- *   API (`token`) : elle n'est jamais ecrite dans le code, elle vient du
- *   `.env` du backend (FEEXPAY_API_KEY) et n'est remise qu'au client
- *   authentifie qui paie une reservation validee. L'API fournit aussi les
- *   informations du compte (nom, prenom, e-mail, telephone) qui
- *   pre-remplissent la fenetre FeexPay.
+ * - Navigateur : SDK JavaScript officiel (`FeexPayButton`). La cle API reste
+ *   sur le serveur (FEEXPAY_API_KEY) : le SDK recoit un jeton factice et ses
+ *   appels passent par FeexPayRelay. L'API fournit aussi les informations du
+ *   compte (nom, prenom, e-mail, telephone) qui pre-remplissent la fenetre.
  * - Serveur (LIVE) : chaque paiement annonce par le SDK est verifie
  *   GET {base}/api/transactions/public/single/status/{reference}.
  * - SANDBOX : le SDK officiel simule le paiement sans appeler FeexPay ; le
@@ -26,6 +24,14 @@ class FeexPayClient implements PaymentGateway
 {
     /** Cle de `callback_info` qui porte la reference de notre paiement. */
     public const PAYMENT_REFERENCE_KEY = 'manoir_payment';
+
+    /**
+     * Jetons factices remis au SDK, sans aucun droit chez FeexPay. Le SDK exige
+     * seulement qu'un jeton LIVE commence par « fp_ », et l'inverse en SANDBOX.
+     */
+    public const PLACEHOLDER_TOKEN_LIVE = 'fp_relais_manoir';
+
+    public const PLACEHOLDER_TOKEN_SANDBOX = 'relais_manoir';
 
     public function name(): string
     {
@@ -85,7 +91,7 @@ class FeexPayClient implements PaymentGateway
 
         return [
             'sdk_url' => (string) config('feexpay.sdk_url'),
-            'token' => (string) config('feexpay.api_key'),
+            'token' => $this->isSandbox() ? self::PLACEHOLDER_TOKEN_SANDBOX : self::PLACEHOLDER_TOKEN_LIVE,
             'shop_id' => (string) config('feexpay.shop_id'),
             'mode' => $this->isSandbox() ? 'SANDBOX' : 'LIVE',
             'amount' => (int) $payment->amount,

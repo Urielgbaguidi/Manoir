@@ -228,6 +228,39 @@ class ReservationRequestFlowTest extends TestCase
             && $mail->title === 'Demande de réservation modifiée');
     }
 
+    public function test_modifier_en_boucle_n_envoie_qu_un_seul_mail(): void
+    {
+        Mail::fake();
+        $reservation = $this->reservationExistante('EN_ATTENTE');
+        $modifier = fn (array $donnees) => $this->actingAsJwt($this->client)
+            ->putJson("/api/reservations/{$reservation->id}", $donnees)
+            ->assertOk();
+
+        $modifier($this->modification());
+        // Rien de change, puis d'autres changements : enregistres, sans nouveau mail.
+        $modifier($this->modification());
+        $modifier($this->modification(nuits: 4));
+        $modifier($this->modification(nuits: 5));
+
+        $this->assertSame(now()->addDays(35)->toDateString(), $reservation->fresh()->check_out->toDateString());
+        Mail::assertSentCount(1);
+    }
+
+    public function test_renvoyer_la_demande_sans_changement_n_envoie_pas_de_mail(): void
+    {
+        Mail::fake();
+        $reservation = $this->reservationExistante('EN_ATTENTE');
+
+        $this->actingAsJwt($this->client)->putJson("/api/reservations/{$reservation->id}", [
+            'check_in' => $reservation->check_in->toDateString(),
+            'check_out' => $reservation->check_out->toDateString(),
+            'guests' => $reservation->guests,
+            'special_requests' => $reservation->special_requests,
+        ])->assertOk();
+
+        Mail::assertNothingSent();
+    }
+
     public function test_une_demande_deja_traitee_ne_peut_plus_etre_modifiee(): void
     {
         foreach (['VALIDEE_PAIEMENT_REQUIS', 'SEJOUR_PAYE', 'REFUSEE', 'ANNULEE'] as $status) {

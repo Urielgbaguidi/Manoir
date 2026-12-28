@@ -23,6 +23,17 @@ export function recall<T>(key: string): T | undefined {
   return entry.data as T;
 }
 
+/** Données gardées si elles existent, sinon celles du serveur, alors gardées. */
+export async function remember<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  const kept = recall<T>(key);
+  if (kept !== undefined) return kept;
+
+  const startedAt = generation;
+  const data = await fetcher();
+  if (startedAt === generation) entries.set(key, { savedAt: Date.now(), data });
+  return data;
+}
+
 export function forgetAll(): void {
   generation += 1;
   entries.clear();
