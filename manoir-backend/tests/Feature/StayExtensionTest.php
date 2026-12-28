@@ -448,7 +448,8 @@ class StayExtensionTest extends TestCase
             ->assertOk();
 
         $this->assertSame(StayExtension::STATUS_REJECTED, $extension->fresh()->status);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
+        $this->assertStringContainsString('Motif :</strong> Appartement reserve', $mail->render());
     }
 
     public function test_un_client_ne_peut_pas_prolonger_le_sejour_d_un_autre(): void

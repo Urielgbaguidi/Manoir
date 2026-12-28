@@ -490,7 +490,8 @@ class ReservationRequestFlowTest extends TestCase
             ->assertOk();
 
         $this->assertSame('REFUSEE', $reservation->fresh()->status);
-        Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email));
+        $mail = Mail::sent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo($this->client->email))->sole();
+        $this->assertStringContainsString('Motif :</strong> Complet', $mail->render());
     }
 
     public function test_un_client_ne_peut_pas_valider_une_demande(): void

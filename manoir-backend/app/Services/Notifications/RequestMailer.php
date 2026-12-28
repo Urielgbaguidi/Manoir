@@ -286,7 +286,7 @@ class RequestMailer
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: array_values(array_filter([
                 'Nous sommes désolés, votre demande de réservation '.$this->stayPeriod($reservation).' n\'a pas pu être acceptée. Aucun paiement ne vous sera demandé.',
-                $reservation->admin_notes ? 'Motif : '.$reservation->admin_notes : null,
+                $reservation->admin_notes ? ['label' => 'Motif', 'text' => $reservation->admin_notes] : null,
                 'D\'autres dates sont peut-être disponibles sur notre site.',
             ])),
             actionUrl: $this->frontendUrl('/rooms'),
@@ -331,7 +331,7 @@ class RequestMailer
             greeting: 'Bonjour '.$reservation->user->name.',',
             paragraphs: array_values(array_filter([
                 'Nous sommes désolés, votre demande de prolongation n\'a pas pu être acceptée. Votre départ reste prévu le '.$extension->previous_check_out->format('d/m/Y').'.',
-                $extension->admin_notes ? 'Motif : '.$extension->admin_notes : null,
+                $extension->admin_notes ? ['label' => 'Motif', 'text' => $extension->admin_notes] : null,
             ])),
         ));
     }
