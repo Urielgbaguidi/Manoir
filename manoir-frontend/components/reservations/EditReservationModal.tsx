@@ -47,10 +47,19 @@ export default function EditReservationModal({
     setCheckOut(reservation.check_out.slice(0, 10));
     setGuests(String(reservation.guests || 1));
     setSpecialRequests(reservation.special_requests ?? "");
-    setError("");
+    setError(
+      reservation.check_in.slice(0, 10) < todayIso()
+        ? "Votre date d'arrivée est passée : choisissez de nouvelles dates."
+        : ""
+    );
   }, [reservation]);
 
   const today = todayIso();
+  // Départ au plus tôt le lendemain de l'arrivée, et jamais avant demain :
+  // une demande dont l'arrivée est déjà passée ne doit pas ouvrir les jours écoulés.
+  const tomorrow = addDaysIso(today, 1);
+  const dayAfterCheckIn = checkIn ? addDaysIso(checkIn, 1) : tomorrow;
+  const minCheckOut = dayAfterCheckIn > tomorrow ? dayAfterCheckIn : tomorrow;
   const capacity = reservation?.room?.max_occupants;
   const pricePerNight = Number(reservation?.room?.base_price ?? 0);
   const nights = checkIn && checkOut && checkOut > checkIn ? countNights(checkIn, checkOut) : 0;
@@ -129,7 +138,7 @@ export default function EditReservationModal({
               <span className={labelClass}>Départ</span>
               <input
                 type="date"
-                min={checkIn ? addDaysIso(checkIn, 1) : today}
+                min={minCheckOut}
                 value={checkOut}
                 onChange={(event) => {
                   setCheckOut(event.target.value);
@@ -152,7 +161,9 @@ export default function EditReservationModal({
             />
             <span className="mt-1.5 block text-xs text-[#7A6B5D]">
               De {MIN_GUESTS} à {MAX_GUESTS} voyageurs.
-              {capacity ? ` Appartement prévu pour ${capacity} personne${capacity > 1 ? "s" : ""}.` : ""}
+              {capacity
+                ? ` Appartement prévu pour ${capacity} personne${capacity > 1 ? "s" : ""}.`
+                : ""}
             </span>
           </label>
 
