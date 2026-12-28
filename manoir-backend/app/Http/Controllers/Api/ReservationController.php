@@ -342,7 +342,11 @@ class ReservationController extends Controller
 
         $reason = $request->validated('reason');
 
-        $refusal = DB::transaction(function () use ($reservation, $reason): ?JsonResponse {
+        // Le client vient d'annuler lui-meme : un mail ne lui apprendrait rien
+        // pour une simple demande ou un sejour en cours.
+        $mailClient = true;
+
+        $refusal = DB::transaction(function () use ($reservation, $reason, &$mailClient): ?JsonResponse {
             // Statut relu sous verrou : un paiement a pu etre confirme
             // entre-temps, et un sejour paye ne s'annule pas sans motif.
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
@@ -392,6 +396,8 @@ class ReservationController extends Controller
                 ], 422);
             }
 
+            $mailClient = $locked->status !== 'EN_ATTENTE' && ! $duringStay;
+
             $documentNumber = 'ANN-'.now()->format('Y').'-'.str_pad((string) $locked->id, 5, '0', STR_PAD_LEFT);
 
             $locked->update([
@@ -425,8 +431,8 @@ class ReservationController extends Controller
             $reservation->cancellationNotice()
         );
 
-        // Client prevenu, administration alertee (envoi apres la reponse).
-        $mailer->reservationCancelled($reservation);
+        // Administration alertee, client prevenu s'il y a lieu (envoi apres la reponse).
+        $mailer->reservationCancelled($reservation, $mailClient);
 
         return response()->json([
             'message' => 'Réservation annulée avec succès.',

@@ -159,10 +159,10 @@ class RequestMailer
     }
 
     /**
-     * Annulation par le client : confirmation au client, alerte a
-     * l'administration (appartement libere, remboursement eventuel).
+     * Annulation par le client : alerte a l'administration (appartement
+     * libere, remboursement eventuel), confirmation au client si demandee.
      */
-    public function reservationCancelled(Reservation $reservation): void
+    public function reservationCancelled(Reservation $reservation, bool $notifyClient = true): void
     {
         $reservation->loadMissing(['user', 'room']);
         $refund = (int) ($reservation->cancellation_refund_amount ?? 0);
@@ -206,6 +206,10 @@ class RequestMailer
             actionUrl: $this->adminUrl('reservation', $reservation->id),
             actionLabel: 'Voir la réservation',
         ));
+
+        if (! $notifyClient) {
+            return;
+        }
 
         $this->toClient($reservation->user, new ManoirNotificationMail(
             mailSubject: "Votre réservation {$reservation->reference()} est annulée",
