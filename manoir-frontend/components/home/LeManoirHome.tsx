@@ -196,9 +196,9 @@ export default function LeManoirHome() {
 }
 
 /**
- * Carte d'une catégorie d'appartements. Le nom, l'adresse et la photo sont
- * connus d'avance ; la description et le prix viennent de la base dès que
- * l'API répond.
+ * Carte d'une catégorie d'appartements. Le nom, l'adresse, la photo et la
+ * description sont connus d'avance ; le texte de la base remplace la
+ * description et le prix s'ajoute dès que l'API répond.
  */
 function ApartmentCard({
   base,
@@ -228,7 +228,7 @@ function ApartmentCard({
           {category?.label ?? base.label}
         </h3>
         <p className="mt-2 min-h-[5.25rem] text-base leading-7 text-cream/75">
-          {category?.short_description}
+          {category?.short_description || base.description}
         </p>
         <div className="mt-auto pt-5">
           <ReviewScore score={category?.score} />
