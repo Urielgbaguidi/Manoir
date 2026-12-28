@@ -59,11 +59,28 @@ final readonly class FeexPayTransaction implements ProviderTransaction
         };
     }
 
+    /** Null aussi si le paiement est dans une autre devise : il ne prouve rien. */
     public function amount(): ?int
     {
-        $amount = $this->body['amount'] ?? null;
+        return self::amountFrom($this->body);
+    }
 
-        return is_numeric($amount) ? (int) round((float) $amount) : null;
+    /**
+     * Montant en FCFA lu dans une reponse ou une notification FeexPay. FeexPay
+     * n'indique pas toujours la devise : seule une autre devise annoncee ecarte
+     * le montant (30 000 nairas ne valent pas 30 000 FCFA).
+     *
+     * @param  array<string, mixed>  $body
+     */
+    public static function amountFrom(array $body): ?int
+    {
+        $amount = $body['amount'] ?? null;
+        $currency = $body['currency'] ?? null;
+        $isForeign = is_string($currency)
+            && trim($currency) !== ''
+            && ! in_array(strtoupper(trim($currency)), ['XOF', 'XAF', 'CFA', 'FCFA', 'F CFA'], true);
+
+        return is_numeric($amount) && ! $isForeign ? (int) round((float) $amount) : null;
     }
 
     public function paymentReference(): ?string

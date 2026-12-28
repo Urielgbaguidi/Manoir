@@ -117,7 +117,7 @@ class FeexPayPaymentTest extends TestCase
         $response = $this->preparer()
             ->assertCreated()
             ->assertJsonPath('feexpay.sdk_url', '/feexpay-sdk/sandbox.js')
-            ->assertJsonPath('feexpay.token', 'test_key_phpunit')
+            ->assertJsonPath('feexpay.token', 'relais_manoir')
             ->assertJsonPath('feexpay.shop_id', 'shop_phpunit')
             ->assertJsonPath('feexpay.mode', 'SANDBOX')
             ->assertJsonPath('feexpay.amount', 30000)
@@ -126,6 +126,9 @@ class FeexPayPaymentTest extends TestCase
             ->assertJsonPath('feexpay.customer.last_name', 'Kone Diallo')
             ->assertJsonPath('feexpay.customer.email', 'awa@example.com')
             ->assertJsonPath('feexpay.customer.phone', '0197000000');
+
+        // La cle API reste sur le serveur.
+        $this->assertStringNotContainsString('test_key_phpunit', $response->getContent());
 
         $payment = Payment::sole();
         $this->assertSame($payment->transaction_id, $response->json('feexpay.custom_id'));

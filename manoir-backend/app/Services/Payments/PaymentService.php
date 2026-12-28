@@ -523,8 +523,8 @@ class PaymentService
             }
         }
 
-        // Un succes sans montant n'est pas une preuve de paiement.
-        if ($status === 'SUCCESSFUL' && ! $this->notificationAmountIsPresent($payload)) {
+        // Un succes sans montant en FCFA n'est pas une preuve de paiement.
+        if ($status === 'SUCCESSFUL' && FeexPayTransaction::amountFrom($payload) === null) {
             $this->securityLogger->warning('payment.amount_missing', ['payment_id' => $payment->id]);
 
             return $payment->fresh();
@@ -605,14 +605,6 @@ class PaymentService
         }
 
         return array_values(array_unique($candidates));
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function notificationAmountIsPresent(array $payload): bool
-    {
-        return isset($payload['amount']) && is_numeric($payload['amount']);
     }
 
     private function normalizeProviderStatus(string $status): string

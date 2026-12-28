@@ -55,8 +55,11 @@ const loading = new Map<string, Promise<FeexPaySdk>>();
 
 /** Paiement ouvert dans la fenêtre, prévenu quand le client l'envoie. */
 export interface FeexPaySubmission {
-  /** Notre référence, ajoutée aux requêtes carte qui ne la portent pas. */
-  reference: string;
+  /**
+   * Transmet l'appel du SDK par notre serveur, qui y ajoute la clé API. Sans
+   * `body`, simple lecture.
+   */
+  relay: (path: string, body?: BodyInit | null) => Promise<Response>;
   /** Avant l'envoi : bloque les dates. Un échec empêche la demande de partir. */
   onSend: () => Promise<unknown>;
   /** FeexPay a répondu : référence de la transaction, ou null si rien n'a été créé. */
@@ -73,36 +76,31 @@ export function setFeexPaySubmission(current: FeexPaySubmission | null): void {
   submission = current;
 }
 
-/** Envoi d'un paiement par le SDK (Mobile Money, carte, wallet, banque). */
-function isPaymentRequest(url: string, method?: string): boolean {
-  if (method?.toUpperCase() !== "POST") return false;
+/** Envois du SDK (fin d'adresse FeexPay) et opération du relais correspondante. */
+const RELAYED_OPERATIONS: Record<string, string> = {
+  integration: "mobile",
+  init: "card",
+  bmo: "bmo",
+  "bmo/confirm": "bmo-confirm",
+  "bmo/cancel": "bmo-cancel"
+};
+
+/** Chemin d'un appel du SDK à l'API FeexPay, ou null pour toute autre adresse. */
+function feexPayPath(url: string): string | null {
   try {
     const { hostname, pathname } = new URL(url, window.location.href);
-    return (
-      (hostname === "feexpay.me" || hostname.endsWith(".feexpay.me")) &&
-      pathname.includes("/requesttopay/")
-    );
+    return hostname === "feexpay.me" || hostname.endsWith(".feexpay.me") ? pathname : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-/**
- * Le SDK carte n'envoie ni `custom_id` ni `callback_info` à l'API FeexPay. On
- * les ajoute pour que le webhook puisse relier la transaction au paiement, même
- * si le client n'est pas encore revenu sur le site.
- */
-function withReference(url: string, init: RequestInit, reference: string): RequestInit {
-  if (!reference || !url.includes("/requesttopay/init") || !init.body) return init;
-  try {
-    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
-    body.callback_info = body.callback_info ?? { manoir_payment: reference };
-    body.custom_id = body.custom_id ?? reference;
-    return { ...init, body: JSON.stringify(body) };
-  } catch {
-    // Corps non JSON : requête laissée intacte.
-    return init;
-  }
+/** Moyen de paiement non proposé par le Manoir (banques du Nigeria, en nairas). */
+function refusedPayment(): Response {
+  return new Response(
+    JSON.stringify({ message: "Ce moyen de paiement n'est pas accepté par le Manoir." }),
+    { status: 422, headers: { "Content-Type": "application/json" } }
+  );
 }
 
 /** Référence de la transaction créée ; undefined si la réponse ne permet pas de conclure. */
@@ -118,12 +116,15 @@ async function answeredReference(response: Response): Promise<string | null | un
 }
 
 /**
+ * Les appels du SDK qui exigent la clé API passent par notre serveur : la clé
+ * n'arrive jamais dans le navigateur.
+ *
  * Le SDK n'annonce un paiement qu'une fois terminé. Ses envois sont donc suivis
  * à la source : le serveur bloque les dates AVANT que la demande parte, puis
  * connaît la transaction dès sa création. Une connexion coupée ensuite ne
  * l'empêche pas de demander à FeexPay si l'argent est passé.
  */
-function watchPaymentRequests(): void {
+function relayFeexPayRequests(): void {
   if (fetchPatched || typeof window === "undefined") return;
   fetchPatched = true;
 
@@ -132,11 +133,21 @@ function watchPaymentRequests(): void {
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
       typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const path = feexPayPath(url);
     const current = submission;
-    if (!current || !init || !isPaymentRequest(url, init.method)) return originalFetch(input, init);
+    if (!path || !current) return originalFetch(input, init);
+
+    const watched = path.split("/single/status/")[1];
+    if (watched) return current.relay(`status/${watched}`);
+
+    const sent = path.split("/requesttopay/")[1];
+    if (!sent || init?.method?.toUpperCase() !== "POST") return originalFetch(input, init);
+
+    const operation = RELAYED_OPERATIONS[sent];
+    if (!operation) return refusedPayment();
 
     await current.onSend();
-    const response = await originalFetch(input, withReference(url, init, current.reference));
+    const response = await current.relay(operation, init.body ?? "{}");
     const reference = await answeredReference(response);
     if (reference !== undefined) {
       // La carte quitte la page dès la réponse : la référence est notée avant.
@@ -167,7 +178,7 @@ function isAllowedSdkUrl(src: string): boolean {
 export function loadFeexPaySdk(src: string): Promise<FeexPaySdk> {
   if (typeof window === "undefined")
     return Promise.reject(new Error("SDK FeexPay : navigateur requis."));
-  watchPaymentRequests();
+  relayFeexPayRequests();
   if (!isAllowedSdkUrl(src)) return Promise.reject(new Error("Adresse du SDK FeexPay refusée."));
   if (window.FeexPayButton) return Promise.resolve(window.FeexPayButton);
 
@@ -265,6 +276,9 @@ export function prefillFeexPayModal(customer: FeexpayCheckoutConfig["customer"])
   // Nom, prénom et e-mail sont connus : on les remplit puis on les masque.
   // Les champs restent dans le DOM, donc le SDK les envoie toujours à l'API.
   hideKnownCustomerFields();
+
+  // Nigeria : débit bancaire en nairas, refusé par le serveur.
+  document.querySelector('#feexpay-country-select option[value="Nigeria"]')?.remove();
 
   const fullName = [customer.first_name, customer.last_name]
     .filter(Boolean)

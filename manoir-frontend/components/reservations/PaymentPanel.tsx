@@ -597,7 +597,7 @@ export default function PaymentPanel({
 
     const paymentId = result.payment.id;
     setFeexPaySubmission({
-      reference: result.feexpay?.custom_id ?? "",
+      relay: (path, body) => api.relayFeexPay(paymentId, path, body),
       onSend: async () => {
         try {
           await api.submitPayment(paymentId);

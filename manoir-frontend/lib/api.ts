@@ -1,4 +1,4 @@
-import { forgetAll } from "@/lib/memoryCache";
+import { forgetAll, remember } from "@/lib/memoryCache";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
 
@@ -383,6 +383,7 @@ export interface KkiapayCheckoutConfig {
 export interface FeexpayCheckoutConfig {
   /** Script du SDK : officiel en LIVE, copie sandbox en SANDBOX. */
   sdk_url: string;
+  /** Jeton factice exige par le SDK : la vraie cle reste sur le serveur. */
   token: string;
   shop_id: string;
   mode: "SANDBOX" | "LIVE";
@@ -743,6 +744,14 @@ class ApiClient {
     return { blob: await response.blob(), filename };
   }
 
+  /** PDF du client, gardé quelques minutes : le rouvrir ne sollicite pas le serveur. */
+  private downloadOnce(
+    endpoint: string,
+    fallbackName: string
+  ): Promise<{ blob: Blob; filename: string }> {
+    return remember(`pdf:${endpoint}`, () => this.download(endpoint, fallbackName));
+  }
+
   async getRoomReviews(slug: string): Promise<RoomReviews> {
     return this.request<RoomReviews>(`/rooms/${slug}/reviews`);
   }
@@ -899,6 +908,21 @@ class ApiClient {
     });
   }
 
+  /**
+   * Appel de la fenetre FeexPay, transmis par notre serveur qui y ajoute la cle
+   * API. La reponse brute est rendue au SDK, qui la lit lui-meme.
+   */
+  async relayFeexPay(
+    paymentId: number | string,
+    path: string,
+    body?: BodyInit | null
+  ): Promise<Response> {
+    return this.fetchWithRefresh(`/payments/${paymentId}/feexpay/${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      ...(body === undefined ? {} : { body })
+    });
+  }
+
   /** Le prestataire n'a cree aucune transaction : le paiement n'est plus en cours. */
   async cancelPaymentSubmission(paymentId: number | string): Promise<PaymentResult> {
     return this.request<PaymentResult>(`/payments/${paymentId}/submission`, {
@@ -953,7 +977,7 @@ class ApiClient {
   }
 
   async downloadVoucherPdf(voucherId: number): Promise<{ blob: Blob; filename: string }> {
-    return this.download(`/vouchers/${voucherId}/pdf`, `bon-de-sejour-${voucherId}.pdf`);
+    return this.downloadOnce(`/vouchers/${voucherId}/pdf`, `bon-de-sejour-${voucherId}.pdf`);
   }
 
   /**
@@ -1039,7 +1063,7 @@ class ApiClient {
     reservationId: string,
     type: "booking" | "deposit" | "stay-voucher" | "stay" | "cancellation"
   ): Promise<{ blob: Blob; filename: string }> {
-    return this.download(
+    return this.downloadOnce(
       `/reservations/${reservationId}/invoice-pdf?type=${type}`,
       `document-${reservationId}.pdf`
     );

@@ -9,6 +9,7 @@ use App\Models\Reservation;
 use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
@@ -32,6 +33,9 @@ class RequestMailer
 {
     /** Validite du lien de telechargement de la facture envoye par mail. */
     private const DOWNLOAD_LINK_DAYS = 30;
+
+    /** Plus long que la vie d'une demande en attente. */
+    private const UPDATE_MAIL_MEMORY_DAYS = 365;
 
     public function newReservationRequest(Reservation $reservation): void
     {
@@ -57,16 +61,20 @@ class RequestMailer
 
     /**
      * Le client a modifie sa demande encore en attente : l'administration
-     * voit les nouvelles dates avant de la valider.
+     * voit les nouvelles dates avant de la valider. Un seul mail par demande.
      */
     public function reservationRequestUpdated(Reservation $reservation): void
     {
+        if (! $this->isFirstUpdate("reservation:{$reservation->id}")) {
+            return;
+        }
+
         $reservation->loadMissing(['user', 'room']);
 
         $this->toAdmins(new ManoirNotificationMail(
             mailSubject: "Demande de réservation {$reservation->reference()} modifiée, séjour {$this->shortPeriod($reservation)}",
             title: 'Demande de réservation modifiée',
-            paragraphs: ['Le client a modifié sa demande, toujours en attente de votre validation. Voici les nouvelles informations.'],
+            paragraphs: ['Le client a modifié sa demande, toujours en attente de votre validation. Voici les nouvelles informations. S\'il la modifie encore, vous ne recevrez pas d\'autre mail : la demande à jour est dans l\'administration.'],
             details: [
                 'Type de demande' => 'Réservation modifiée',
                 'Client' => $this->clientLabel($reservation->user),
@@ -99,21 +107,35 @@ class RequestMailer
 
     /**
      * Le client a change la date demandee avant validation : l'administration
-     * voit la nouvelle date avant de la valider.
+     * voit la nouvelle date avant de la valider. Un seul mail par demande.
      */
     public function extensionRequestUpdated(StayExtension $extension): void
     {
+        if (! $this->isFirstUpdate("extension:{$extension->id}")) {
+            return;
+        }
+
         $extension->loadMissing(['reservation.user', 'reservation.room']);
 
         $this->toAdmins(new ManoirNotificationMail(
             mailSubject: "Demande de prolongation modifiée pour le séjour {$extension->reservation->reference()}",
             title: 'Demande de prolongation modifiée',
-            paragraphs: ['Le client a changé la date demandée. La demande attend toujours votre validation.'],
+            paragraphs: ['Le client a changé la date demandée. La demande attend toujours votre validation. S\'il la modifie encore, vous ne recevrez pas d\'autre mail : la demande à jour est dans l\'administration.'],
             details: ['Type de demande' => 'Prolongation modifiée', ...$this->extensionDetails($extension)],
             highlight: ['label' => 'Nouveau montant de la prolongation', 'value' => $this->money((int) $extension->amount)],
             actionUrl: $this->adminUrl('extension', $extension->id),
             actionLabel: 'Voir la demande',
         ));
+    }
+
+    /**
+     * Un client qui modifie sa demande en boucle ne doit pas epuiser le quota
+     * d'envoi : seule la premiere modification part par mail. Les suivantes se
+     * voient dans l'administration.
+     */
+    private function isFirstUpdate(string $demand): bool
+    {
+        return Cache::add("mail-modification:{$demand}", true, now()->addDays(self::UPDATE_MAIL_MEMORY_DAYS));
     }
 
     /**

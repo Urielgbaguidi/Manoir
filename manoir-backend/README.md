@@ -303,6 +303,7 @@ Les cles doivent correspondre a `FEDAPAY_ENVIRONMENT` (`pk_sandbox_` / `sk_sandb
 ### FeexPay (SDK JavaScript)
 
 - `POST /api/reservations/{id}/payments` (ou `/api/extensions/{id}/payments`) prepare la tentative et renvoie sous `feexpay` la configuration du SDK ainsi que le compte du client (nom, e-mail, telephone) qui pre-remplit la fenetre FeexPay ;
+- la cle API ne quitte jamais le serveur : le SDK recoit un jeton factice et ses appels passent par `POST /api/payments/{id}/feexpay/{operation}` et `GET /api/payments/{id}/feexpay/status/{reference}`. Le serveur y ajoute la cle et impose la boutique, le montant, la devise et la reference ;
 - `POST /api/payments/{id}/verify` (`transaction_id` annonce par la fenetre) interroge FeexPay, seule source fiable du statut en LIVE.
 
 Aucun fichier de secret de paiement ne doit etre ajoute au depot.

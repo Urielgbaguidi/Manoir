@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -140,6 +141,41 @@ class AppServiceProvider extends ServiceProvider
             $request->user()?->id ?: $request->ip()
         ));
 
+        // Demandes de reservation et de prolongation : chacune previent
+        // l'equipe par mail. Seules les demandes creees comptent : un client qui
+        // corrige ses dates n'est pas penalise. Les essais refuses ont leur
+        // propre plafond, plus large.
+        RateLimiter::for('stay-requests', function (Request $request) {
+            $client = $request->user()?->id ?: $request->ip();
+            $created = fn (Response $response): bool => $response->getStatusCode() === Response::HTTP_CREATED;
+
+            return [
+                Limit::perMinute(20)->by("essais:{$client}"),
+                Limit::perMinute(5)->by("minute:{$client}")->after($created),
+                Limit::perDay(20)->by("jour:{$client}")->after($created),
+            ];
+        });
+
+        // Modification ou annulation d'une demande.
+        RateLimiter::for('stay-changes', fn (Request $request) => Limit::perMinute(10)->by(
+            $request->user()?->id ?: $request->ip()
+        ));
+
+        // Chaque PDF est fabrique a la demande : couteux pour le serveur.
+        RateLimiter::for('documents', fn (Request $request) => Limit::perMinute(20)->by(
+            $request->user()?->id ?: $request->ip()
+        ));
+
+        // Ouverte aux visiteurs : une meme IP (reseau mobile, Wi-Fi d'hotel)
+        // peut cacher beaucoup de monde, d'ou une limite plus large.
+        RateLimiter::for('availability', function (Request $request) {
+            $user = $request->user();
+
+            return $user
+                ? Limit::perMinute(60)->by("client:{$user->id}")
+                : Limit::perMinute(300)->by("ip:{$request->ip()}");
+        });
+
         // Avis : quelques envois ou corrections suffisent.
         RateLimiter::for('reviews', fn (Request $request) => Limit::perMinute(5)->by(
             $request->user()?->id ?: $request->ip()
@@ -147,6 +183,12 @@ class AppServiceProvider extends ServiceProvider
 
         // Suivi d'un paiement en cours (une verification toutes les ~4 s).
         RateLimiter::for('payment-status', fn (Request $request) => Limit::perMinute(30)->by(
+            $request->user()?->id ?: $request->ip()
+        ));
+
+        // Suivi fait par la fenetre FeexPay elle-meme (toutes les 5 a 15 s) :
+        // compte a part, pour ne pas bloquer celui du site.
+        RateLimiter::for('feexpay-status', fn (Request $request) => Limit::perMinute(30)->by(
             $request->user()?->id ?: $request->ip()
         ));
     }

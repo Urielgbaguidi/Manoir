@@ -181,14 +181,14 @@ class ReservationController extends Controller
 
         // Statut relu sous verrou : l'administration a pu traiter la demande
         // entre-temps, et une demande validee ne doit plus changer de dates.
-        $updated = DB::transaction(function () use ($reservation, $request, $checkIn, $checkOut, $guests, $stayAmount): bool {
+        $updated = DB::transaction(function () use ($reservation, $request, $checkIn, $checkOut, $guests, $stayAmount): Reservation|false {
             $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== 'EN_ATTENTE') {
                 return false;
             }
 
-            return $locked->update([
+            $locked->update([
                 'check_in' => $checkIn->toDateString(),
                 'check_out' => $checkOut->toDateString(),
                 'guests' => $guests,
@@ -196,6 +196,8 @@ class ReservationController extends Controller
                 'total_price' => $stayAmount,
                 'stay_amount' => $stayAmount,
             ]);
+
+            return $locked;
         }, attempts: 3);
 
         if (! $updated) {
@@ -204,7 +206,9 @@ class ReservationController extends Controller
             ], 422);
         }
 
-        $mailer->reservationRequestUpdated($reservation->fresh(['user', 'room']));
+        if ($updated->wasChanged(['check_in', 'check_out', 'guests', 'special_requests'])) {
+            $mailer->reservationRequestUpdated($reservation->fresh(['user', 'room']));
+        }
 
         return response()->json([
             'message' => 'Votre demande a été modifiée. L\'équipe du Manoir en est informée.',

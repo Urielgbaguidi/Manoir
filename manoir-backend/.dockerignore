@@ -10,3 +10,12 @@ storage/framework/views/*
 tests
 .phpunit.result.cache
 README.md
+
+# Cle du compte de service Google et outils locaux : jamais dans l'image.
+storage/*.json
+storage/app/private/*
+_temp
+.mcp.json
+.claude
+.codex
+.agents
