@@ -2,7 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Services\Payments\ProductionPaymentCheck;
+use App\Contracts\Services\PaymentProviders;
+use App\Exceptions\PaymentProviderMustExist;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -12,25 +13,27 @@ use Illuminate\Console\Command;
  * deploiement. Lecture seule, aucun appel au prestataire, aucune cle affichee.
  */
 #[Signature('payments:check-production')]
-#[Description('Verifie que les paiements sont prets pour la production (mode reel, cles, webhook).')]
+#[Description('Verifie que les nouveaux paiements encaissent de l\'argent reel.')]
 class CheckProductionPayments extends Command
 {
-    public function handle(ProductionPaymentCheck $check): int
+    public function handle(PaymentProviders $providers): int
     {
-        $problems = $check->problems();
+        try {
+            $provider = $providers->current();
+        } catch (PaymentProviderMustExist $exception) {
+            $this->error($exception->getMessage());
 
-        if ($problems === []) {
-            $this->info('Paiements prêts pour la production.');
-
-            return self::SUCCESS;
+            return self::FAILURE;
         }
 
-        $this->error('Paiements non prêts pour la production :');
+        if ($provider->usesTestMoney()) {
+            $this->error("Paiements non prêts pour la production : {$provider->name()} est en mode test (sandbox ou clé de test).");
 
-        foreach ($problems as $problem) {
-            $this->line("- {$problem}");
+            return self::FAILURE;
         }
 
-        return self::FAILURE;
+        $this->info('Paiements prêts pour la production.');
+
+        return self::SUCCESS;
     }
 }

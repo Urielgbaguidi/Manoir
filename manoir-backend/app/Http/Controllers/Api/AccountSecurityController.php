@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Contracts\Services\GoogleProvider;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CompletePhoneRequest;
 use App\Http\Requests\Auth\ReauthenticateRequest;
 use App\Http\Requests\Auth\UpdatePasswordRequest;
 use App\Models\AuthSession;
 use App\Services\Auth\AuthSessionManager;
-use App\Services\Auth\GoogleIdTokenVerifier;
 use App\Services\Auth\JwtRequestAuthenticator;
 use App\Services\Auth\LoginThrottle;
 use App\Services\Auth\SecurityLogger;
@@ -68,7 +68,7 @@ class AccountSecurityController extends Controller
     public function reauthenticate(
         ReauthenticateRequest $request,
         LoginThrottle $throttle,
-        GoogleIdTokenVerifier $google,
+        GoogleProvider $google,
         TwoFactorAuthenticator $twoFactor,
     ): JsonResponse {
         $user = $request->user();
@@ -87,7 +87,7 @@ class AccountSecurityController extends Controller
             $request->filled('password') => filled($user->getAuthPassword())
                 && Hash::check((string) $request->validated('password'), $user->getAuthPassword()),
             $request->filled('code') => $twoFactor->verifyCode($user, (string) $request->validated('code')),
-            $request->filled('credential') => ($identity = $google->verify((string) $request->validated('credential')))
+            $request->filled('credential') => ($identity = $google->identityFromCredential((string) $request->validated('credential')))
                 && $identity['sub'] === $user->google_id,
             default => false,
         };

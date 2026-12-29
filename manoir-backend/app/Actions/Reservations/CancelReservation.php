@@ -12,9 +12,9 @@ use App\Exceptions\ReservationMustBeActive;
 use App\Exceptions\StayMustNotEndToday;
 use App\Models\Reservation;
 use App\Models\StayExtension;
-use App\Services\GoogleCalendarWriter;
 use App\Services\Notifications\RequestMailer;
 use App\Services\ReservationNotificationService;
+use App\Services\StayCalendarPublisher;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -26,7 +26,7 @@ final readonly class CancelReservation
 {
     public function __construct(
         private RequestMailer $mailer,
-        private GoogleCalendarWriter $calendar,
+        private StayCalendarPublisher $calendar,
     ) {}
 
     /**

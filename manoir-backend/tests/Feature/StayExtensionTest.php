@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Services\PaymentProviders;
 use App\Mail\ManoirNotificationMail;
 use App\Models\Payment;
 use App\Models\Reservation;
@@ -10,11 +11,13 @@ use App\Models\StayExtension;
 use App\Models\StayVoucher;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Illuminate\View\View as ViewContract;
+use Tests\Fixtures\FakePaymentProvider;
+use Tests\Fixtures\FakePaymentProviders;
+use Tests\Fixtures\FakeTransaction;
 use Tests\TestCase;
 
 /**
@@ -36,7 +39,6 @@ class StayExtensionTest extends TestCase
         parent::setUp();
 
         Mail::fake();
-        Http::preventStrayRequests();
         $this->room = Room::where('apartment_number', 1)->firstOrFail();
         $this->client = User::factory()->create();
         $this->admin = User::factory()->admin()->create(['email' => 'admin@manoir.test']);
@@ -150,7 +152,7 @@ class StayExtensionTest extends TestCase
             ->postJson("/api/extensions/{$extension->id}/payments")
             ->assertStatus(422);
 
-        Http::assertNothingSent();
+        $this->assertSame(0, Payment::count());
     }
 
     /** Paiement du sejour et sa facture, comme apres un paiement confirme. */
@@ -197,8 +199,9 @@ class StayExtensionTest extends TestCase
             $extension->requested_check_out->toDateString()
         ));
 
-        // La fenetre FeexPay est preparee (montant de la prolongation)...
-        config(['feexpay.mode' => 'LIVE', 'feexpay.base_url' => 'https://api-v2.feexpay.me']);
+        // La fenetre de paiement est preparee (montant de la prolongation)...
+        $prestataire = new FakePaymentProvider('feexpay', alwaysReturnsReference: true);
+        $this->app->instance(PaymentProviders::class, new FakePaymentProviders($prestataire));
         $prepared = $this->actingAsJwt($this->client)
             ->withIdempotencyKey()
             ->postJson("/api/extensions/{$extension->id}/payments")
@@ -206,15 +209,8 @@ class StayExtensionTest extends TestCase
             ->assertJsonPath('feexpay.amount', $extension->amount);
         $paymentId = $prepared->json('payment.id');
 
-        // ... le client paie dans la fenetre FeexPay, puis le serveur verifie aupres de FeexPay.
-        Http::fake([
-            'https://api-v2.feexpay.me/api/transactions/public/single/status/*' => Http::response([
-                'reference' => 'ext-1',
-                'status' => 'SUCCESSFUL',
-                'amount' => $extension->amount,
-                'callback_info' => ['manoir_payment' => Payment::findOrFail($paymentId)->transaction_id],
-            ]),
-        ]);
+        // ... le client paie dans la fenetre, puis le serveur verifie aupres du prestataire.
+        $prestataire->answers('ext-1', new FakeTransaction('SUCCESSFUL', $extension->amount, Payment::findOrFail($paymentId)->transaction_id));
 
         $this->actingAsJwt($this->client)
             ->postJson("/api/payments/{$paymentId}/verify", ['transaction_id' => 'ext-1'])

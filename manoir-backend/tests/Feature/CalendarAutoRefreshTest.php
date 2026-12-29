@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Services\CalendarProvider;
 use App\Models\RoomBlock;
 use App\Services\CalendarSyncService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Http;
+use Tests\Fixtures\FakeCalendarProvider;
 use Tests\TestCase;
 
 /**
@@ -17,29 +18,18 @@ class CalendarAutoRefreshTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const AGENDAS = [
-        1 => 'https://calendar.google.com/ical/a1/private-x/basic.ics',
-        2 => 'https://calendar.google.com/ical/a2/private-x/basic.ics',
-        3 => 'https://calendar.google.com/ical/a3/private-x/basic.ics',
-    ];
+    private FakeCalendarProvider $agenda;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        config([
-            'calendar_sync.apartments' => self::AGENDAS,
-            'calendar_sync.general' => null,
-            'calendar_sync.stale_after_minutes' => 15,
-        ]);
-
+        config(['calendar_sync.stale_after_minutes' => 15]);
         Cache::flush();
 
-        $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e1\r\n"
-            ."DTSTART;VALUE=DATE:20990807\r\nDTEND;VALUE=DATE:20990810\r\n"
-            ."SUMMARY:Reservation\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
-
-        Http::fake(fn () => Http::response($ics));
+        $this->agenda = new FakeCalendarProvider;
+        $this->agenda->copied = array_fill_keys([1, 2, 3], [FakeCalendarProvider::occupation('2099-08-07', '2099-08-09')]);
+        $this->app->instance(CalendarProvider::class, $this->agenda);
     }
 
     /**
@@ -58,25 +48,14 @@ class CalendarAutoRefreshTest extends TestCase
 
         $this->declencherEtTerminer();
 
-        Http::assertNothingSent();
+        $this->assertSame([], $this->agenda->read);
     }
 
     public function test_une_visite_rafraichit_tous_les_agendas(): void
     {
         $this->declencherEtTerminer();
 
-        // Les agendas sont telecharges en parallele : une synchronisation
-        // complete a chaque visite reste abordable.
-        Http::assertSentCount(count(self::AGENDAS));
-    }
-
-    public function test_chaque_agenda_est_bien_appele(): void
-    {
-        $this->declencherEtTerminer();
-
-        foreach (self::AGENDAS as $url) {
-            Http::assertSent(fn ($request) => $request->url() === $url);
-        }
+        $this->assertSame([1, 2, 3], $this->agenda->read);
     }
 
     public function test_la_synchronisation_est_horodatee(): void
@@ -93,7 +72,7 @@ class CalendarAutoRefreshTest extends TestCase
 
         $this->declencherEtTerminer();
 
-        Http::assertSentCount(count(self::AGENDAS));
+        $this->assertSame([1, 2, 3], $this->agenda->read);
     }
 
     public function test_le_verrou_empeche_deux_synchros_simultanees(): void
@@ -103,7 +82,7 @@ class CalendarAutoRefreshTest extends TestCase
         app(CalendarSyncService::class)->synchroniserSiObsolete();
         $this->app->terminate();
 
-        Http::assertNothingSent();
+        $this->assertSame([], $this->agenda->read);
     }
 
     public function test_le_rafraichissement_cree_bien_les_blocages(): void

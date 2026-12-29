@@ -2,21 +2,22 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Contracts\Services\PaymentRelay;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
-use App\Services\Payments\FeexPayRelay;
 use App\Services\Payments\PaymentException;
-use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
  * Appels de la fenetre FeexPay, transmis a FeexPay par le serveur pour que la
- * cle API n'arrive jamais dans le navigateur (voir FeexPayRelay).
+ * cle API n'arrive jamais dans le navigateur (voir PaymentRelay).
+ *
+ * @phpstan-import-type RelayAnswer from PaymentRelay
  */
 class FeexPayRelayController extends Controller
 {
-    public function __construct(private readonly FeexPayRelay $relay) {}
+    public function __construct(private readonly PaymentRelay $relay) {}
 
     public function send(Request $request, string $paymentId, string $operation): JsonResponse
     {
@@ -43,12 +44,12 @@ class FeexPayRelayController extends Controller
     }
 
     /**
-     * @param  callable(): Response  $action
+     * @param  callable(): RelayAnswer  $action
      */
     private function respond(callable $action): JsonResponse
     {
         try {
-            $response = $action();
+            $answer = $action();
         } catch (PaymentException $exception) {
             return response()->json(['message' => $exception->getMessage()], $exception->status);
         }
@@ -56,8 +57,8 @@ class FeexPayRelayController extends Controller
         // Un refus de NOTRE cle n'est pas une session expiree : le site
         // renouvellerait la session et renverrait le paiement. 422 : rien n'a ete
         // cree, les dates se liberent.
-        $status = in_array($response->status(), [401, 403, 419], true) ? 422 : $response->status();
+        $status = in_array($answer['status'], [401, 403, 419], true) ? 422 : $answer['status'];
 
-        return response()->json($response->json() ?? (object) [], $status);
+        return response()->json($answer['body'] ?: (object) [], $status);
     }
 }

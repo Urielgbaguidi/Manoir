@@ -2,9 +2,21 @@
 
 namespace App\Providers;
 
+use App\Contracts\Services\CalendarProvider;
+use App\Contracts\Services\GoogleProvider;
+use App\Contracts\Services\PaymentProviders;
+use App\Contracts\Services\PaymentRelay;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Services\Auth\JwtRequestAuthenticator;
+use App\Services\CalendarProviders\GoogleCalendarProvider;
+use App\Services\CalendarProviders\NullCalendarProvider;
+use App\Services\GoogleProviders\HttpGoogleProvider;
+use App\Services\GoogleProviders\NullGoogleProvider;
+use App\Services\PaymentProviders\LocalPaymentProviders;
+use App\Services\PaymentProviders\ProductionPaymentProviders;
+use App\Services\PaymentRelays\FeexPayPaymentRelay;
+use App\Services\PaymentRelays\NullPaymentRelay;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,11 +30,46 @@ use Symfony\Component\HttpFoundation\Response;
 class AppServiceProvider extends ServiceProvider
 {
     /**
+     * Services tiers, joints par le reseau.
+     *
+     * @var array<class-string, class-string>
+     */
+    private const PRODUCTION_SERVICES = [
+        CalendarProvider::class => GoogleCalendarProvider::class,
+        GoogleProvider::class => HttpGoogleProvider::class,
+        PaymentProviders::class => ProductionPaymentProviders::class,
+        PaymentRelay::class => FeexPayPaymentRelay::class,
+    ];
+
+    /**
+     * Les memes, sans compte, sans cle et sans reseau : environnements `local`
+     * et `testing`. APP_ENV=staging essaie les vrais depuis un poste.
+     *
+     * @var array<class-string, class-string>
+     */
+    private const LOCAL_SERVICES = [
+        CalendarProvider::class => NullCalendarProvider::class,
+        GoogleProvider::class => NullGoogleProvider::class,
+        PaymentProviders::class => LocalPaymentProviders::class,
+        PaymentRelay::class => NullPaymentRelay::class,
+    ];
+
+    /**
      * Register any application services.
      */
     public function register(): void
     {
-        //
+        $services = self::LOCAL_SERVICES;
+
+        // @codeCoverageIgnoreStart
+        if (! $this->app->environment('local', 'testing')) {
+            $services = self::PRODUCTION_SERVICES;
+        }
+        // @codeCoverageIgnoreEnd
+
+        foreach ($services as $contract => $implementation) {
+            $this->app->bind($contract, $implementation);
+        }
     }
 
     /**

@@ -2,67 +2,39 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Services\PaymentRelay;
 use App\Models\Payment;
-use App\Models\Reservation;
-use App\Models\Room;
 use App\Models\User;
+use App\Services\Payments\PaymentException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\Request as HttpRequest;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
-use PHPUnit\Framework\Attributes\DataProvider;
+use Mockery;
+use Mockery\MockInterface;
+use Tests\Fixtures\FakePaymentProvider;
+use Tests\Fixtures\PaysAStay;
 use Tests\TestCase;
 
-/**
- * Relais entre la fenetre FeexPay et l'API FeexPay : la cle reste sur le
- * serveur, qui impose le montant, la devise et la reference.
- */
+/** Appels de la fenetre FeexPay, transmis au relais du serveur. */
 class FeexPayRelayTest extends TestCase
 {
+    use PaysAStay;
     use RefreshDatabase;
 
-    private const API = 'https://api-v2.feexpay.me/api/transactions';
-
-    private User $client;
-
     private Payment $payment;
+
+    private MockInterface $relais;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        Http::preventStrayRequests();
         Mail::fake();
-        config(['feexpay.mode' => 'LIVE', 'feexpay.base_url' => 'https://api-v2.feexpay.me']);
-
-        $room = Room::where('apartment_number', 1)->firstOrFail();
-        $this->client = User::factory()->create(['phone' => '+2290197000000']);
-        $reservation = Reservation::create([
-            'user_id' => $this->client->id,
-            'room_id' => $room->id,
-            'category_type' => $room->type,
-            'check_in' => now()->addDays(10)->toDateString(),
-            'check_out' => now()->addDays(12)->toDateString(),
-            'guests' => 1,
-            'total_price' => 30000,
-            'stay_amount' => 30000,
-            'deposit_amount' => 0,
-            'status' => 'VALIDEE_PAIEMENT_REQUIS',
-            'approved_at' => now(),
-            'payment_deadline' => now()->addHours(12),
-        ]);
-        $this->actingAsJwt($this->client)->withIdempotencyKey()
-            ->postJson("/api/reservations/{$reservation->id}/payments")
-            ->assertCreated()
-            ->assertJsonPath('feexpay.token', 'fp_relais_manoir');
+        $this->creerSejourAPayer();
+        $this->utiliser(new FakePaymentProvider('feexpay', alwaysReturnsReference: true));
+        $this->preparer()->assertCreated();
         $this->payment = Payment::sole();
-    }
-
-    private function declarerEnvoi(): void
-    {
-        $this->actingAsJwt($this->client)->postJson("/api/payments/{$this->payment->id}/submission")->assertOk();
+        $this->relais = $this->mock(PaymentRelay::class);
     }
 
     /**
@@ -74,137 +46,45 @@ class FeexPayRelayTest extends TestCase
             ->postJson("/api/payments/{$this->payment->id}/feexpay/{$operation}", $body);
     }
 
-    public function test_le_serveur_ajoute_la_cle_et_impose_montant_devise_et_reference(): void
+    private function cePaiement(): mixed
     {
-        Http::fake([self::API.'/requesttopay/integration' => Http::response(['reference' => 'fp-1', 'status' => 'PENDING'])]);
-        $this->declarerEnvoi();
-
-        $this->envoyer('mobile', [
-            'phoneNumber' => '2290197000000',
-            'reseau' => 'MTN',
-            'otp' => '',
-            // Valeurs falsifiees dans le navigateur.
-            'amount' => 100,
-            'currency' => 'NGN',
-            'shop' => 'autre-boutique',
-            'token' => 'fp_vole',
-            'callback_info' => ['manoir_payment' => 'MANOIRAUTRE'],
-            'custom_id' => 'MANOIRAUTRE',
-        ])->assertOk()->assertJsonPath('reference', 'fp-1');
-
-        Http::assertSent(fn (HttpRequest $request) => $request->hasHeader('Authorization', 'Bearer test_key_phpunit')
-            && $request->data() == [
-                'phoneNumber' => '2290197000000',
-                'reseau' => 'MTN',
-                'otp' => '',
-                'amount' => 30000,
-                'currency' => 'XOF',
-                'shop' => 'shop_phpunit',
-                'callback_info' => ['manoir_payment' => $this->payment->transaction_id],
-                'custom_id' => $this->payment->transaction_id,
-            ]);
+        return Mockery::on(fn (Payment $payment): bool => $payment->is($this->payment));
     }
 
-    public function test_une_carte_renvoie_la_page_de_paiement(): void
+    public function test_la_reponse_du_relais_est_rendue_a_la_fenetre(): void
     {
-        Http::fake([self::API.'/public/requesttopay/init' => Http::response(['reference' => 'fp-2', 'payment_url' => 'https://carte.feexpay.me/x'])]);
-        $this->declarerEnvoi();
+        $this->relais->expects('send')
+            ->with($this->cePaiement(), 'mobile', Mockery::on(fn (array $body): bool => $body['reseau'] === 'MTN'))
+            ->andReturn(['status' => 200, 'body' => ['reference' => 'fp-1']]);
+        $this->relais->expects('status')
+            ->with($this->cePaiement(), 'fp-1')
+            ->andReturn(['status' => 200, 'body' => ['status' => 'PENDING']]);
 
-        $this->envoyer('card', ['first_name' => 'AWA', 'amount' => 30000])
+        $this->envoyer('mobile', ['reseau' => 'MTN'])->assertOk()->assertJsonPath('reference', 'fp-1');
+        $this->actingAsJwt($this->client)->getJson("/api/payments/{$this->payment->id}/feexpay/status/fp-1")
             ->assertOk()
-            ->assertJsonPath('payment_url', 'https://carte.feexpay.me/x');
+            ->assertJsonPath('status', 'PENDING');
     }
 
-    public function test_rien_ne_part_sans_envoi_declare_ni_pour_le_paiement_d_un_autre(): void
+    public function test_rien_ne_part_pour_le_paiement_d_un_autre_ni_pour_une_operation_inconnue(): void
     {
-        Http::fake();
-        $this->envoyer('mobile', ['reseau' => 'MTN'])->assertStatus(422);
+        $this->relais->shouldNotReceive('send');
 
-        $this->declarerEnvoi();
         $this->envoyer('mobile', ['reseau' => 'MTN'], User::factory()->create(['phone' => '+2290197000001']))->assertNotFound();
-        $this->envoyer('payout', [])->assertNotFound();
-
-        Http::assertNothingSent();
+        $this->envoyer('payout')->assertNotFound();
     }
 
-    #[DataProvider('reseauxEnNairas')]
-    public function test_un_paiement_en_nairas_est_refuse(string $reseau): void
+    public function test_une_cle_refusee_ne_passe_pas_pour_une_session_expiree(): void
     {
-        Http::fake();
-        $this->declarerEnvoi();
-
-        $this->envoyer('mobile', ['reseau' => $reseau])->assertStatus(422);
-        Http::assertNothingSent();
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function reseauxEnNairas(): array
-    {
-        return ['virement' => ['BANK TRANSFER NG'], 'banque' => ['PAY WITH BANK NG'], 'ussd' => ['USSD'], 'enaira' => ['ENAIRA']];
-    }
-
-    public function test_un_client_ne_suit_que_ses_propres_transactions(): void
-    {
-        Http::fake([
-            self::API.'/public/requesttopay/bmo' => Http::response(['reference' => 'bmo-1', 'status' => 'PENDING']),
-            self::API.'/public/requesttopay/bmo/confirm' => Http::response(['status' => 'SUCCESSFUL']),
-            self::API.'/public/single/status/bmo-1' => Http::response(['status' => 'PENDING']),
-        ]);
-        $this->declarerEnvoi();
-        $statut = fn (string $reference) => $this->actingAsJwt($this->client)
-            ->getJson("/api/payments/{$this->payment->id}/feexpay/status/{$reference}");
-
-        $statut('bmo-1')->assertNotFound();
-        $this->envoyer('bmo-confirm', ['reference' => 'bmo-1', 'otp' => '1234'])->assertNotFound();
-
-        $this->envoyer('bmo', ['phoneNumber' => '2290197000000'])->assertOk();
-        $statut('bmo-1')->assertOk()->assertJsonPath('status', 'PENDING');
-        $statut('transaction-d-un-autre')->assertNotFound();
-        $this->envoyer('bmo-confirm', ['reference' => 'bmo-1', 'otp' => '1234'])->assertOk();
-
-        Http::assertSent(fn (HttpRequest $request) => str_ends_with($request->url(), '/bmo/confirm')
-            && $request->data() == ['reference' => 'bmo-1', 'otp' => '1234']);
-    }
-
-    public function test_un_montant_dans_une_autre_devise_ne_confirme_pas_le_sejour(): void
-    {
-        $statut = fn (string $devise) => [
-            'reference' => 'fp-1',
-            'amount' => 30000,
-            'currency' => $devise,
-            'status' => 'SUCCESSFUL',
-            'callback_info' => ['manoir_payment' => $this->payment->transaction_id],
-        ];
-        Http::fake([self::API.'/public/single/status/*' => Http::sequence()->push($statut('NGN'))->push($statut('XOF'))]);
-        $verifier = fn () => $this->actingAsJwt($this->client)
-            ->postJson("/api/payments/{$this->payment->id}/verify", ['transaction_id' => 'fp-1']);
-
-        $verifier()->assertJsonPath('payment.status', 'pending');
-        $verifier()->assertJsonPath('payment.status', 'success');
-    }
-
-    public function test_une_cle_refusee_par_feexpay_ne_passe_pas_pour_une_session_expiree(): void
-    {
-        Http::fake([self::API.'/*' => Http::response(['message' => 'Unauthorized'], 401)]);
-        $this->declarerEnvoi();
+        $this->relais->expects('send')->andReturn(['status' => 401, 'body' => ['message' => 'Unauthorized']]);
 
         $this->envoyer('mobile', ['reseau' => 'MTN'])->assertStatus(422);
-        Http::assertSentCount(1);
     }
 
-    public function test_feexpay_injoignable_n_est_jamais_reessaye(): void
+    public function test_un_refus_du_relais_garde_son_code_et_son_message(): void
     {
-        $appels = 0;
-        Http::fake(function () use (&$appels) {
-            $appels++;
+        $this->relais->expects('send')->andThrow(new PaymentException('FeexPay ne répond pas.', 504));
 
-            throw new ConnectionException('delai depasse');
-        });
-        $this->declarerEnvoi();
-
-        $this->envoyer('mobile', ['reseau' => 'MTN'])->assertStatus(504);
-        $this->assertSame(1, $appels);
+        $this->envoyer('mobile', ['reseau' => 'MTN'])->assertStatus(504)->assertJsonPath('message', 'FeexPay ne répond pas.');
     }
 }

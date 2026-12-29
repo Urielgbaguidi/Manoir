@@ -2,14 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Services\CalendarProvider;
 use App\Mail\ManoirNotificationMail;
 use App\Models\Reservation;
 use App\Models\Room;
 use App\Models\StayExtension;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Tests\Fixtures\FakeCalendarProvider;
 use Tests\TestCase;
 
 /**
@@ -27,12 +28,15 @@ class CancellationReleasesRoomTest extends TestCase
 
     private User $client;
 
+    private FakeCalendarProvider $agenda;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         Mail::fake();
-        Http::fake();
+        $this->agenda = new FakeCalendarProvider;
+        $this->app->instance(CalendarProvider::class, $this->agenda);
 
         $this->room = Room::where('apartment_number', 1)->firstOrFail();
         $this->client = User::factory()->create();
@@ -143,15 +147,8 @@ class CancellationReleasesRoomTest extends TestCase
         $this->assertSame('CONFIRMEE', $reservation->fresh()->status);
     }
 
-    public function test_l_evenement_de_l_agenda_google_est_retire(): void
+    public function test_l_evenement_de_l_agenda_est_retire(): void
     {
-        config([
-            'calendar_sync.write.enabled' => true,
-            'calendar_sync.write.credentials' => $this->cleFactice(),
-            'calendar_sync.write.calendars' => [1 => 'appartement1@group.calendar.google.com'],
-        ]);
-        cache()->put('google-calendar:access-token', 'jeton-de-test', 600);
-
         $reservation = $this->reserver(
             now()->addDays(3)->toDateString(),
             now()->addDays(5)->toDateString(),
@@ -159,14 +156,11 @@ class CancellationReleasesRoomTest extends TestCase
         );
         $reservation->forceFill(['google_event_id' => 'evt123'])->save();
 
-        Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
-
         $this->actingAs($this->client)
             ->postJson("/api/reservations/{$reservation->id}/cancel", ['reason' => 'Voyage reporte'])
             ->assertOk();
 
-        Http::assertSent(fn ($requete) => $requete->method() === 'DELETE'
-            && str_contains($requete->url(), '/events/evt123'));
+        $this->assertSame(['evt123'], $this->agenda->removed);
 
         $this->assertNull($reservation->fresh()->google_event_id);
     }
@@ -228,14 +222,7 @@ class CancellationReleasesRoomTest extends TestCase
 
     public function test_un_sejour_paye_en_cours_s_annule_avec_un_motif_envoye_a_l_administration(): void
     {
-        config([
-            'mail.admin_notification_address' => 'admin@manoir.test',
-            'calendar_sync.write.enabled' => true,
-            'calendar_sync.write.credentials' => $this->cleFactice(),
-            'calendar_sync.write.calendars' => [1 => 'appartement1@group.calendar.google.com'],
-        ]);
-        cache()->put('google-calendar:access-token', 'jeton-de-test', 600);
-        Http::fake(['www.googleapis.com/*' => Http::response('', 204)]);
+        config(['mail.admin_notification_address' => 'admin@manoir.test']);
 
         // Arrive hier, depart dans deux jours, avec une prolongation validee non payee.
         $reservation = $this->sejourPaye(arriveeDans: -1);
@@ -264,10 +251,9 @@ class CancellationReleasesRoomTest extends TestCase
             now()->toDateString(),
             $prolongation->requested_check_out->toDateString()
         ));
-        // Le repere « Occupe jusqu'au » disparait et l'agenda Google est libere.
+        // Le repere « Occupe jusqu'au » disparait et l'agenda est libere.
         $this->assertSame('free', $this->room->fresh()->availabilitySummary()['status']);
-        Http::assertSent(fn ($requete) => $requete->method() === 'DELETE'
-            && str_contains($requete->url(), '/events/evt-sejour'));
+        $this->assertSame(['evt-sejour'], $this->agenda->removed);
         $this->assertNull($reservation->fresh()->google_event_id);
 
         Mail::assertSent(ManoirNotificationMail::class, fn ($mail) => $mail->hasTo('admin@manoir.test')
@@ -305,21 +291,5 @@ class CancellationReleasesRoomTest extends TestCase
             ->assertStatus(422);
 
         $this->assertNotSame('ANNULEE', $reservation->fresh()->status);
-    }
-
-    private function cleFactice(): string
-    {
-        $chemin = storage_path('framework/testing/faux-compte-service.json');
-
-        if (! is_dir(dirname($chemin))) {
-            mkdir(dirname($chemin), 0777, true);
-        }
-
-        file_put_contents($chemin, json_encode([
-            'client_email' => 'test@exemple.iam.gserviceaccount.com',
-            'private_key' => '-- cle de test --',
-        ]));
-
-        return $chemin;
     }
 }
