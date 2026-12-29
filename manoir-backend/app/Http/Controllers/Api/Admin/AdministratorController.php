@@ -33,6 +33,7 @@ class AdministratorController extends Controller
             ->where(fn ($query) => $query->where('is_admin', true)->orWhere('is_super_admin', true))
             ->orderByDesc('is_super_admin')
             ->orderBy('created_at')
+            ->orderBy('id')
             ->get()
             ->map(fn (User $user) => [
                 'id' => $user->id,
@@ -47,6 +48,7 @@ class AdministratorController extends Controller
         $invitations = AdminInvitation::query()
             ->pending()
             ->latest()
+            ->latest('id')
             ->get()
             ->map(fn (AdminInvitation $invitation) => $this->presentInvitation($invitation));
 

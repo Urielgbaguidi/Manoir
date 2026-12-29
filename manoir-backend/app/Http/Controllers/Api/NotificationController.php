@@ -23,6 +23,7 @@ class NotificationController extends Controller
 
         $notifications = Notification::where('user_id', $user->id)
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit(30)
             ->get();
 

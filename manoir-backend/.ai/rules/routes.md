@@ -5,5 +5,5 @@ paths:
 
 # Routes
 
-## Limites de débit nommées
-Déclarer un `RateLimiter::for()` nommé dans `AppServiceProvider` et l'appliquer avec `throttle:nom`, plutôt qu'une limite chiffrée dans la route.
+## Limites de débit
+Déclarer chaque limite avec un `RateLimiter::for()` nommé dans `AppServiceProvider`, et l'appliquer avec `throttle:nom`. Jamais de limite chiffrée dans la route (`throttle:5,10`).

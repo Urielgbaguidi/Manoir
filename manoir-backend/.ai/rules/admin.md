@@ -5,5 +5,5 @@ paths:
 
 # Admin
 
-## Listes d'administration avec AdminTableRequest
-Pour toute liste, utiliser `AdminTableRequest` : `sortColumn()` avec liste blanche, `likeTerm()` pour la recherche, `direction()`, puis `paginate($request->perPage())` avec `id` comme second tri.
+## Listes
+Toute liste d'administration utilise `AdminTableRequest` : `sortColumn()` avec liste blanche, `likeTerm()` pour la recherche, `direction()`, puis `paginate($request->perPage())` avec `id` comme second tri.

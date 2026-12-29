@@ -146,6 +146,7 @@ class AccountSecurityController extends Controller
         $sessions = AuthSession::active()
             ->where('user_id', $request->user()->id)
             ->orderByDesc('last_used_at')
+            ->orderByDesc('id')
             ->get()
             ->map(fn (AuthSession $session) => [
                 'id' => $session->id,

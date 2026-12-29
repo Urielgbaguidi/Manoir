@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
-use App\Http\Controllers\Api\StayVoucherController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminTableRequest;
 use App\Models\StayVoucher;
+use App\Services\Payments\StayVoucherPdf;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,8 +44,8 @@ class AdminVoucherController extends Controller
         );
     }
 
-    public function download(string $id, StayVoucherController $vouchers): Response
+    public function download(string $id, StayVoucherPdf $pdf): Response
     {
-        return $vouchers->renderPdf(StayVoucher::findOrFail($id));
+        return $pdf->download(StayVoucher::findOrFail($id));
     }
 }

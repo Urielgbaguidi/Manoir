@@ -206,4 +206,32 @@ class ConcurrentDecisionTest extends TestCase
 
         $this->assertDatabaseHas('stay_extensions', ['id' => $extension->id, 'status' => StayExtension::STATUS_PAID]);
     }
+
+    public function test_deux_demandes_envoyees_au_meme_moment_n_en_creent_qu_une(): void
+    {
+        // L'autre demande est enregistree pendant l'attente du verrou.
+        $done = false;
+        DB::listen(function ($query) use (&$done): void {
+            if (! $done && str_contains($query->sql, '`users`') && str_contains($query->sql, 'for update')) {
+                $done = true;
+                $this->reservation('EN_ATTENTE');
+            }
+        });
+
+        $this->actingAsJwt($this->client)
+            ->withIdempotencyKey()
+            ->postJson('/api/reservations', [
+                'category_type' => $this->room->type,
+                'room_id' => $this->room->id,
+                'check_in' => now()->addDays(20)->toDateString(),
+                'check_out' => now()->addDays(22)->toDateString(),
+                'guests' => 1,
+            ])
+            ->assertConflict()
+            ->assertJsonPath('existing_reservation_status', 'EN_ATTENTE');
+
+        // Le refus annule aussi l'autre demande, simulee sur la meme connexion :
+        // seule compte l'absence de la seconde.
+        $this->assertDatabaseMissing('reservations', ['check_in' => now()->addDays(20)->toDateString()]);
+    }
 }

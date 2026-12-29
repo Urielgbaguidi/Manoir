@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Actions\Rooms\AddMedia;
 use App\Http\Controllers\Controller;
 use App\Models\RoomCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class AdminRoomCategoryController extends Controller
 {
@@ -48,7 +48,7 @@ class AdminRoomCategoryController extends Controller
         ]);
     }
 
-    public function uploadMedia(Request $request, string $category): JsonResponse
+    public function uploadMedia(Request $request, string $category, AddMedia $addMedia): JsonResponse
     {
         $roomCategory = RoomCategory::findBySlugOrType($category);
 
@@ -67,17 +67,7 @@ class AdminRoomCategoryController extends Controller
             ],
         ]);
 
-        $path = $request->file('file')->store("room-categories/{$roomCategory->type}/{$data['kind']}", 'public');
-        $url = Storage::url($path);
-        if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
-            $url = $request->getSchemeAndHttpHost().$url;
-        }
-        $media = $roomCategory->{$data['kind']} ?? [];
-        $media[] = $url;
-
-        $roomCategory->update([
-            $data['kind'] => $media,
-        ]);
+        $url = $addMedia->handle($roomCategory, $data['kind'], $request->file('file'), "room-categories/{$roomCategory->type}", $request->getSchemeAndHttpHost());
 
         return response()->json([
             'message' => $data['kind'] === 'images'

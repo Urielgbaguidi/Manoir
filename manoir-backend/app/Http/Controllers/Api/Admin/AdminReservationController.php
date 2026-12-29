@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Actions\Reservations\ApproveReservation;
+use App\Actions\Reservations\RejectReservation;
+use App\Exceptions\BusinessRuleBroken;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminTableRequest;
+use App\Http\Requests\Admin\ApproveDemandRequest;
+use App\Http\Requests\Admin\RejectDemandRequest;
 use App\Models\Reservation;
-use App\Models\Room;
-use App\Models\RoomCategory;
-use App\Services\Notifications\RequestMailer;
-use App\Services\ReservationNotificationService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class AdminReservationController extends Controller
 {
@@ -99,6 +98,7 @@ class AdminReservationController extends Controller
             ->whereDate('check_in', '<=', $today)
             ->whereDate('check_out', '>', $today)
             ->orderBy('check_out')
+            ->orderBy('id')
             ->get();
 
         return response()->json([
@@ -106,170 +106,35 @@ class AdminReservationController extends Controller
         ]);
     }
 
-    public function approve(Request $request, string $id, RequestMailer $mailer): JsonResponse
+    public function approve(ApproveDemandRequest $request, string $id, ApproveReservation $approveReservation): JsonResponse
     {
-        $request->validate([
-            'admin_notes' => 'nullable|string|max:1000',
-        ]);
-
         $reservation = Reservation::with(['room', 'user'])->findOrFail($id);
-        Reservation::refreshTimeBasedStatuses();
 
-        if ($reservation->status !== 'EN_ATTENTE') {
-            return response()->json([
-                'message' => 'Cette demande ne peut plus être confirmée.',
-            ], 422);
+        try {
+            $approved = $approveReservation->handle($reservation, $request->validated('admin_notes'));
+        } catch (BusinessRuleBroken $refusal) {
+            return $this->refusal($refusal);
         }
-
-        $category = RoomCategory::where('type', $reservation->category_type ?: $reservation->room->type)->first();
-
-        if (! $category) {
-            return response()->json(['message' => 'Catégorie introuvable pour cette demande.'], 422);
-        }
-
-        if ($category->is_blocked) {
-            return response()->json([
-                'message' => 'Cette catégorie est indisponible pour le moment.',
-            ], 422);
-        }
-
-        // Verrou + verification + mise a jour dans UNE seule transaction : deux
-        // validations concurrentes sont serialisees (anti double-booking).
-        $result = DB::transaction(function () use ($reservation, $request, $category): Reservation|JsonResponse {
-            // Toute la categorie est verrouillee : deux demandes pourraient se
-            // rabattre en meme temps sur le meme appartement libre. Les verrous
-            // passent avant toute autre lecture, sinon MySQL repondrait avec
-            // l'etat de la base d'avant l'attente.
-            Room::where('type', $category->type)
-                ->orWhere('id', $reservation->room_id)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->pluck('id');
-
-            // Le client a pu annuler ou changer ses dates entre-temps.
-            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-
-            if ($locked->status !== 'EN_ATTENTE') {
-                return response()->json(['message' => 'Cette demande ne peut plus être confirmée.'], 422);
-            }
-
-            // L'arrivee du jour meme est acceptee : c'est le cas courant d'un
-            // appartement qui se libere le matin et se reloue le soir. Seule une
-            // date deja passee condamne la demande.
-            if ($locked->check_in->copy()->startOfDay()->lessThan(now()->startOfDay())) {
-                $locked->update(['status' => 'EXPIREE']);
-
-                return response()->json([
-                    'message' => 'La date d\'arrivée est déjà passée. Cette demande a expiré et ne peut plus être confirmée.',
-                ], 422);
-            }
-
-            $checkIn = $locked->check_in->toDateString();
-            $checkOut = $locked->check_out->toDateString();
-            $room = $locked->room;
-
-            if (! $room->isAvailableForDates($checkIn, $checkOut, $locked->id)) {
-                if ($category->type === 'vip') {
-                    return response()->json(['message' => 'Cet appartement VIP est déjà bloqué pour ces dates.'], 422);
-                }
-
-                $room = $category->availableRoomForDates($checkIn, $checkOut, null, $locked->id);
-
-                if (! $room) {
-                    return response()->json(['message' => 'Aucun appartement libre pour ces dates.'], 422);
-                }
-            }
-
-            $locked->update([
-                'room_id' => $room->id,
-                'status' => 'VALIDEE_PAIEMENT_REQUIS',
-                'admin_notes' => $request->admin_notes,
-                'approved_at' => now(),
-                // Meme delai que celui accorde a la reservation directe,
-                // sans jamais deborder du jour d'arrivee : au-dela la
-                // demande expirerait avant l'echeance et le client paierait
-                // dans le vide.
-                'payment_deadline' => now()
-                    ->addHours(max(1, (int) config('booking.hold_hours', 12)))
-                    ->min($locked->check_in->copy()->endOfDay()),
-            ]);
-
-            return $locked;
-        }, attempts: 3);
-
-        if ($result instanceof JsonResponse) {
-            return $result;
-        }
-
-        $approvedReservation = $result->fresh(['room', 'user', 'payments']);
-        $amount = number_format($approvedReservation->amountDue(), 0, ',', ' ');
-        ReservationNotificationService::sendOnce(
-            $approvedReservation,
-            'reservation_approved',
-            "Votre demande #{$approvedReservation->id} a été validée. Réglez votre séjour ({$amount} FCFA) dans votre espace client avant le {$approvedReservation->payment_deadline->format('d/m/Y à H:i')}."
-        );
-
-        // Confirmation au client par email (file d'attente, sans bloquer).
-        $mailer->reservationApproved($approvedReservation);
 
         return response()->json([
             'message' => 'Demande validée. Le client a été prévenu par email et peut maintenant payer son séjour.',
-            'reservation' => $approvedReservation,
+            'reservation' => $approved,
         ]);
     }
 
-    public function reject(Request $request, string $id, RequestMailer $mailer): JsonResponse
+    public function reject(RejectDemandRequest $request, string $id, RejectReservation $rejectReservation): JsonResponse
     {
-        $request->validate([
-            'admin_notes' => 'required|string|max:1000',
-        ]);
-
         $reservation = Reservation::with(['room', 'user'])->findOrFail($id);
 
-        $refusal = DB::transaction(function () use ($reservation, $request): ?JsonResponse {
-            // Statut relu sous verrou : un paiement a pu etre confirme entre-temps.
-            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
-
-            if (! in_array($locked->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'PAIEMENT_EN_COURS'], true)) {
-                return response()->json([
-                    'message' => 'Cette demande ne peut plus être refusée.',
-                ], 422);
-            }
-
-            $hasPaymentInProgress = $locked->payments()
-                ->whereIn('status', ['pending', 'success'])
-                ->where('created_at', '>', now()->subMinutes(30))
-                ->exists();
-
-            if ($hasPaymentInProgress || $locked->isPaymentBeingConfirmed()) {
-                return response()->json([
-                    'message' => 'Un paiement est en cours pour cette demande : elle ne peut pas être refusée pour le moment.',
-                ], 422);
-            }
-
-            $locked->update([
-                'status' => 'REFUSEE',
-                'admin_notes' => $request->admin_notes,
-            ]);
-
-            return null;
-        }, attempts: 3);
-
-        if ($refusal) {
-            return $refusal;
+        try {
+            $rejected = $rejectReservation->handle($reservation, $request->validated('admin_notes'));
+        } catch (BusinessRuleBroken $refusal) {
+            return $this->refusal($refusal);
         }
-
-        $mailer->reservationRejected($reservation->fresh(['room', 'user']));
-
-        ReservationNotificationService::sendOnce(
-            $reservation,
-            'reservation_rejected',
-            "Votre demande de réservation #{$reservation->id} a été refusée. Motif : {$request->admin_notes}."
-        );
 
         return response()->json([
             'message' => 'Demande refusée. Le motif a été envoyé au client.',
-            'reservation' => $reservation->fresh(['room', 'user', 'payments']),
+            'reservation' => $rejected,
         ]);
     }
 }
