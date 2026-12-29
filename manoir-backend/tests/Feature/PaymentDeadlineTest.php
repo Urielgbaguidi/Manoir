@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Contracts\Services\PaymentProviders;
 use App\Mail\ManoirNotificationMail;
 use App\Mail\PaymentReminder;
 use App\Models\Payment;
@@ -14,10 +15,12 @@ use App\Services\Payments\PaymentService;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\TestWith;
+use Tests\Fixtures\FakePaymentProvider;
+use Tests\Fixtures\FakePaymentProviders;
+use Tests\Fixtures\FakeTransaction;
 use Tests\TestCase;
 
 /**
@@ -29,26 +32,23 @@ class PaymentDeadlineTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const STATUS_URL = 'https://api-v2.feexpay.me/api/transactions/public/single/status/*';
-
     private Room $room;
 
     private User $client;
 
     private Reservation $reservation;
 
+    private FakePaymentProvider $prestataire;
+
     protected function setUp(): void
     {
         parent::setUp();
 
-        Http::preventStrayRequests();
         Mail::fake();
         $this->withoutDefer();
-        config([
-            'feexpay.mode' => 'LIVE',
-            'feexpay.base_url' => 'https://api-v2.feexpay.me',
-            'mail.admin_notification_address' => 'equipe@example.com',
-        ]);
+        config(['mail.admin_notification_address' => 'equipe@example.com']);
+        $this->prestataire = new FakePaymentProvider('feexpay', alwaysReturnsReference: true);
+        $this->app->instance(PaymentProviders::class, new FakePaymentProviders($this->prestataire));
 
         $this->room = Room::where('apartment_number', 1)->firstOrFail();
         $this->client = User::factory()->create(['email' => 'awa@example.com']);
@@ -120,23 +120,19 @@ class PaymentDeadlineTest extends TestCase
         );
     }
 
-    private function reponseFeexPay(Payment $payment, string $status): void
+    private function reponseDuPrestataire(Payment $payment, string $status): void
     {
-        Http::fake([self::STATUS_URL => Http::response([
-            'reference' => $payment->provider_reference,
-            'amount' => 30000,
-            'status' => $status,
-            'callback_info' => ['manoir_payment' => $payment->transaction_id],
-        ])]);
+        $this->prestataire->answers($payment->provider_reference, new FakeTransaction($status, 30000, $payment->transaction_id));
     }
 
     /** Le prestataire signale un paiement reussi (webhook). */
     private function paiementRecu(Payment $payment): Payment
     {
-        return app(PaymentService::class)->handleProviderNotification('fp-ref-tardive', 'SUCCESSFUL', [
+        return app(PaymentService::class)->handleProviderNotification('feexpay', FakePaymentProvider::notification('fp-ref-tardive', [
+            'payment_references' => [$payment->transaction_id],
+            'status' => 'SUCCESSFUL',
             'amount' => 30000,
-            'callback_info' => ['manoir_payment' => $payment->transaction_id],
-        ]);
+        ]));
     }
 
     private function verifierLesDelais(): void
@@ -171,7 +167,7 @@ class PaymentDeadlineTest extends TestCase
     public function test_connexion_coupee_le_site_demande_au_prestataire_et_confirme_le_sejour_paye(): void
     {
         $payment = $this->essaiEnvoye('fp-ref-1');
-        $this->reponseFeexPay($payment, 'SUCCESSFUL');
+        $this->reponseDuPrestataire($payment, 'SUCCESSFUL');
         $this->travel(61)->minutes();
 
         $this->verifierLesDelais();
@@ -184,7 +180,7 @@ class PaymentDeadlineTest extends TestCase
 
     public function test_un_paiement_envoye_et_refuse_par_le_prestataire_laisse_la_reservation_expirer(): void
     {
-        $this->reponseFeexPay($this->essaiEnvoye('fp-ref-1'), 'FAILED');
+        $this->reponseDuPrestataire($this->essaiEnvoye('fp-ref-1'), 'FAILED');
         $this->travel(61)->minutes();
 
         $this->verifierLesDelais();
@@ -230,7 +226,7 @@ class PaymentDeadlineTest extends TestCase
 
     public function test_les_dates_restent_bloquees_pendant_la_marge_puis_se_liberent_sans_confirmation(): void
     {
-        $this->reponseFeexPay($this->essaiEnvoye('fp-ref-1'), 'PENDING');
+        $this->reponseDuPrestataire($this->essaiEnvoye('fp-ref-1'), 'PENDING');
 
         $this->travel(64)->minutes();
         $this->verifierLesDelais();
@@ -264,7 +260,7 @@ class PaymentDeadlineTest extends TestCase
     public function test_les_dates_ne_se_liberent_pas_tant_que_le_prestataire_n_a_pas_repondu(): void
     {
         $this->essaiEnvoye('fp-ref-1');
-        Http::fake([self::STATUS_URL => Http::failedConnection()]);
+        $this->prestataire->answers('fp-ref-1', FakeTransaction::unreachable());
 
         $this->travel(70)->minutes();
         $this->verifierLesDelais();
@@ -280,17 +276,11 @@ class PaymentDeadlineTest extends TestCase
     public function test_le_prestataire_de_retour_confirme_un_paiement_passe_pendant_sa_panne(): void
     {
         $payment = $this->essaiEnvoye('fp-ref-1');
-        Http::fake([self::STATUS_URL => Http::sequence()
-            ->pushFailedConnection()
-            ->push([
-                'reference' => 'fp-ref-1',
-                'amount' => 30000,
-                'status' => 'SUCCESSFUL',
-                'callback_info' => ['manoir_payment' => $payment->transaction_id],
-            ])]);
+        $this->prestataire->answers('fp-ref-1', FakeTransaction::unreachable());
 
         $this->travel(70)->minutes();
         $this->verifierLesDelais();
+        $this->reponseDuPrestataire($payment, 'SUCCESSFUL');
         $this->travel(1)->minutes();
         $this->verifierLesDelais();
 
@@ -311,7 +301,7 @@ class PaymentDeadlineTest extends TestCase
     public function test_un_paiement_refuse_rend_la_reservation_payable_de_nouveau(): void
     {
         $payment = $this->essaiEnvoye('fp-ref-1');
-        $this->reponseFeexPay($payment, 'FAILED');
+        $this->reponseDuPrestataire($payment, 'FAILED');
 
         app(PaymentService::class)->refresh($payment);
 
@@ -322,7 +312,7 @@ class PaymentDeadlineTest extends TestCase
     {
         $this->essaiEnvoye();
         $refuse = $this->essaiEnvoye('fp-ref-2');
-        $this->reponseFeexPay($refuse, 'FAILED');
+        $this->reponseDuPrestataire($refuse, 'FAILED');
 
         app(PaymentService::class)->refresh($refuse);
 
@@ -478,7 +468,7 @@ class PaymentDeadlineTest extends TestCase
     public function test_une_prolongation_payee_dans_le_delai_malgre_une_coupure_est_confirmee(): void
     {
         $extension = $this->prolongation();
-        $this->reponseFeexPay($this->essaiEnvoye('fp-ref-1', $extension), 'SUCCESSFUL');
+        $this->reponseDuPrestataire($this->essaiEnvoye('fp-ref-1', $extension), 'SUCCESSFUL');
         $this->travel(61)->minutes();
 
         $this->verifierLesDelais();
@@ -504,7 +494,7 @@ class PaymentDeadlineTest extends TestCase
     public function test_les_nuits_d_une_prolongation_restent_bloquees_pendant_le_paiement(): void
     {
         $extension = $this->prolongation();
-        $this->reponseFeexPay($this->essaiEnvoye('fp-ref-1', $extension), 'PENDING');
+        $this->reponseDuPrestataire($this->essaiEnvoye('fp-ref-1', $extension), 'PENDING');
         $libres = fn () => $this->room->fresh()->isAvailableForDates(
             $extension->previous_check_out->toDateString(),
             $extension->requested_check_out->toDateString()

@@ -31,15 +31,12 @@ class PaymentController extends Controller
 
     public function __construct(private readonly PaymentService $payments) {}
 
-    /**
-     * Disponibilite du paiement en ligne (cles du prestataire renseignees ou non).
-     */
+    /** Prestataire des nouveaux paiements. */
     public function channels(): JsonResponse
     {
         return response()->json([
             'provider' => $this->payments->providerName(),
-            'mode' => $this->payments->isSandbox() ? 'SANDBOX' : 'LIVE',
-            'available' => $this->payments->isAvailable(),
+            'mode' => $this->payments->usesTestMoney() ? 'SANDBOX' : 'LIVE',
             'channels' => [],
         ]);
     }
@@ -170,6 +167,7 @@ class PaymentController extends Controller
             'fedapay' => $payment->provider === 'fedapay' ? $checkout : null,
             'kkiapay' => $payment->provider === 'kkiapay' ? $checkout : null,
             'feexpay' => $payment->provider === 'feexpay' ? $checkout : null,
+            'local' => $payment->provider === 'local' ? $checkout : null,
             'message' => $message,
             'payment' => [
                 'id' => $payment->id,

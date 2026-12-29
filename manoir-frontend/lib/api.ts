@@ -342,6 +342,8 @@ export interface PaymentResult {
   fedapay?: FedapayCheckoutConfig | null;
   kkiapay?: KkiapayCheckoutConfig | null;
   feexpay?: FeexpayCheckoutConfig | null;
+  /** Paiement local (développement) : aucune fenêtre à ouvrir. */
+  local?: { opens_window: false } | null;
   reservation_status?: ReservationStatus;
   extension_status?: StayExtensionStatus | null;
   voucher: { id: number; number: string } | null;
@@ -844,7 +846,6 @@ class ApiClient {
 
   async getPaymentChannels(): Promise<{
     mode: string;
-    available: boolean;
     channels: PaymentChannel[];
   }> {
     return this.request("/payments/channels");

@@ -1,6 +1,7 @@
 ---
 paths:
   - 'app/Services/Payments/**'
+  - 'app/Services/PaymentProviders/**'
 ---
 
 # Payments

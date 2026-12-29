@@ -18,7 +18,7 @@ class SyncCalendars extends Command
         $rapport = $service->synchroniser();
 
         if ($rapport['appartements'] === [] && $rapport['erreurs'] === []) {
-            $this->warn('Aucun agenda configure : renseigner GOOGLE_CALENDAR_CREDENTIALS et GOOGLE_CALENDAR_ID_1 a 8.');
+            $this->warn('Aucun agenda a lire dans cet environnement.');
 
             return self::FAILURE;
         }

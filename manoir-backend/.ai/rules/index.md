@@ -13,7 +13,7 @@ Before planning or editing, check every row for a glob matching the file's path 
 | app/**, tests/** | .ai/rules/metier/prolongations.md |
 | app/**, tests/** | .ai/rules/metier/reservations.md |
 | app/Models/** | .ai/rules/models.md |
-| app/Services/Payments/** | .ai/rules/payments.md |
+| app/Services/Payments/**, app/Services/PaymentProviders/** | .ai/rules/payments.md |
 | **/*.php | .ai/rules/php.md |
 | routes/api.php | .ai/rules/routes.md |
 | tests/** | .ai/rules/tests.md |

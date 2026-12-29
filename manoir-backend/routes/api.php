@@ -1,5 +1,6 @@
 <?php
 
+use App\Contracts\Services\PaymentRelay;
 use App\Http\Controllers\Api\AccountSecurityController;
 use App\Http\Controllers\Api\Admin\AdministratorController;
 use App\Http\Controllers\Api\Admin\AdminPaymentController;
@@ -15,15 +16,13 @@ use App\Http\Controllers\Api\Admin\AdminVoucherController;
 use App\Http\Controllers\Api\AdminInvitationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CalendarSyncController;
-use App\Http\Controllers\Api\FedaPayWebhookController;
 use App\Http\Controllers\Api\FeexPayRelayController;
 use App\Http\Controllers\Api\FeexPayWebhookController;
 use App\Http\Controllers\Api\InvoiceController;
-use App\Http\Controllers\Api\KkiapayWebhookController;
-use App\Http\Controllers\Api\MonerooWebhookController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\ReservationController;
 use App\Http\Controllers\Api\ReservationInvoicePdfController;
 use App\Http\Controllers\Api\ReviewController;
@@ -31,7 +30,6 @@ use App\Http\Controllers\Api\RoomCategoryController;
 use App\Http\Controllers\Api\RoomController;
 use App\Http\Controllers\Api\StayExtensionController;
 use App\Http\Controllers\Api\StayVoucherController;
-use App\Services\Payments\FeexPayRelay;
 use Illuminate\Support\Facades\Route;
 use WendellAdriel\Idempotency\Http\Middleware\Idempotent;
 
@@ -118,17 +116,10 @@ Route::get('/vouchers/{voucherId}/download', [StayVoucherController::class, 'sig
 Route::post('/calendar/sync', [CalendarSyncController::class, 'trigger'])
     ->middleware('throttle:calendar-sync');
 
-// Webhook Moneroo : signe par `X-Moneroo-Signature`.
-Route::post('/webhooks/moneroo', MonerooWebhookController::class)
-    ->name('webhooks.moneroo');
-
-// Webhook FedaPay : meme principe, signe par `X-FEDAPAY-SIGNATURE`.
-Route::post('/webhooks/fedapay', FedaPayWebhookController::class)
-    ->name('webhooks.fedapay');
-
-// Webhook KkiaPay : secret partage dans `x-kkiapay-secret`.
-Route::post('/webhooks/kkiapay', KkiapayWebhookController::class)
-    ->name('webhooks.kkiapay');
+// Webhooks Moneroo, FedaPay et KkiaPay : chaque prestataire verifie sa signature.
+Route::post('/webhooks/{provider}', PaymentWebhookController::class)
+    ->whereIn('provider', ['moneroo', 'fedapay', 'kkiapay'])
+    ->name('webhooks.payments');
 
 // Webhook FeexPay : POST serveur-a-serveur, authentifie par signature HMAC
 // (`x-feexpay-signature`). Aucune session, aucun CSRF : le secret partage fait
@@ -216,7 +207,7 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete']
         Route::post('/extensions/{id}/payments', [PaymentController::class, 'initiateForExtension'])->middleware([$idempotent, 'calendar.fresh:0']);
         // Appels de la fenetre FeexPay : le serveur y ajoute la cle API.
         Route::post('/payments/{paymentId}/feexpay/{operation}', [FeexPayRelayController::class, 'send'])
-            ->whereIn('operation', array_keys(FeexPayRelay::OPERATIONS));
+            ->whereIn('operation', PaymentRelay::OPERATIONS);
     });
     // Verification du resultat annonce par la fenetre FeexPay, puis suivi tant
     // que le client valide sur son telephone : limite dediee.

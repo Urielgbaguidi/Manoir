@@ -423,7 +423,7 @@ export default function PaymentPanel({
         // Un essai refusé reste payable : « failed » avec de quoi rouvrir la
         // fenêtre n'est pas un nouvel échec.
         const payable = Boolean(
-          result.moneroo || result.fedapay || result.kkiapay || result.feexpay
+          result.moneroo || result.fedapay || result.kkiapay || result.feexpay || result.local
         );
         if (!payable && settle(result)) return null;
         if (!payable) {
@@ -436,8 +436,8 @@ export default function PaymentPanel({
         prepareError.current = null;
         setWatchedId(result.payment.id);
         // Module chargé en arrière-plan, avant le clic.
-        if (hostedPaymentUrl(result)) {
-          // Page hébergée par le prestataire : rien à charger.
+        if (hostedPaymentUrl(result) || result.local) {
+          // Page hébergée par le prestataire, ou paiement local : rien à charger.
         } else if (result.fedapay) {
           loadFedaPayCheckout(result.fedapay.checkout_url).catch(() => undefined);
         } else if (result.kkiapay) {
@@ -715,7 +715,10 @@ export default function PaymentPanel({
         markSent(true);
       }
       const paymentUrl = hostedPaymentUrl(result);
-      if (paymentUrl) await openHostedPage(result, paymentUrl);
+      if (result.local) {
+        forgetPrepared();
+        await verify(result.payment.id);
+      } else if (paymentUrl) await openHostedPage(result, paymentUrl);
       else if (result.fedapay) await openFedaPay(result);
       else if (result.kkiapay) await openKkiapay(result);
       else await openFeexPay(result);
