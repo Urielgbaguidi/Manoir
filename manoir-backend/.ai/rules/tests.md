@@ -5,11 +5,17 @@ paths:
 
 # Tests
 
-## Commentaires en français sans accents
-Écrire les commentaires en français sans accents. Les textes vus par l'utilisateur gardent leurs accents.
+## Noms
+Nommer les tests en phrases françaises qui disent le comportement attendu (`test_un_client_ne_peut_pas_valider_une_demande`).
 
-## Noms et données de test
-Nommer les tests en phrases françaises (`test_un_client_ne_peut_pas_…`). Utiliser les appartements créés par les migrations. Créer réservations et paiements avec `Model::create()` dans la classe de test, et les utilisateurs avec leur factory.
+## Données
+- Utiliser les appartements et catégories créés par les migrations, sans en recréer.
+- Créer `User`, `StayExtension`, `Review` et `AdminInvitation` avec leur factory.
+- Créer `Reservation` et `Payment` avec `Model::create()` dans une méthode d'aide de la classe de test (`creerDemande()`, `sejour()`).
 
-## Authentification et services externes en test
-Se connecter avec `actingAsJwt()` et ajouter `withIdempotencyKey()` sur les routes qui l'exigent. Simuler les API externes avec `Http::fake()` et `Http::preventStrayRequests()`, sans mock des classes de l'application.
+## Requêtes
+Se connecter avec `actingAsJwt()`. Ajouter `withIdempotencyKey()` sur les routes qui l'exigent.
+
+## Simulations
+- Ne jamais simuler une Action ni un modèle.
+- Pour un mail, vérifier le destinataire, et le rendu avec `$mail->render()` quand la mise en forme compte.

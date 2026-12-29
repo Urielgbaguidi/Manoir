@@ -1,4 +1,139 @@
 <laravel-boost-guidelines>
+=== .ai/app.actions rules ===
+
+# App/Actions guidelines
+
+- L'application utilise le pattern Action : la logique métier vit dans des classes Action réutilisables et composables.
+- Une Action peut être appelée de partout : requête HTTP, commande planifiée, job, webhook d'un prestataire, outil MCP. Elle ne touche donc jamais à la couche HTTP : pas de `Request`, pas de `response()`, pas de code HTTP, pas d'`abort()`.
+- Les Actions vivent dans `app/Actions`, rangées par domaine (`app/Actions/Reservations`, `app/Actions/StayExtensions`). Leur nom dit ce qu'elles font, sans suffixe : `CancelReservation`, `ApproveStayExtension`.
+- Créer une Action avec `php artisan make:class "Actions/Reservations/CancelReservation" --no-interaction`.
+- Le fichier commence par `declare(strict_types=1);`, et la classe est `final readonly`. Elle a une seule méthode publique `handle()`, avec des paramètres typés (modèles, valeurs simples) et un retour typé.
+- Les dépendances sont injectées par le constructeur, en propriétés `private`. Certaines Actions n'en ont pas besoin et n'ont que `handle()`. Une Action peut en appeler une autre plutôt que de dupliquer sa logique.
+- Une opération qui touche plusieurs modèles s'enveloppe dans `DB::transaction(…, attempts: 3)` dans l'Action. Mails, notifications et agenda Google partent après la transaction, jamais dedans.
+- Les transactions et les verrous qui protègent une écriture vivent dans l'Action, jamais dans un middleware ni dans un contrôleur : cela mettrait des règles de base de données dans la couche HTTP et garderait la transaction ouverte pendant toute la requête.
+- Quand une requête concurrente peut passer la même vérification avant l'écriture (le dernier appartement libre, un paiement confirmé au même moment), l'Action verrouille la ligne parente (l'appartement, la catégorie ou la réservation) dans une transaction courte. Elle revérifie la condition sous le verrou, et n'écrit pas si elle ne tient plus.
+- Ce n'est pas de la validation : l'Action ne lève jamais de `ValidationException` ni d'exception HTTP, et la requête garde sa propre vérification et son propre message.
+- Une condition qui peut changer entre la requête et le verrou est revérifiée dans l'Action. Exemple : le motif est obligatoire pour annuler un séjour payé, mais un paiement peut être confirmé juste après la vérification de la requête. Le contrôleur traduit alors l'exception en erreur sur le champ `reason`.
+- Quand l'appelant doit prévenir l'utilisateur, l'Action fait `throw new` d'une exception dédiée, jamais `throw_if()`. Cette exception :
+  - vit dans `app/Exceptions` ;
+  - est nommée d'après la règle qu'elle protège, sans suffixe `Exception` (`PaymentMustSettleFirst`, `ApartmentMustBeFree`) ;
+  - a pour message par défaut le texte français montré au client ;
+  - peut porter des données utiles au site en propriétés `readonly` (`existing_reservation_id`, `alternatives`).
+- L'appelant attrape l'exception et choisit la réponse : le contrôleur répond `['message' => …]` avec le code HTTP qui convient, et une commande l'écrit dans son rapport.
+- Quand l'erreur de la requête suffit, l'Action n'écrit simplement pas, sans rien lever.
+- L'expiration des délais et la clôture des séjours terminés, déclenchées par le temps, restent dans les modèles (`markExpired()`, `completeFinishedStays()`). Les changements d'état d'un paiement restent dans `PaymentService`.
+
+<!-- Example action class -->
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Reservations;
+
+use App\Exceptions\DemandMustBeOpen;
+use App\Exceptions\PaymentMustSettleFirst;
+use App\Models\Reservation;
+use App\Services\Notifications\RequestMailer;
+use App\Services\ReservationNotificationService;
+use Illuminate\Support\Facades\DB;
+
+final readonly class RejectReservation
+{
+    public function __construct(private RequestMailer $mailer)
+    {
+        //
+    }
+
+    public function handle(Reservation $reservation, string $reason): Reservation
+    {
+        DB::transaction(function () use ($reservation, $reason): void {
+            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, ['EN_ATTENTE', 'VALIDEE_PAIEMENT_REQUIS', 'PAIEMENT_EN_COURS'], true)) {
+                throw new DemandMustBeOpen;
+            }
+
+            $hasPaymentInProgress = $locked->payments()
+                ->whereIn('status', ['pending', 'success'])
+                ->where('created_at', '>', now()->subMinutes(30))
+                ->exists();
+
+            if ($hasPaymentInProgress || $locked->isPaymentBeingConfirmed()) {
+                throw new PaymentMustSettleFirst;
+            }
+
+            $locked->update(['status' => 'REFUSEE', 'admin_notes' => $reason]);
+        }, attempts: 3);
+
+        $rejected = $reservation->fresh(['room', 'user', 'payments']);
+
+        $this->mailer->reservationRejected($rejected);
+
+        ReservationNotificationService::sendOnce(
+            $rejected,
+            'reservation_rejected',
+            "Votre demande de réservation #{$rejected->id} a été refusée. Motif : {$reason}."
+        );
+
+        return $rejected;
+    }
+}
+```
+
+=== .ai/app.services rules ===
+
+# App/Services guidelines
+
+- Chaque service tiers que l'application joint par le réseau (prestataire de paiement, Google Agenda, connexion Google) est derrière un contrat : changer de fournisseur ne change qu'une classe.
+- Le contrat est une interface dans `app/Contracts/Services`. Il porte le nom du rôle qu'il joue, jamais celui du fournisseur : `PaymentProvider`, `CalendarProvider`.
+- Chaque implémentation vit dans `app/Services/{Rôle}s/`. Son nom est le fournisseur suivi du rôle : `app/Services/PaymentProviders/FeexPayPaymentProvider.php`, `app/Services/CalendarProviders/GoogleCalendarProvider.php`.
+- Ajouter le contrat aux deux tableaux d'`AppServiceProvider` :
+  - `PRODUCTION_SERVICES`, avec l'implémentation réelle ;
+  - `LOCAL_SERVICES`, avec une implémentation qui n'a besoin d'aucun compte, d'aucune clé ni du réseau. Elle s'appelle `Local{Rôle}` quand elle fait quand même le travail autrement (`LocalPaymentProvider` accepte le paiement sans prestataire), et `Null{Rôle}` quand elle ne répond rien (`NullCalendarProvider` ne voit aucune occupation).
+- Les environnements `local` et `testing` lient seulement `LOCAL_SERVICES`, tous les autres seulement `PRODUCTION_SERVICES` : un contrat absent de l'un des deux tableaux n'a pas de liaison dans cet environnement. Pour essayer un vrai prestataire en sandbox depuis son poste, lancer l'application avec `APP_ENV=staging`.
+- Paiement : plusieurs prestataires coexistent, car un paiement garde celui qui l'a ouvert. Le registre des prestataires est lié comme un contrat. En production, il regroupe les implémentations réelles et choisit avec `config('payments.provider')`. En local, il ne contient que `LocalPaymentProvider`.
+- Tout le reste dépend du contrat, jamais de l'implémentation : l'injecter dans les constructeurs, les méthodes de contrôleur et le `authorize()` des Form Requests, ou faire `resolve(PaymentProvider::class)` là où rien ne s'injecte.
+- Le contrat parle la langue du Manoir, jamais celle du fournisseur : il expose les méthodes et les formes dont la fonctionnalité a besoin (`openTransaction()`, `verifyTransaction()`, `occupations()`), avec un `@phpstan-type` pour toute forme qu'il renvoie. URLs, charges utiles et clés du fournisseur restent dans l'implémentation.
+- Une implémentation lit ses clés dans sa configuration (`config/feexpay.php`, `config/services.php`), seulement là où elle les utilise, et affirme leur type à cet endroit : `$secret = config('feexpay.secret'); assert(is_string($secret));`.
+- La production a toujours ses clés, et `local` et `testing` lient l'implémentation locale. Rien ne vérifie donc qu'un service est configuré : pas de `isConfigured()`, `isAvailable()` ni `estActif()`, et aucune lecture de la configuration d'un service en dehors de son implémentation. Aucune clé secrète n'est envoyée au navigateur.
+- Quand le Manoir est bâti autour d'un fournisseur qu'il ne pourrait pas changer, comme la connexion Google :
+  - le contrat porte le nom du fournisseur avec le suffixe `Provider` (`GoogleProvider`) ;
+  - l'implémentation réelle s'appelle `HttpGoogleProvider`, et la locale `NullGoogleProvider`, qui ne sait rien et répond vide ;
+  - ses méthodes peuvent employer le vocabulaire du fournisseur, sans jamais exposer une requête brute.
+- Seul le test unitaire de l'implémentation réelle simule le HTTP : il la crée lui-même et appelle `Http::fake()`.
+- Tous les autres tests tournent avec l'implémentation locale. Ils simulent le contrat quand ils ont besoin de réponses précises (un paiement refusé, un agenda occupé).
+- Ne jamais tester quelle implémentation un environnement lie (pas de `detectEnvironment()` ni de réenregistrement d'`AppServiceProvider`) : la branche production des liaisons est exclue de la couverture.
+- Les classes de `app/Services` qui ne font que lire ou calculer ne parlent à personne. Elles restent des classes simples, sans contrat : `IcalParser`, `FrenchAmountInWords`, `TotpService`, `StayVoucherPdf`. Les mails passent par le mailer de Laravel, déjà interchangeable par configuration (`MAIL_MAILER=log` en local) : pas de contrat en plus.
+
+<!-- Example service contract and implementation -->
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Contracts\Services;
+
+use App\Models\Room;
+
+interface CalendarProvider
+{
+    /**
+     * @return list<array{check_in: string, check_out: string}>
+     */
+    public function occupations(Room $room, string $from, string $to): array;
+}
+
+namespace App\Services\CalendarProviders;
+
+use App\Contracts\Services\CalendarProvider;
+
+final readonly class GoogleCalendarProvider implements CalendarProvider
+{
+    // ...
+}
+```
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
@@ -13,7 +148,7 @@ Before relying on a package's API, confirm its installed version:
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain — don't wait until you're stuck.
 
 ## Conventions
 
@@ -132,6 +267,23 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - When creating models for tests, use the factories for the models. Check if the factory has custom states that can be used before manually setting up the model.
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
+
+=== laravel/v13 rules ===
+
+# Laravel 13
+
+- Use `search-docs` for version-specific Laravel documentation and code examples before changes that depend on Laravel APIs or behavior.
+- This project uses the streamlined Laravel 11+ structure: register middleware, exceptions, and routing in `bootstrap/app.php` and service providers in `bootstrap/providers.php`. There is no `app/Http/Kernel.php` or `app/Console/Kernel.php`, and commands in `app/Console/Commands/` auto-register.
+
+## Database
+
+- When modifying a column, the migration must include all of the attributes that were previously defined on the column. Otherwise, they will be dropped and lost.
+
+- Laravel allows limiting eagerly loaded records natively, without external packages: `$query->latest()->limit(10);`.
+
+### Models
+
+- Casts can and likely should be set in a `casts()` method on a model rather than the `$casts` property. Follow existing conventions from other models.
 
 === pint/core rules ===
 
