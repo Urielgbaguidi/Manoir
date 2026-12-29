@@ -2,12 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\InvitationMustBeValid;
 use App\Mail\ManoirNotificationMail;
 use App\Models\AdminInvitation;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -107,6 +110,47 @@ class AdministratorManagementTest extends TestCase
         $this->assertFalse((bool) $user->is_super_admin);
         $this->assertTrue(Hash::check('motdepasse123', $user->password));
         $this->assertDatabaseCount('admin_invitations', 0);
+    }
+
+    public function test_une_invitation_acceptee_au_meme_moment_ne_sert_pas_deux_fois(): void
+    {
+        [, $token] = AdminInvitation::issue('nouveau@example.com', 'Awa', 'Kone', User::factory()->create());
+
+        // L'autre envoi se termine juste apres la premiere lecture.
+        $done = false;
+        AdminInvitation::retrieved(function (AdminInvitation $invitation) use (&$done): void {
+            if (! $done) {
+                $done = true;
+                DB::table('admin_invitations')->where('id', $invitation->id)->delete();
+            }
+        });
+
+        $this->accepter('nouveau@example.com', $token)
+            ->assertNotFound()
+            ->assertJsonPath('message', (new InvitationMustBeValid)->getMessage());
+
+        $this->assertDatabaseMissing('users', ['email' => 'nouveau@example.com']);
+    }
+
+    public function test_une_invitation_ne_modifie_pas_un_compte_existant(): void
+    {
+        [, $token] = AdminInvitation::issue('client@example.com', 'Awa', 'Kone', User::factory()->create());
+        $client = User::factory()->create(['email' => 'client@example.com']);
+
+        $this->accepter('client@example.com', $token)->assertConflict();
+
+        $this->assertFalse((bool) $client->fresh()->is_admin);
+        $this->assertDatabaseMissing('admin_invitations', ['email' => 'client@example.com']);
+    }
+
+    private function accepter(string $email, string $token): TestResponse
+    {
+        return $this->postJson('/api/auth/invitations/accept', [
+            'email' => $email,
+            'token' => $token,
+            'password' => 'motdepasse123',
+            'password_confirmation' => 'motdepasse123',
+        ]);
     }
 
     public function test_un_lien_d_invitation_expire_ou_faux_est_refuse(): void

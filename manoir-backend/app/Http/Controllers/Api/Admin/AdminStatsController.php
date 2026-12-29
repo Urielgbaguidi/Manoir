@@ -42,11 +42,13 @@ class AdminStatsController extends Controller
 
         $recentReservations = Reservation::with(['user', 'room'])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit(5)
             ->get();
 
         $recentPayments = Payment::where('status', 'success')
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->limit(10)
             ->get();
 

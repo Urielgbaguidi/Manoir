@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Actions\Rooms\AddMedia;
 use App\Http\Controllers\Controller;
 use App\Models\Room;
 use App\Models\RoomCategory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class AdminRoomController extends Controller
@@ -15,7 +15,7 @@ class AdminRoomController extends Controller
     public function index(): JsonResponse
     {
         // Meme etat d'occupation que celui montre au client (reservations et agenda Google).
-        $rooms = Room::orderBy('type')->orderBy('apartment_number')->orderBy('name')->get();
+        $rooms = Room::orderBy('type')->orderBy('apartment_number')->orderBy('name')->orderBy('id')->get();
         $availability = Room::availabilitySummaries($rooms->pluck('status', 'id')->all());
         $rooms->each(fn (Room $room) => $room->setAttribute('availability', $availability[$room->id]));
 
@@ -118,7 +118,7 @@ class AdminRoomController extends Controller
         ]);
     }
 
-    public function uploadMedia(Request $request, string $id): JsonResponse
+    public function uploadMedia(Request $request, string $id, AddMedia $addMedia): JsonResponse
     {
         $room = Room::findOrFail($id);
 
@@ -133,17 +133,7 @@ class AdminRoomController extends Controller
             ],
         ]);
 
-        $path = $request->file('file')->store("rooms/{$room->slug}/{$data['kind']}", 'public');
-        $url = Storage::url($path);
-        if (! str_starts_with($url, 'http://') && ! str_starts_with($url, 'https://')) {
-            $url = $request->getSchemeAndHttpHost().$url;
-        }
-        $media = $room->{$data['kind']} ?? [];
-        $media[] = $url;
-
-        $room->update([
-            $data['kind'] => $media,
-        ]);
+        $url = $addMedia->handle($room, $data['kind'], $request->file('file'), "rooms/{$room->slug}", $request->getSchemeAndHttpHost());
 
         return response()->json([
             'message' => $data['kind'] === 'images'

@@ -62,6 +62,28 @@ class Room extends Model
         return $this->hasMany(Review::class);
     }
 
+    /**
+     * Appartements proposables a la reservation, dans l'ordre d'affichage.
+     *
+     * @param  Builder<Room>  $query
+     */
+    public function scopeBookable(Builder $query): void
+    {
+        $query->where('status', 'available')
+            ->whereNotNull('apartment_number')
+            ->orderBy('apartment_number')
+            ->orderBy('id');
+    }
+
+    /**
+     * Prix d'une nuit. Le tarif de l'appartement prime sur celui de sa
+     * categorie : le client est facture au prix affiche sur la fiche.
+     */
+    public function pricePerNight(?RoomCategory $category): int
+    {
+        return (int) ($this->base_price ?: $category?->price_per_night ?: 0);
+    }
+
     public function isAvailableForDates(string $checkIn, string $checkOut, ?int $excludeReservationId = null): bool
     {
         if ($this->status !== 'available') {

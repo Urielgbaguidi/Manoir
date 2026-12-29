@@ -16,6 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StayVoucherController extends Controller
 {
+    public function __construct(private readonly StayVoucherPdf $pdf) {}
+
     public function index(Request $request, string $id): JsonResponse
     {
         $reservation = Reservation::where('user_id', $request->user()->id)->findOrFail($id);
@@ -31,7 +33,7 @@ class StayVoucherController extends Controller
             ->whereHas('reservation', fn ($query) => $query->where('user_id', $request->user()->id))
             ->findOrFail($voucherId);
 
-        return $this->renderPdf($voucher);
+        return $this->pdf->download($voucher);
     }
 
     /**
@@ -40,16 +42,6 @@ class StayVoucherController extends Controller
      */
     public function signedDownload(string $voucherId): Response
     {
-        return $this->renderPdf(StayVoucher::findOrFail($voucherId));
-    }
-
-    public function renderPdf(StayVoucher $voucher): Response
-    {
-        $pdf = app(StayVoucherPdf::class);
-
-        return response($pdf->render($voucher), 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="'.$pdf->filename($voucher).'"',
-        ]);
+        return $this->pdf->download(StayVoucher::findOrFail($voucherId));
     }
 }

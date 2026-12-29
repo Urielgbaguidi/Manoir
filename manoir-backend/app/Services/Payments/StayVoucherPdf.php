@@ -7,6 +7,7 @@ use App\Models\StayVoucher;
 use App\Services\DocumentLogo;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Rendu PDF d'un Bon de Sejour (« Recu de paiement », au modele du recu
@@ -78,7 +79,15 @@ class StayVoucherPdf
         ])->setPaper('a4', 'portrait')->output();
     }
 
-    public function filename(StayVoucher $voucher): string
+    public function download(StayVoucher $voucher): Response
+    {
+        return response($this->render($voucher), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->filename($voucher).'"',
+        ]);
+    }
+
+    private function filename(StayVoucher $voucher): string
     {
         return 'Recu-de-paiement-'.preg_replace('/[^A-Za-z0-9_-]/', '-', $voucher->number).'.pdf';
     }

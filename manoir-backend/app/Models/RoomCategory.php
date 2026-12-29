@@ -59,11 +59,7 @@ class RoomCategory extends Model
             return null;
         }
 
-        $query = $this->rooms()
-            ->where('status', 'available')
-            ->whereNotNull('apartment_number')
-            ->orderBy('apartment_number')
-            ->orderBy('id');
+        $query = $this->rooms()->bookable();
 
         if ($preferredRoomId) {
             $preferredRoom = (clone $query)->where('id', $preferredRoomId)->first();

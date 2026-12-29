@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Administrators\AcceptAdminInvitation;
+use App\Exceptions\AccountMustNotExist;
+use App\Exceptions\InvitationMustBeValid;
 use App\Http\Controllers\Controller;
 use App\Models\AdminInvitation;
-use App\Models\User;
 use App\Services\Auth\AuthCookies;
 use App\Services\Auth\AuthSessionManager;
-use App\Services\Auth\SecurityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 
 /**
@@ -21,12 +20,9 @@ use Illuminate\Validation\Rules\Password;
  */
 class AdminInvitationController extends Controller
 {
-    private const INVALID = 'Cette invitation est invalide ou a expiré. Demandez-en une nouvelle au super administrateur.';
-
     public function __construct(
         private readonly AuthSessionManager $sessions,
         private readonly AuthCookies $cookies,
-        private readonly SecurityLogger $securityLogger,
     ) {}
 
     /**
@@ -42,7 +38,7 @@ class AdminInvitationController extends Controller
         $invitation = AdminInvitation::findValid($data['email'], $data['token']);
 
         if (! $invitation) {
-            return response()->json(['message' => self::INVALID], 404);
+            return $this->refusal(new InvitationMustBeValid, 404);
         }
 
         return response()->json([
@@ -53,7 +49,7 @@ class AdminInvitationController extends Controller
         ]);
     }
 
-    public function accept(Request $request): JsonResponse
+    public function accept(Request $request, AcceptAdminInvitation $acceptAdminInvitation): JsonResponse
     {
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:255'],
@@ -64,29 +60,16 @@ class AdminInvitationController extends Controller
         $invitation = AdminInvitation::findValid($data['email'], $data['token']);
 
         if (! $invitation) {
-            return response()->json(['message' => self::INVALID], 404);
+            return $this->refusal(new InvitationMustBeValid, 404);
         }
 
-        if (User::where('email', $invitation->email)->exists()) {
-            $invitation->delete();
-
-            return response()->json(['message' => 'Un compte existe déjà avec cette adresse. Connectez-vous.'], 409);
+        try {
+            $user = $acceptAdminInvitation->handle($invitation, $data['password']);
+        } catch (InvitationMustBeValid $refusal) {
+            return $this->refusal($refusal, 404);
+        } catch (AccountMustNotExist $refusal) {
+            return $this->refusal($refusal, 409);
         }
-
-        $user = DB::transaction(function () use ($invitation, $data) {
-            $user = User::create([
-                'name' => $invitation->fullName(),
-                'email' => $invitation->email,
-                'password' => Hash::make($data['password']),
-            ]);
-            // L'adresse est prouvee par le lien du mail.
-            $user->forceFill(['is_admin' => true, 'email_verified_at' => now()])->save();
-            $invitation->delete();
-
-            return $user;
-        });
-
-        $this->securityLogger->info('admin.invitation_accepted', ['user_id' => $user->id]);
 
         $tokens = $this->sessions->start($user->fresh(), $request);
 
