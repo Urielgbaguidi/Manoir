@@ -42,12 +42,13 @@ class AppServiceProvider extends ServiceProvider
     ];
 
     /**
-     * Les memes, sans compte, sans cle et sans reseau : environnements `local`
-     * et `testing`. APP_ENV=staging essaie les vrais depuis un poste.
+     * Les memes, sans compte, sans cle et sans reseau : tests automatiques
+     * seulement. Un poste de developpement (`local`) utilise les vrais, avec les
+     * cles de test (sandbox) de son .env.
      *
      * @var array<class-string, class-string>
      */
-    private const LOCAL_SERVICES = [
+    private const TESTING_SERVICES = [
         CalendarProvider::class => NullCalendarProvider::class,
         GoogleProvider::class => NullGoogleProvider::class,
         PaymentProviders::class => LocalPaymentProviders::class,
@@ -59,10 +60,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $services = self::LOCAL_SERVICES;
+        $services = self::TESTING_SERVICES;
 
         // @codeCoverageIgnoreStart
-        if (! $this->app->environment('local', 'testing')) {
+        if (! $this->app->environment('testing')) {
             $services = self::PRODUCTION_SERVICES;
         }
         // @codeCoverageIgnoreEnd
