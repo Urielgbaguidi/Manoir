@@ -350,6 +350,7 @@ function StatusPanel({
     );
   }
 
+  const finished = status === "LIBEREE";
   const messages: Partial<Record<ReservationStatus, string>> = {
     REFUSEE:
       "Votre demande n'a pas pu être acceptée. Consultez le motif du refus et choisissez d'autres dates si vous le souhaitez.",
@@ -364,7 +365,11 @@ function StatusPanel({
   };
 
   return (
-    <Panel icon={<XCircle size={20} />} title={statusLabels[status]} tone="terracotta">
+    <Panel
+      icon={finished ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+      title={statusLabels[status]}
+      tone={finished ? "olive" : "terracotta"}
+    >
       <p>{messages[status] ?? "Cette réservation est close."}</p>
       <Link
         href={apartmentHref(reservation)}
