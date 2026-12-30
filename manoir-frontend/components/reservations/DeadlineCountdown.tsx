@@ -87,7 +87,7 @@ export default function DeadlineCountdown({
                 key={item.label}
                 className="rounded-xl border border-current/10 bg-white/5 px-1 py-2 text-center max-[359px]:px-0"
               >
-                <p className="font-display text-lg font-bold leading-tight">
+                <p className="font-mono text-lg font-semibold leading-tight">
                   {String(item.value).padStart(2, "0")}
                 </p>
                 <p className="mt-1 text-xs font-semibold opacity-55 max-[359px]:text-[11px]">

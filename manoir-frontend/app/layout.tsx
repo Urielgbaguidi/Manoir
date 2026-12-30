@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { Bricolage_Grotesque, Geist_Mono, Inter } from "next/font/google";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import SiteChrome from "@/components/layout/SiteChrome";
@@ -21,6 +21,15 @@ const bricolage = Bricolage_Grotesque({
   variable: "--font-display",
   display: "swap",
   weight: ["400", "500", "600", "700", "800"]
+});
+
+// Références, numéros de facture, codes et compte à rebours seulement. Pas de
+// préchargement : la plupart des pages publiques ne l'utilisent pas.
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  display: "swap",
+  preload: false
 });
 
 export const metadata: Metadata = {
@@ -45,7 +54,7 @@ export default function RootLayout({
       data-theme="light"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${inter.variable} ${bricolage.variable}`}
+      className={`${inter.variable} ${bricolage.variable} ${geistMono.variable}`}
     >
       <head>
         {/* En dev, `next dev` a besoin d'eval (rechargement à chaud) : la CSP

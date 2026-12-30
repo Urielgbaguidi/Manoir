@@ -26,6 +26,7 @@ import {
   reservationVouchers,
   voucherLabel
 } from "@/lib/reservationDisplay";
+import Reference from "@/components/ui/Reference";
 
 type InvoiceRow = {
   key: string;
@@ -121,7 +122,11 @@ export default function FacturesPage() {
           </span>
           <div>
             <p className="font-medium text-cream">{row.label}</p>
-            {row.number && <p className="text-xs text-cream/50">N° {row.number}</p>}
+            {row.number && (
+              <p className="text-xs text-cream/50">
+                N° <Reference>{row.number}</Reference>
+              </p>
+            )}
           </div>
         </div>
       )

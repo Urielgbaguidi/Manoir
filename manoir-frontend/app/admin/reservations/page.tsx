@@ -46,6 +46,7 @@ import DataTable, {
   type DataTableColumn,
   type SortDirection
 } from "@/components/dashboard/admin/DataTable";
+import Reference from "@/components/ui/Reference";
 
 /* ---------------------------------------------------------------------------
  * Libelles et constantes
@@ -599,7 +600,7 @@ function AdminRequests() {
       key: "ref",
       header: "Réf.",
       className: "font-semibold text-cream",
-      render: (r) => reservationRef(r)
+      render: (r) => <Reference>{reservationRef(r)}</Reference>
     },
     { key: "client", header: "Client", render: (r) => clientCell(r.user) },
     {
@@ -681,7 +682,7 @@ function AdminRequests() {
       key: "reservation",
       header: "Réservation",
       className: "font-semibold text-cream",
-      render: (e) => extensionRef(e)
+      render: (e) => <Reference>{extensionRef(e)}</Reference>
     },
     { key: "client", header: "Client", render: (e) => clientCell(extensionClient(e)) },
     {
@@ -1118,7 +1119,9 @@ function ReservationDetails({
   return (
     <div className="space-y-5">
       <div className="pr-10">
-        <p className="text-xs text-cream/50">Réservation {reservationRef(reservation)}</p>
+        <p className="text-xs text-cream/50">
+          Réservation <Reference>{reservationRef(reservation)}</Reference>
+        </p>
         <h3 className="mt-1 font-display text-2xl font-bold text-cream">
           {apartmentLabel(reservation.room, reservation.category_type)}
         </h3>
@@ -1226,7 +1229,7 @@ function ExtensionDetails({
     <div className="space-y-5">
       <div className="pr-10">
         <p className="text-xs text-cream/50">
-          Prolongation · Réservation {extensionRef(extension)}
+          Prolongation · Réservation <Reference>{extensionRef(extension)}</Reference>
         </p>
         <h3 className="mt-1 font-display text-2xl font-bold text-cream">
           {apartmentLabel(reservation?.room, reservation?.category_type)}
@@ -1259,7 +1262,9 @@ function ExtensionDetails({
           <DetailRow label="Payée le">{formatStamp(extension.paid_at)}</DetailRow>
         )}
         {extension.voucher?.number && (
-          <DetailRow label="Bon de séjour">{extension.voucher.number}</DetailRow>
+          <DetailRow label="Bon de séjour">
+            <Reference>{extension.voucher.number}</Reference>
+          </DetailRow>
         )}
       </div>
 

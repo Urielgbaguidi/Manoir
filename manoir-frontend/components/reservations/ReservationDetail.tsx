@@ -40,6 +40,7 @@ import DeadlineCountdown from "./DeadlineCountdown";
 import ExtensionSection from "./ExtensionSection";
 import PaymentPanel from "./PaymentPanel";
 import VoucherButton from "./VoucherButton";
+import Reference from "@/components/ui/Reference";
 
 /** Détail d'une réservation : où en est-elle, et quelle est la prochaine action. */
 /** Bouton d'action du détail (retour, modifier, annuler), à fond plein. */
@@ -97,7 +98,12 @@ export default function ReservationDetail({
         <header>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-              <p className="text-xs text-cream/45">Réservation {reservationRef(reservation)}</p>
+              <p className="text-xs text-cream/45">
+                Réservation{" "}
+                <Reference className="text-[13px] font-medium text-cream/80">
+                  {reservationRef(reservation)}
+                </Reference>
+              </p>
               <span
                 className={cn(
                   "rounded-full border px-3 py-1 text-xs font-bold",
@@ -333,7 +339,12 @@ function StatusPanel({
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <VoucherButton voucherId={main.id} />
-              <span className="text-xs text-cream/50">N° {main.number}</span>
+              <span className="text-xs text-cream/50">
+                N°{" "}
+                <Reference className="text-[13px] font-medium text-cream/80">
+                  {main.number}
+                </Reference>
+              </span>
             </div>
           </div>
         ) : status === "CONFIRMEE" ? (

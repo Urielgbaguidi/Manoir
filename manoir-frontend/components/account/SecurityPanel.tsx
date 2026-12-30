@@ -6,6 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import Modal, { ModalActions, ModalButton } from "@/components/ui/Modal";
 import Switch from "@/components/ui/Switch";
 import { ApiError, AuthSessionInfo, api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { isAdminUser } from "@/lib/roles";
@@ -88,7 +89,10 @@ function ReauthDialog({ onDone }: { onDone: (ok: boolean) => void }) {
             autoFocus
             required
             placeholder={usesCode ? "Code à 6 chiffres" : "Votre mot de passe"}
-            className="glass-input h-11 w-full rounded-lg px-4 text-sm outline-none"
+            className={cn(
+              "glass-input h-11 w-full rounded-lg px-4 text-sm outline-none",
+              usesCode && "font-mono placeholder:font-body"
+            )}
           />
         )}
 
@@ -191,7 +195,7 @@ export function TwoFactorSettings({
         Codes de secours : notez-les en lieu sûr. Chacun ne sert qu&apos;une fois et ils ne seront
         plus affichés.
       </p>
-      <ul className="grid grid-cols-2 gap-2 font-mono text-xs text-cream">
+      <ul className="grid grid-cols-2 gap-2 font-mono text-sm text-cream">
         {recoveryCodes.map((recovery) => (
           <li key={recovery} className="rounded-lg bg-night/40 px-2 py-1 text-center">
             {recovery}
@@ -235,7 +239,7 @@ export function TwoFactorSettings({
         required
         autoFocus
         placeholder="123456"
-        className="glass-input h-12 w-full rounded-xl px-4 text-center font-display text-xl outline-none"
+        className="glass-input h-12 w-full rounded-xl px-4 text-center font-mono text-xl outline-none"
       />
       <div className="flex gap-3">
         <button

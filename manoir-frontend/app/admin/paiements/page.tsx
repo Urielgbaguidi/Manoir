@@ -26,6 +26,7 @@ import {
   reservationRef,
   reservationTitle
 } from "@/lib/reservationDisplay";
+import Reference from "@/components/ui/Reference";
 
 const fetchPage = (query: AdminTableQuery) => api.getAdminPayments(query);
 
@@ -70,7 +71,7 @@ export default function AdminPaymentsPage() {
         <div>
           <p className="text-cream/80">{paymentLabel(payment)}</p>
           <p className="text-xs text-cream/50">
-            {apartmentOf(payment)} · {reservationRef(payment.reservation)}
+            {apartmentOf(payment)} · <Reference>{reservationRef(payment.reservation)}</Reference>
           </p>
         </div>
       )

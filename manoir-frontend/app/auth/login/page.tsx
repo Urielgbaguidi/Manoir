@@ -112,6 +112,7 @@ function LoginContent() {
             required
             placeholder={useRecoveryCode ? "XXXXXXXX-XXXXXXXX" : "123456"}
             maxLength={useRecoveryCode ? 20 : 6}
+            className="font-mono"
           />
 
           <AuthSubmit loading={loading}>Valider</AuthSubmit>
