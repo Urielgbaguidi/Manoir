@@ -5,6 +5,7 @@ import {
   BedDouble,
   CalendarRange,
   ChevronDown,
+  ClipboardList,
   ExternalLink,
   FileDown,
   History,
@@ -58,6 +59,12 @@ const menu: { title: string; items: NavItem[] }[] = [
         label: "Administrateurs",
         href: "/admin/administrateurs",
         icon: ShieldCheck,
+        superAdminOnly: true
+      },
+      {
+        label: "Journal d'activité",
+        href: "/admin/journal",
+        icon: ClipboardList,
         superAdminOnly: true
       }
     ]

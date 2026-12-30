@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use App\Services\Payments\PaymentChannel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -12,6 +13,16 @@ use Illuminate\Support\Carbon;
 
 class Payment extends Model
 {
+    use TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'amount',
+        'provider',
+        'status',
+        'invoice_number',
+    ];
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_SUCCESS = 'success';

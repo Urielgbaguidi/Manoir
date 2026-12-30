@@ -2,6 +2,7 @@
 
 use App\Contracts\Services\PaymentRelay;
 use App\Http\Controllers\Api\AccountSecurityController;
+use App\Http\Controllers\Api\Admin\AdminActivityController;
 use App\Http\Controllers\Api\Admin\AdministratorController;
 use App\Http\Controllers\Api\Admin\AdminPaymentController;
 use App\Http\Controllers\Api\Admin\AdminReservationController;
@@ -281,6 +282,9 @@ Route::middleware(['auth:api', 'csrf.api', 'email.verified', 'profile.complete',
     // Nommation/demission d'un administrateur : identite confirmee recentement,
     // comme pour inviter ou retirer un administrateur.
     Route::put('/users/{id}/toggle-admin', [AdminUserController::class, 'toggleAdmin'])->middleware('reauth');
+
+    // Journal d'activite : super administrateur uniquement (404 sinon).
+    Route::get('/activities', [AdminActivityController::class, 'index'])->middleware('super.admin');
 
     // Equipe d'administration : super administrateur uniquement (404 sinon).
     // Les actions qui donnent ou retirent des droits exigent une identite

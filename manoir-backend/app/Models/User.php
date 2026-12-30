@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailLinkNotification;
 use Database\Factories\UserFactory;
@@ -27,7 +28,17 @@ use Illuminate\Notifications\Notifiable;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'name',
+        'phone',
+        'country',
+        'is_admin',
+        'is_super_admin',
+        'two_factor_confirmed_at',
+    ];
 
     /**
      * Indicateurs utiles au frontend, calcules cote serveur.

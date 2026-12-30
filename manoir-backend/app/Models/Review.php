@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use App\Services\CatalogueCache;
 use Database\Factories\ReviewFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,14 @@ use Illuminate\Support\Carbon;
 class Review extends Model
 {
     /** @use HasFactory<ReviewFactory> */
-    use HasFactory;
+    use HasFactory, TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'rating',
+        'comment',
+        'hidden_at',
+    ];
 
     public const MIN_RATING = 1;
 

@@ -23,3 +23,6 @@ Schedule::command('calendar:sync')
     ->everyFifteenMinutes()
     ->withoutOverlapping()
     ->runInBackground();
+
+// Journal d'activite : un an d'historique (config/activitylog.php).
+Schedule::command('activitylog:clean --force')->daily()->withoutOverlapping();

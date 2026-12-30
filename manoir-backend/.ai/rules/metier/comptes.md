@@ -23,3 +23,9 @@ Seul le super administrateur nomme ou retire un administrateur, et il ne peut pa
 
 ## Limites contre les abus
 Les limites sont nommées dans `AppServiceProvider`. Pour les réservations : 5 demandes par minute et par client, 20 demandes créées par jour (les refus ne comptent pas), 10 modifications ou annulations par minute.
+
+## Journal d'activité
+- Chaque création, modification ou suppression d'une réservation, d'une prolongation, d'un paiement, d'un avis, d'un appartement, d'une catégorie, d'un compte ou d'une invitation est notée avec son auteur (`spatie/laravel-activitylog`, trait `TracksActivity`). Seul le super administrateur lit ce journal, et personne ne le modifie.
+- Un modèle suivi déclare `LOGGED_ATTRIBUTES`. N'y mets jamais un mot de passe, un jeton, un secret, un identifiant Google ni la réponse d'un prestataire.
+- Une mise à jour groupée (`query()->update()`) n'est pas notée : c'est le cas des expirations et de la fin automatique des séjours.
+- Les lignes sont gardées un an. Le journal de sécurité (`SecurityLogger`) reste à part.

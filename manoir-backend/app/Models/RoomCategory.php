@@ -2,12 +2,27 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use App\Services\CatalogueCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class RoomCategory extends Model
 {
+    use TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'label',
+        'short_description',
+        'full_description',
+        'price_per_night',
+        'deposit_per_day',
+        'is_blocked',
+        'images',
+        'videos',
+    ];
+
     protected $fillable = [
         'type',
         'slug',

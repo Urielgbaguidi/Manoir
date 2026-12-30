@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use Database\Factories\AdminInvitationFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,7 +19,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class AdminInvitation extends Model
 {
     /** @use HasFactory<AdminInvitationFactory> */
-    use HasFactory;
+    use HasFactory, TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'email',
+        'first_name',
+        'last_name',
+        'expires_at',
+    ];
 
     /** Duree de validite du lien d'invitation. */
     public const DUREE_HEURES = 24;
