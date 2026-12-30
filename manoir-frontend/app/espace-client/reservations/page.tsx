@@ -48,6 +48,7 @@ import {
   todayIso,
   reservationStatusColor
 } from "@/lib/reservationDisplay";
+import Reference from "@/components/ui/Reference";
 
 /** Annulable jusqu'au jour de l'arrivée tant que rien n'est payé. */
 const CANCELLABLE: ReservationStatus[] = [
@@ -446,7 +447,7 @@ function ReservationsContent() {
       header: "Réf.",
       sortKey: "created",
       render: (reservation) => (
-        <span className="font-medium text-cream">{reservationRef(reservation)}</span>
+        <Reference className="font-medium text-cream">{reservationRef(reservation)}</Reference>
       )
     },
     {

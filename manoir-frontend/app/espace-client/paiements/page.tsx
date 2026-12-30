@@ -20,6 +20,7 @@ import {
   reservationRef,
   reservationTitle
 } from "@/lib/reservationDisplay";
+import Reference from "@/components/ui/Reference";
 
 type PaymentRow = { payment: Payment; reservation: Reservation };
 
@@ -84,7 +85,7 @@ export default function PaiementsPage() {
         <div>
           <p className="font-medium text-cream">{paymentLabel(payment)}</p>
           <p className="text-xs text-cream/50">
-            {reservationTitle(reservation)} · {reservationRef(reservation)}
+            {reservationTitle(reservation)} · <Reference>{reservationRef(reservation)}</Reference>
           </p>
         </div>
       )
