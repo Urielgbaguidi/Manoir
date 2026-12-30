@@ -15,6 +15,7 @@ import {
   Maximize2,
   MessageSquareText,
   Pause,
+  Pencil,
   Play,
   ShieldCheck,
   Video,
@@ -1046,10 +1047,22 @@ export default function RoomCategoryDetailPage() {
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-xs text-cream/45">Dates</span>
-                            <span className="text-right">
-                              du {formatShortDay(checkIn)} au {formatShortDay(checkOut)}
-                            </span>
+                            <div>
+                              <p className="text-xs text-cream/45">Dates</p>
+                              <p className="mt-0.5">
+                                du {formatShortDay(checkIn)} au {formatShortDay(checkOut)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFormStep(0)}
+                              disabled={reserving}
+                              aria-label="Modifier les dates"
+                              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--surface-rule)] bg-[var(--surface)] px-3 text-sm font-medium text-cream transition-colors hover:border-[var(--surface-rule-hover)] disabled:opacity-50"
+                            >
+                              <Pencil size={14} aria-hidden />
+                              Modifier
+                            </button>
                           </div>
                           <div className="flex items-center justify-between gap-3 border-t border-gold/10 pt-2">
                             <span className="text-xs text-cream/45">
@@ -1059,14 +1072,6 @@ export default function RoomCategoryDetailPage() {
                               {formatCurrency(stayAmount)}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => setFormStep(0)}
-                            disabled={reserving}
-                            className="text-xs font-semibold text-gold-light underline underline-offset-4 disabled:opacity-50"
-                          >
-                            Modifier les dates
-                          </button>
                         </div>
 
                         <div>
