@@ -674,17 +674,12 @@ p {
   --tone-text: #ffffff;
 }
 /* Espace client : mêmes rôles, teintes du Manoir (olive, or, rouge brique,
-   sable) au lieu de la palette Bootstrap gardée pour le back-office. Seul
-   « Modifier » (action-warning) reste jaune partout. */
+   sable) au lieu de la palette Bootstrap gardée pour le back-office. Le
+   jaune (en attente, modifier) reste le même partout. */
 .tones-manoir :is(.status-success, .action-success) {
   --tone: var(--olive);
   --tone-hover: color-mix(in srgb, var(--olive) 85%, var(--black));
   --tone-text: var(--white);
-}
-.tones-manoir .status-warning {
-  --tone: var(--gold);
-  --tone-hover: var(--gold-light);
-  --tone-text: var(--night);
 }
 .tones-manoir :is(.status-danger, .action-danger) {
   --tone: var(--brick);
