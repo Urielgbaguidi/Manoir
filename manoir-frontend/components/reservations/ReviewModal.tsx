@@ -13,8 +13,8 @@ const MIN_COMMENT = 10;
 const MAX_COMMENT = 1000;
 
 /**
- * Avis sur un séjour terminé : une note de 1 à 5 étoiles et un commentaire.
- * Le même formulaire sert à modifier un avis déjà donné.
+ * Avis sur un séjour : une note de 1 à 5 étoiles et un commentaire. Le même
+ * formulaire sert à modifier l'avis pendant le séjour.
  */
 export default function ReviewModal({
   reservation,
@@ -24,7 +24,8 @@ export default function ReviewModal({
   /** Séjour à noter ; `null` ferme la fenêtre. */
   reservation: Reservation | null;
   onClose: () => void;
-  onSaved: (review: Review) => void;
+  /** `canEdit` : l'avis reste modifiable, le séjour n'est pas terminé. */
+  onSaved: (review: Review, canEdit: boolean) => void;
 }) {
   const { showToast } = useToast();
   const [rating, setRating] = useState(0);
@@ -59,7 +60,7 @@ export default function ReviewModal({
     try {
       const response = await api.saveReview(reservation.id, { rating, comment: text });
       showToast(response.message, "success");
-      onSaved(response.review);
+      onSaved(response.review, response.can_review);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Votre avis n'a pas pu être envoyé.");
     } finally {
@@ -74,7 +75,6 @@ export default function ReviewModal({
       open={reservation !== null}
       onClose={onClose}
       busy={saving}
-      icon={Star}
       title={reservation?.review ? "Modifier mon avis" : "Donner mon avis"}
       description={
         reservation
@@ -105,7 +105,7 @@ export default function ReviewModal({
                       if (error) setError("");
                     }}
                     onMouseEnter={() => setHovered(value)}
-                    className="rounded-md p-0.5 outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-[#8B5A2B]/50"
+                    className="rounded-md p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-[#8B5A2B]/50"
                   >
                     <Star
                       size={30}
@@ -124,7 +124,9 @@ export default function ReviewModal({
           </fieldset>
 
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-[#2C2416]">Votre commentaire</span>
+            <span className="mb-2 block text-sm font-semibold text-[#2C2416]">
+              Votre commentaire
+            </span>
             <textarea
               rows={5}
               value={comment}
@@ -133,7 +135,7 @@ export default function ReviewModal({
                 setComment(event.target.value);
                 if (error) setError("");
               }}
-              placeholder="Qu'avez-vous pensé de l'appartement, de l'accueil, du calme ?"
+              placeholder="L'appartement, l'accueil, le quartier…"
               data-gramm="false"
               data-gramm_editor="false"
               data-enable-grammarly="false"
@@ -146,8 +148,10 @@ export default function ReviewModal({
           </label>
 
           <p className="text-xs leading-5 text-[#7A6B5D]">
-            Votre avis sera publié sur la page de l&apos;appartement avec votre prénom,
-            l&apos;initiale de votre nom et votre pays.
+            Publié avec votre prénom, l&apos;initiale de votre nom et votre pays.
+            {reservation.status === "SEJOUR_PAYE"
+              ? " Vous pourrez le modifier jusqu'à la veille de votre départ."
+              : " Il ne pourra plus être modifié ensuite."}
           </p>
 
           {error && <p className="text-xs font-semibold text-[#B5432A]">{error}</p>}
