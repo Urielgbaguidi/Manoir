@@ -35,6 +35,9 @@ Motif obligatoire, envoyé au client. Possible en `EN_ATTENTE`, `VALIDEE_PAIEMEN
 ## Disponibilité
 Toujours passer par `Room::isAvailableForDates()` (ou `RoomCategory::availableRoomForDates()`), jamais par une requête écrite à la main. Un appartement est libre s'il est actif (`status = available`), sans blocage (`RoomBlock` : agenda Google, travaux, blocage manuel), sans réservation qui le retient (`holdingRoom` : séjour payé, ou paiement attendu avant l'heure limite) et sans nuits de prolongation retenues. Un séjour occupe les nuits de l'arrivée à la veille du départ : un client peut arriver le jour où un autre part.
 
+## Rappel d'arrivée
+Un séjour payé, réservé au moins 4 jours à l'avance, donne un seul rappel 2 jours avant l'arrivée, entre 9 h et 19 h (`reservations:remind-arrivals`). Aucun rappel si le paiement date du jour même : la confirmation vient de partir. WhatsApp complète le mail quand ses clés sont dans le `.env` ; une panne de WhatsApp ne bloque jamais le mail.
+
 ## Prix
 Le prix d'une nuit est celui de l'appartement, sinon celui de sa catégorie (`Room::pricePerNight()`). Le montant vaut nuits × prix et se calcule toujours côté serveur, jamais à partir d'un montant envoyé par le navigateur.
 
