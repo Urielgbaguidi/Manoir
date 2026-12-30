@@ -39,6 +39,17 @@ return [
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
     ],
 
+    /*
+    | WhatsApp Cloud API (Meta) : rappel d'arrivee. Sans jeton ni identifiant de
+    | numero, aucun message ne part et le mail suffit.
+    */
+    'whatsapp' => [
+        'token' => env('WHATSAPP_TOKEN'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'version' => env('WHATSAPP_API_VERSION', 'v23.0'),
+        'arrival_template' => env('WHATSAPP_ARRIVAL_TEMPLATE', 'rappel_arrivee'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
