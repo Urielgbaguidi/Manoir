@@ -1,7 +1,7 @@
 "use client";
 
-import { MessageSquareText, Star } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { MessageSquareText } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReviewModal from "@/components/reservations/ReviewModal";
 import ReviewCarousel from "@/components/rooms/ReviewCarousel";
 import ReviewScore from "@/components/rooms/ReviewScore";
@@ -19,29 +19,12 @@ import { formatStayPeriod } from "@/lib/reservationDisplay";
 /** Avis présentés en cartes ; la fenêtre les montre tous. */
 const CAROUSEL_REVIEWS = 12;
 
-function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
-  return (
-    <span className="flex items-center gap-0.5" aria-label={`Note ${rating} sur 5`}>
-      {[1, 2, 3, 4, 5].map((value) => (
-        <Star
-          key={value}
-          size={size}
-          aria-hidden
-          className={
-            value <= Math.round(rating) ? "fill-gold-light text-gold-light" : "text-cream/20"
-          }
-        />
-      ))}
-    </span>
-  );
-}
-
 /**
  * Avis publiés sur un appartement : note moyenne et commentaires des clients
  * qui y ont séjourné, en cartes. Une fenêtre donne le détail de tous les avis.
  *
- * Le client connecté dont un séjour dans cet appartement est terminé donne
- * (ou modifie) ici son avis, un par séjour.
+ * Le client connecté donne ici son avis dès son arrivée, un par séjour. Tant
+ * que le séjour dure, sa carte vient en premier avec un bouton « Modifier ».
  */
 export default function RoomReviews({
   slug,
@@ -85,7 +68,7 @@ export default function RoomReviews({
     setListOpen(false);
   }, [slug]);
 
-  // Séjours terminés du client dans cet appartement.
+  // Séjours du client ici dont l'avis peut être donné ou modifié.
   const userId = user?.id;
   useEffect(() => {
     setMyStays([]);
@@ -102,6 +85,19 @@ export default function RoomReviews({
       active = false;
     };
   }, [slug, userId, isAdmin]);
+
+  // Avis modifiables du client, retrouvés dans les avis publiés.
+  const editable = useMemo(
+    () => new Set(myStays.flatMap((stay) => (stay.review ? [stay.review.id] : []))),
+    [myStays]
+  );
+  const cards = useMemo(
+    () =>
+      [...(data?.reviews ?? [])]
+        .sort((a, b) => Number(editable.has(b.id)) - Number(editable.has(a.id)))
+        .slice(0, CAROUSEL_REVIEWS),
+    [data, editable]
+  );
 
   const openList = (id: number | null) => {
     setStartAt(id);
@@ -136,41 +132,40 @@ export default function RoomReviews({
         )}
       </div>
 
-      {myStays.map((stay) => (
-        <div
-          key={stay.id}
-          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-5"
-        >
-          <div className="min-w-0">
-            <p className="text-xs text-gold/70">Votre séjour du {formatStayPeriod(stay)}</p>
-            {stay.review ? (
-              <div className="mt-2 flex items-center gap-2 text-sm text-cream/75">
-                <Stars rating={stay.review.rating} />
-                <span>Merci pour votre avis.</span>
-              </div>
-            ) : (
-              <p className="mt-1 text-sm leading-6 text-cream/75">
-                Comment s&apos;est passé votre séjour ? Votre avis aide les prochains voyageurs.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => setReviewing(stay)}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-xs font-semibold text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+      {myStays
+        .filter((stay) => !stay.review)
+        .map((stay) => (
+          <div
+            key={stay.id}
+            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--surface-rule)] bg-[var(--surface)] p-5"
           >
-            <Star size={14} />
-            {stay.review ? "Modifier mon avis" : "Donner mon avis"}
-          </button>
-        </div>
-      ))}
+            <div className="min-w-0">
+              <p className="font-semibold leading-6 text-cream">
+                Votre séjour du {formatStayPeriod(stay)}
+              </p>
+              <p className="text-sm leading-6 text-cream/75">
+                Vous n&apos;avez pas encore donné votre avis.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReviewing(stay)}
+              className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg bg-gold px-5 text-sm font-semibold text-night transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+            >
+              Donner mon avis
+            </button>
+          </div>
+        ))}
 
       <ReviewModal
         reservation={reviewing}
         onClose={() => setReviewing(null)}
-        onSaved={(review) => {
+        onSaved={(review, canEdit) => {
           setMyStays((stays) =>
-            stays.map((stay) => (stay.id === review.reservation_id ? { ...stay, review } : stay))
+            stays.flatMap((stay) => {
+              if (stay.id !== review.reservation_id) return [stay];
+              return canEdit ? [{ ...stay, review }] : [];
+            })
           );
           setReviewing(null);
           setReload((value) => value + 1);
@@ -185,14 +180,18 @@ export default function RoomReviews({
         </div>
       ) : data.count === 0 ? (
         <p className="max-w-2xl text-base leading-7 text-cream/75">
-          Aucun avis pour le moment. Les voyageurs qui ont séjourné dans cet appartement peuvent
-          donner leur avis sur cette page, une fois connectés.
+          Aucun avis pour le moment. Les clients de cet appartement peuvent donner le leur ici, dès
+          leur arrivée, une fois connectés.
         </p>
       ) : (
         <>
           <ReviewCarousel
-            reviews={data.reviews.slice(0, CAROUSEL_REVIEWS)}
+            reviews={cards}
+            editable={editable}
             onOpen={(review) => openList(review.id)}
+            onEdit={(review) =>
+              setReviewing(myStays.find((stay) => stay.review?.id === review.id) ?? null)
+            }
           />
           <ReviewsWindow
             open={listOpen}
