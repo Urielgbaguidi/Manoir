@@ -190,7 +190,7 @@ export interface Reservation {
   vouchers?: StayVoucher[];
   /** Avis du client sur ce séjour, s'il l'a donné. */
   review?: Review | null;
-  /** Séjour terminé : le client peut donner (ou modifier) son avis. */
+  /** Avis possible dès l'arrivée ; une fois donné, modifiable jusqu'à la fin du séjour. */
   can_review?: boolean;
 }
 
@@ -758,12 +758,12 @@ class ApiClient {
     return this.request<RoomReviews>(`/rooms/${slug}/reviews`);
   }
 
-  /** Donne ou modifie l'avis du client sur un séjour terminé. */
+  /** Donne l'avis du client sur un séjour, ou le modifie pendant le séjour. */
   async saveReview(
     reservationId: number,
     data: { rating: number; comment: string }
-  ): Promise<{ message: string; review: Review }> {
-    return this.request<{ message: string; review: Review }>(
+  ): Promise<{ message: string; review: Review; can_review: boolean }> {
+    return this.request<{ message: string; review: Review; can_review: boolean }>(
       `/reservations/${reservationId}/review`,
       {
         method: "PUT",

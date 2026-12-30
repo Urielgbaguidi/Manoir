@@ -91,7 +91,7 @@ class ReservationController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get()
-            // Le client voit s'il peut noter son sejour (sejour termine).
+            // Le client voit s'il peut donner ou modifier son avis.
             ->each(fn (Reservation $reservation) => $reservation->setAttribute('can_review', $reservation->canBeReviewed()));
 
         return response()->json($reservations);

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pencil } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReviewAuthor from "@/components/rooms/ReviewAuthor";
 import type { PublicReview } from "@/lib/api";
@@ -12,10 +12,15 @@ import { cn } from "@/lib/utils";
  */
 export default function ReviewCarousel({
   reviews,
-  onOpen
+  editable,
+  onOpen,
+  onEdit
 }: {
   reviews: PublicReview[];
+  /** Avis du client connecté, encore modifiables. */
+  editable: ReadonlySet<number>;
   onOpen: (review: PublicReview) => void;
+  onEdit: (review: PublicReview) => void;
 }) {
   const track = useRef<HTMLUListElement>(null);
   const [more, setMore] = useState({ before: false, after: false });
@@ -54,7 +59,12 @@ export default function ReviewCarousel({
         className="flex snap-x items-start snap-mandatory gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {reviews.map((review) => (
-          <ReviewCard key={review.id} review={review} onOpen={onOpen} />
+          <ReviewCard
+            key={review.id}
+            review={review}
+            onOpen={onOpen}
+            onEdit={editable.has(review.id) ? onEdit : undefined}
+          />
         ))}
       </ul>
       {more.before && <Arrow side="left" onClick={() => move(-1)} />}
@@ -66,10 +76,13 @@ export default function ReviewCarousel({
 /** Carte à la hauteur de son texte ; « En savoir plus » seulement s'il est coupé. */
 function ReviewCard({
   review,
-  onOpen
+  onOpen,
+  onEdit
 }: {
   review: PublicReview;
   onOpen: (review: PublicReview) => void;
+  /** Absent quand l'avis n'est pas modifiable par ce visiteur. */
+  onEdit?: (review: PublicReview) => void;
 }) {
   const text = useRef<HTMLParagraphElement>(null);
   const [cut, setCut] = useState(false);
@@ -86,7 +99,20 @@ function ReviewCard({
 
   return (
     <li className="w-[86%] shrink-0 snap-start rounded-xl border border-[var(--surface-rule)] bg-[var(--surface)] p-5 sm:w-[calc((100%-1.25rem)/2)] lg:w-[calc((100%-2.5rem)/3)]">
-      <ReviewAuthor review={review} />
+      <div className="flex items-start justify-between gap-3">
+        <ReviewAuthor review={review} />
+        {onEdit && (
+          <button
+            type="button"
+            onClick={() => onEdit(review)}
+            aria-label="Modifier mon avis"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--surface-rule)] px-3 text-sm font-medium text-cream transition-colors hover:border-[var(--surface-rule-hover)]"
+          >
+            <Pencil size={14} aria-hidden />
+            Modifier
+          </button>
+        )}
+      </div>
       <p
         ref={text}
         className="mt-4 line-clamp-5 whitespace-pre-line break-words text-base leading-[1.6] text-cream/90"

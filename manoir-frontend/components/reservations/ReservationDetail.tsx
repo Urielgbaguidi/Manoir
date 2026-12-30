@@ -16,6 +16,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Reservation, ReservationStatus } from "@/lib/api";
 import {
+  apartmentHref,
   availableDocuments,
   countNights,
   documentHref,
@@ -349,6 +350,7 @@ function StatusPanel({
     );
   }
 
+  const finished = status === "LIBEREE";
   const messages: Partial<Record<ReservationStatus, string>> = {
     REFUSEE:
       "Votre demande n'a pas pu être acceptée. Consultez le motif du refus et choisissez d'autres dates si vous le souhaitez.",
@@ -363,10 +365,14 @@ function StatusPanel({
   };
 
   return (
-    <Panel icon={<XCircle size={20} />} title={statusLabels[status]} tone="terracotta">
+    <Panel
+      icon={finished ? <CheckCircle2 size={20} /> : <XCircle size={20} />}
+      title={statusLabels[status]}
+      tone={finished ? "olive" : "terracotta"}
+    >
       <p>{messages[status] ?? "Cette réservation est close."}</p>
       <Link
-        href="/rooms"
+        href={apartmentHref(reservation)}
         className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-xs font-bold text-night transition hover:brightness-105"
       >
         Nouvelle demande
