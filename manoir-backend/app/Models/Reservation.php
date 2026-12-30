@@ -213,15 +213,23 @@ class Reservation extends Model
     }
 
     /**
-     * Le client peut-il donner (ou modifier) son avis sur ce sejour ? Seul un
-     * sejour reellement effectue compte : paye, arrivee passee et depart
-     * atteint (statut LIBEREE, pose automatiquement le jour du depart).
+     * Le client peut-il donner ou modifier son avis maintenant ? Il le donne
+     * des l'arrivee, pendant le sejour ou apres le depart (statut LIBEREE). Une
+     * fois donne, l'avis ne se modifie que pendant le sejour.
      */
     public function canBeReviewed(): bool
     {
+        if ($this->room_id === null) {
+            return false;
+        }
+
+        if ($this->isStayUnderway()) {
+            return true;
+        }
+
         return $this->status === 'LIBEREE'
-            && $this->room_id !== null
-            && $this->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay());
+            && $this->check_in->copy()->startOfDay()->lessThanOrEqualTo(now()->startOfDay())
+            && $this->review === null;
     }
 
     /**
