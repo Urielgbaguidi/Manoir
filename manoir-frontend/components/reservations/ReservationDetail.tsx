@@ -208,18 +208,22 @@ export default function ReservationDetail({
             </div>
 
             {reservation.special_requests && (
-              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/70">
-                <span className="mb-1 block text-xs text-cream/50">Demandes spéciales</span>
-                {reservation.special_requests}
+              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4">
+                <p className="text-xs text-cream/60">Demandes spéciales</p>
+                <p className="mt-1 whitespace-pre-line break-words text-sm font-semibold leading-6 text-cream">
+                  {reservation.special_requests}
+                </p>
               </div>
             )}
 
             {reservation.admin_notes && (
-              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4 text-xs text-cream/75">
-                <span className="mb-1 block text-xs text-cream/50">
+              <div className="rounded-2xl border border-gold/15 bg-white/5 p-4">
+                <p className="text-xs text-cream/60">
                   {status === "REFUSEE" ? "Motif du refus" : "Message du Manoir"}
-                </span>
-                {reservation.admin_notes}
+                </p>
+                <p className="mt-1 whitespace-pre-line break-words text-sm font-semibold leading-6 text-cream">
+                  {reservation.admin_notes}
+                </p>
               </div>
             )}
 
