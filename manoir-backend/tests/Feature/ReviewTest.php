@@ -78,12 +78,18 @@ class ReviewTest extends TestCase
         $this->noter($this->sejour('SEJOUR_PAYE'))->assertCreated();
     }
 
-    public function test_un_sejour_non_termine_ou_non_effectue_ne_peut_pas_etre_note(): void
+    public function test_un_client_note_son_sejour_des_le_jour_de_l_arrivee(): void
     {
-        $enCours = $this->sejour('SEJOUR_PAYE', arriveeIlYA: 1, departIlYA: -2);
-        $this->noter($enCours)
+        $this->noter($this->sejour('SEJOUR_PAYE', arriveeIlYA: 0, departIlYA: -2))
+            ->assertCreated()
+            ->assertJsonPath('can_review', true);
+    }
+
+    public function test_un_sejour_a_venir_ou_non_effectue_ne_peut_pas_etre_note(): void
+    {
+        $this->noter($this->sejour('SEJOUR_PAYE', arriveeIlYA: -1, departIlYA: -3))
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Vous pourrez donner votre avis une fois votre séjour terminé.');
+            ->assertJsonPath('message', 'Vous pourrez donner votre avis à partir de votre arrivée.');
 
         foreach (['EN_ATTENTE', 'ANNULEE', 'REFUSEE', 'EXPIREE'] as $status) {
             $this->noter($this->sejour($status))->assertStatus(422);
@@ -99,9 +105,9 @@ class ReviewTest extends TestCase
         $this->assertSame(0, Review::count());
     }
 
-    public function test_un_seul_avis_par_sejour_le_second_envoi_le_modifie(): void
+    public function test_pendant_le_sejour_un_second_envoi_modifie_l_avis(): void
     {
-        $reservation = $this->sejour();
+        $reservation = $this->sejour('SEJOUR_PAYE', arriveeIlYA: 1, departIlYA: -2);
 
         $this->noter($reservation)->assertCreated();
         $this->noter($reservation, ['rating' => 3, 'comment' => 'Bien, mais un peu de bruit le soir.'])
@@ -110,6 +116,29 @@ class ReviewTest extends TestCase
 
         $review = Review::sole();
         $this->assertSame(3, $review->rating);
+    }
+
+    public function test_un_avis_donne_pendant_le_sejour_n_est_plus_modifiable_le_jour_du_depart(): void
+    {
+        $reservation = $this->sejour('SEJOUR_PAYE', arriveeIlYA: 1, departIlYA: -2);
+        $this->noter($reservation)->assertCreated();
+
+        $this->travelTo($reservation->check_out->copy()->setTime(9, 0));
+
+        $this->noter($reservation, ['rating' => 1])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Votre séjour est terminé : votre avis ne peut plus être modifié.');
+        $this->assertSame(5, Review::sole()->rating);
+    }
+
+    public function test_un_avis_donne_apres_le_depart_est_definitif(): void
+    {
+        $reservation = $this->sejour();
+
+        $this->noter($reservation)->assertCreated()->assertJsonPath('can_review', false);
+        $this->noter($reservation, ['rating' => 1])->assertStatus(422);
+
+        $this->assertSame(5, Review::sole()->rating);
     }
 
     public function test_la_note_et_le_commentaire_sont_valides(): void
@@ -148,15 +177,21 @@ class ReviewTest extends TestCase
         $this->assertStringNotContainsString($this->client->email, $response->getContent());
     }
 
-    public function test_la_liste_des_reservations_indique_si_le_sejour_peut_etre_note(): void
+    public function test_la_liste_des_reservations_indique_si_l_avis_peut_etre_donne_ou_modifie(): void
     {
         $termine = $this->sejour();
+        $termineEtNote = $this->sejour();
+        $enCoursEtNote = $this->sejour('SEJOUR_PAYE', arriveeIlYA: 1, departIlYA: -2);
+        Review::factory()->forReservation($termineEtNote)->create();
+        Review::factory()->forReservation($enCoursEtNote)->create();
         $aVenir = $this->sejour('SEJOUR_PAYE', arriveeIlYA: -5, departIlYA: -7);
 
         $reservations = collect($this->actingAsJwt($this->client)->getJson('/api/reservations')->assertOk()->json())
             ->keyBy('id');
 
         $this->assertTrue($reservations[$termine->id]['can_review']);
+        $this->assertFalse($reservations[$termineEtNote->id]['can_review']);
+        $this->assertTrue($reservations[$enCoursEtNote->id]['can_review']);
         $this->assertFalse($reservations[$aVenir->id]['can_review']);
     }
 
