@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksActivity;
 use App\Services\CatalogueCache;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -11,6 +12,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Room extends Model
 {
+    use TracksActivity;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'name',
+        'apartment_number',
+        'type',
+        'description',
+        'max_occupants',
+        'base_price',
+        'deposit',
+        'images',
+        'videos',
+        'equipments',
+        'status',
+    ];
+
     protected $fillable = [
         'name',
         'slug',
