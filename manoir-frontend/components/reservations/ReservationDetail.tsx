@@ -16,6 +16,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { Reservation, ReservationStatus } from "@/lib/api";
 import {
+  apartmentHref,
   availableDocuments,
   countNights,
   documentHref,
@@ -366,7 +367,7 @@ function StatusPanel({
     <Panel icon={<XCircle size={20} />} title={statusLabels[status]} tone="terracotta">
       <p>{messages[status] ?? "Cette réservation est close."}</p>
       <Link
-        href="/rooms"
+        href={apartmentHref(reservation)}
         className="mt-4 inline-flex items-center gap-2 rounded-full bg-gold px-5 py-2.5 text-xs font-bold text-night transition hover:brightness-105"
       >
         Nouvelle demande

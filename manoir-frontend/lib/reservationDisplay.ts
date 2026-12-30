@@ -7,6 +7,7 @@ import type {
   StayExtensionStatus,
   StayVoucher
 } from "@/lib/api";
+import { ROOM_CATEGORIES } from "@/lib/roomCategories";
 
 export const categoryLabels: Record<string, string> = {
   vip: "Appartement VIP",
@@ -252,6 +253,18 @@ export function existingReservationNotice(reservation: Reservation, nowMs = Date
     return `Un paiement est en cours pour cet appartement (${period}). Attendez sa confirmation.`;
   }
   return `Vous avez déjà un séjour réservé dans cet appartement (${period}). Pour rester plus longtemps, demandez une prolongation depuis votre réservation.`;
+}
+
+/**
+ * Fiche de l'appartement d'une réservation, pour le réserver à nouveau. Sans
+ * appartement connu : sa catégorie, sinon le catalogue.
+ */
+export function apartmentHref(reservation: Reservation): string {
+  const type = reservation.room?.type ?? reservation.category_type;
+  const category = ROOM_CATEGORIES.find((item) => item.type === type);
+  if (!category) return "/rooms";
+  const unit = reservation.room?.slug;
+  return `/rooms/${category.slug}${unit ? `?unit=${encodeURIComponent(unit)}` : ""}`;
 }
 
 export function reservationTitle(reservation: Reservation): string {
