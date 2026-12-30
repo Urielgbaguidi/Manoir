@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\AwaitsPayment;
+use App\Models\Concerns\TracksActivity;
 use Database\Factories\StayExtensionFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,10 +26,19 @@ use Illuminate\Support\Carbon;
  */
 class StayExtension extends Model
 {
-    use AwaitsPayment;
+    use AwaitsPayment, TracksActivity;
 
     /** @use HasFactory<StayExtensionFactory> */
     use HasFactory;
+
+    /** Attributs notes au journal d'activite. */
+    protected const LOGGED_ATTRIBUTES = [
+        'requested_check_out',
+        'nights',
+        'amount',
+        'status',
+        'admin_notes',
+    ];
 
     public const STATUS_PENDING = 'EN_ATTENTE';
 
