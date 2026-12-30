@@ -13,6 +13,7 @@ import DataTable, {
   type DataTableColumn,
   type SortDirection
 } from "@/components/dashboard/admin/DataTable";
+import Reference from "@/components/ui/Reference";
 
 /** Statuts d'une réservation dont le séjour a été réglé. */
 const PAID_STATUSES = ["SEJOUR_PAYE", "CONFIRMEE", "LIBEREE"];
@@ -169,7 +170,7 @@ export default function AdminStaysPage() {
       key: "ref",
       header: "Réf.",
       className: "font-semibold text-cream",
-      render: (r) => reservationRef(r)
+      render: (r) => <Reference>{reservationRef(r)}</Reference>
     },
     {
       key: "client",

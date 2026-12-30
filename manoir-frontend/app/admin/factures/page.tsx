@@ -23,6 +23,7 @@ import {
   reservationTitle,
   voucherLabel
 } from "@/lib/reservationDisplay";
+import Reference from "@/components/ui/Reference";
 
 const fetchPage = (query: AdminTableQuery) => api.getAdminVouchers(query);
 
@@ -48,7 +49,9 @@ export default function AdminInvoicesPage() {
             <FileText size={16} />
           </span>
           <div>
-            <p className="font-medium text-cream">{voucher.number}</p>
+            <p className="font-medium text-cream">
+              <Reference>{voucher.number}</Reference>
+            </p>
             <p className="text-xs text-cream/50">{voucherLabel(voucher)}</p>
           </div>
         </div>
@@ -71,7 +74,7 @@ export default function AdminInvoicesPage() {
         <div>
           <p className="text-cream/80">{reservationTitle(reservation)}</p>
           <p className="text-xs text-cream/50">
-            {formatStayPeriod(reservation)} · {reservationRef(reservation)}
+            {formatStayPeriod(reservation)} · <Reference>{reservationRef(reservation)}</Reference>
           </p>
         </div>
       )

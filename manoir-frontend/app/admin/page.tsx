@@ -37,6 +37,7 @@ import {
   stayAmountOf
 } from "@/lib/reservationDisplay";
 import { cn } from "@/lib/utils";
+import Reference from "@/components/ui/Reference";
 
 type Stats = AdminStatsResponse["stats"] & { revenue_this_month?: number };
 
@@ -166,7 +167,7 @@ export default function AdminDashboardPage() {
       key: "ref",
       header: "Réf.",
       className: "font-semibold text-cream",
-      render: (r) => reservationRef(r)
+      render: (r) => <Reference>{reservationRef(r)}</Reference>
     },
     {
       key: "room",
