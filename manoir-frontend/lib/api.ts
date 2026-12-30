@@ -423,6 +423,29 @@ export interface Paginated<T> {
   to: number | null;
 }
 
+export type ActivityEvent = "created" | "updated" | "deleted";
+
+export type ActivityType =
+  | "RESERVATION"
+  | "PROLONGATION"
+  | "PAIEMENT"
+  | "AVIS"
+  | "APPARTEMENT"
+  | "CATEGORIE"
+  | "COMPTE"
+  | "INVITATION";
+
+/** Ligne du journal d'activite. `author` absent : action automatique. */
+export interface ActivityEntry {
+  id: number;
+  created_at: string;
+  event: ActivityEvent;
+  type: ActivityType | null;
+  subject: string;
+  author: { name: string; is_admin: boolean } | null;
+  changes: { field: string; old: unknown; new: unknown }[];
+}
+
 /** Parametres communs des tableaux admin (filtrage cote serveur). */
 export interface AdminTableQuery {
   page?: number;
@@ -1378,6 +1401,11 @@ class ApiClient {
 
   async downloadAdminVoucherPdf(voucherId: number): Promise<{ blob: Blob; filename: string }> {
     return this.download(`/admin/vouchers/${voucherId}/pdf`, `bon-de-sejour-${voucherId}.pdf`);
+  }
+
+  /** Journal d'activite (super administrateur). `status` : type d'element. */
+  async getAdminActivities(params?: AdminTableQuery): Promise<Paginated<ActivityEntry>> {
+    return this.request<Paginated<ActivityEntry>>(`/admin/activities${this.tableQuery(params)}`);
   }
 
   /** Avis des clients (modération). Statuts : VISIBLE, MASQUE. */
