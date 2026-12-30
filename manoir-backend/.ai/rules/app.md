@@ -14,7 +14,7 @@ Chaque effet d'une décision (mail, agenda, notification) est appelé explicitem
 ## Mails métier
 - Chaque mail métier est une méthode de `RequestMailer`, qui construit un `ManoirNotificationMail` et l'envoie avec `defer()`.
 - Un libellé en gras (« Motif », « Message de l'équipe ») est un paragraphe `['label' => …, 'text' => …]`.
-- Un mail ne part que si quelqu'un doit agir, ou apprendre une décision qu'il n'a pas prise lui-même.
+- Un mail ne part que si quelqu'un doit agir, ou apprendre une décision qu'il n'a pas prise lui-même. Exceptions voulues : le rappel de paiement et le rappel d'arrivée, une fois chacun.
 
 ## Notifications du site
 Créer les notifications de l'espace client avec `ReservationNotificationService::sendOnce()`.

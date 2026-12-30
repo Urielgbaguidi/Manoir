@@ -15,6 +15,13 @@ Schedule::command('reservations:check-expirations')->everyMinute()->withoutOverl
 // Fin de sejour : l'appartement se libere automatiquement le jour du depart.
 Schedule::command('reservations:complete-stays')->everyFifteenMinutes()->withoutOverlapping();
 
+// Rappel d'arrivee, une fois par sejour. Toutes les heures de la journee : un
+// mail en echec, ou un serveur arrete a 9 h, est rattrape sans deranger la nuit.
+Schedule::command('reservations:remind-arrivals')
+    ->hourly()
+    ->between('9:00', '19:00')
+    ->withoutOverlapping();
+
 // Agendas Google des appartements : les reservations prises hors du site
 // doivent rendre l'appartement indisponible sans intervention manuelle.
 // Toutes les 15 minutes : Google met de toute facon son flux iCal en cache,

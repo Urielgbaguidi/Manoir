@@ -6,6 +6,7 @@ use App\Contracts\Services\CalendarProvider;
 use App\Contracts\Services\GoogleProvider;
 use App\Contracts\Services\PaymentProviders;
 use App\Contracts\Services\PaymentRelay;
+use App\Contracts\Services\WhatsAppMessenger;
 use App\Models\User;
 use App\Policies\UserPolicy;
 use App\Services\Auth\JwtRequestAuthenticator;
@@ -17,6 +18,8 @@ use App\Services\PaymentProviders\LocalPaymentProviders;
 use App\Services\PaymentProviders\ProductionPaymentProviders;
 use App\Services\PaymentRelays\FeexPayPaymentRelay;
 use App\Services\PaymentRelays\NullPaymentRelay;
+use App\Services\WhatsAppMessengers\MetaWhatsAppMessenger;
+use App\Services\WhatsAppMessengers\NullWhatsAppMessenger;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -39,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
         GoogleProvider::class => HttpGoogleProvider::class,
         PaymentProviders::class => ProductionPaymentProviders::class,
         PaymentRelay::class => FeexPayPaymentRelay::class,
+        WhatsAppMessenger::class => MetaWhatsAppMessenger::class,
     ];
 
     /**
@@ -53,6 +57,7 @@ class AppServiceProvider extends ServiceProvider
         GoogleProvider::class => NullGoogleProvider::class,
         PaymentProviders::class => LocalPaymentProviders::class,
         PaymentRelay::class => NullPaymentRelay::class,
+        WhatsAppMessenger::class => NullWhatsAppMessenger::class,
     ];
 
     /**
