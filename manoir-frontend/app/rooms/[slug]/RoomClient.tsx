@@ -1037,10 +1037,10 @@ export default function RoomCategoryDetailPage() {
                       </motion.div>
                     ) : formStep === 1 ? (
                       <div className="space-y-5">
-                        <div className="space-y-2 rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm text-cream/75">
+                        <div className="space-y-3 rounded-2xl border border-gold/15 bg-white/5 p-4 text-sm text-cream/75">
                           <div className="flex items-center justify-between gap-3">
-                            <span className="text-xs text-cream/45">Appartement</span>
-                            <span className="text-right font-semibold text-cream">
+                            <span>Appartement</span>
+                            <span className="text-right text-base font-bold text-cream">
                               {assignedRoom?.apartment_number
                                 ? `N°${assignedRoom.apartment_number}`
                                 : detailTitle}
@@ -1048,9 +1048,14 @@ export default function RoomCategoryDetailPage() {
                           </div>
                           <div className="flex items-center justify-between gap-3">
                             <div>
-                              <p className="text-xs text-cream/45">Dates</p>
-                              <p className="mt-0.5">
-                                du {formatShortDay(checkIn)} au {formatShortDay(checkOut)}
+                              <p>Dates</p>
+                              <p className="mt-0.5 text-base font-bold leading-6 text-cream">
+                                <span className="whitespace-nowrap">
+                                  du {formatShortDay(checkIn)}
+                                </span>{" "}
+                                <span className="whitespace-nowrap">
+                                  au {formatShortDay(checkOut)}
+                                </span>
                               </p>
                             </div>
                             <button
@@ -1064,11 +1069,14 @@ export default function RoomCategoryDetailPage() {
                               Modifier
                             </button>
                           </div>
-                          <div className="flex items-center justify-between gap-3 border-t border-gold/10 pt-2">
-                            <span className="text-xs text-cream/45">
-                              Séjour ({nights} nuit{nights > 1 ? "s" : ""})
+                          <div className="flex items-center justify-between gap-3 border-t border-gold/15 pt-3">
+                            <span>
+                              Séjour{" "}
+                              <strong className="font-bold text-cream">
+                                ({nights} nuit{nights > 1 ? "s" : ""})
+                              </strong>
                             </span>
-                            <span className="font-display text-lg font-semibold text-cream">
+                            <span className="font-display text-xl font-bold text-cream">
                               {formatCurrency(stayAmount)}
                             </span>
                           </div>
