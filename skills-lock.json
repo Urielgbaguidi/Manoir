@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "laravel-owasp-security": {
+      "commit": "32be4a4af7dffd7d72fca365578d44a0d6b4e5f5",
+      "computedHash": "842a73b7cc5bbfdebb57a4dbd1b03340d5ccfc8b697bf21abbc88ce9c49f40fb",
+      "skillPath": "skills/laravel-owasp-security/SKILL.md",
+      "source": "AsyrafHussin/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
