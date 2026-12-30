@@ -65,10 +65,10 @@ export default function ProfilePage() {
               <h2 className="text-base font-semibold text-cream sm:text-lg">
                 Informations personnelles
               </h2>
-              <OutlineButton onClick={() => setEditingInfo(true)}>
+              <EditButton onClick={() => setEditingInfo(true)}>
                 <Pencil size={16} />
                 Modifier
-              </OutlineButton>
+              </EditButton>
             </div>
 
             <div className="mt-5 flex items-center gap-4 sm:gap-6">
@@ -112,12 +112,12 @@ export default function ProfilePage() {
                 }
                 divider
                 action={
-                  <OutlineButton onClick={() => setChangingPassword(true)}>
+                  <EditButton onClick={() => setChangingPassword(true)}>
                     <Pencil size={16} />
                     {user.has_password === false
                       ? "Définir un mot de passe"
                       : "Modifier le mot de passe"}
-                  </OutlineButton>
+                  </EditButton>
                 }
               />
 
@@ -175,12 +175,12 @@ function SecurityItem({
   );
 }
 
-function OutlineButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+function EditButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-gold/20 px-3.5 text-sm font-medium text-cream/80 transition hover:border-gold/50 hover:text-gold-light"
+      className="action-warning inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors"
     >
       {children}
     </button>

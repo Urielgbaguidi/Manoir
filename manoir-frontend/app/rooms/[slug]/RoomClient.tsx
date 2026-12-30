@@ -1058,7 +1058,7 @@ export default function RoomCategoryDetailPage() {
                               onClick={() => setFormStep(0)}
                               disabled={reserving}
                               aria-label="Modifier les dates"
-                              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--surface-rule)] bg-[var(--surface)] px-3 text-sm font-medium text-cream transition-colors hover:border-[var(--surface-rule-hover)] disabled:opacity-50"
+                              className="action-warning inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors disabled:opacity-50"
                             >
                               <Pencil size={14} aria-hidden />
                               Modifier

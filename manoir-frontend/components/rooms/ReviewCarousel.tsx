@@ -106,7 +106,7 @@ function ReviewCard({
             type="button"
             onClick={() => onEdit(review)}
             aria-label="Modifier mon avis"
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-[var(--surface-rule)] px-3 text-sm font-medium text-cream transition-colors hover:border-[var(--surface-rule-hover)]"
+            className="action-warning inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors"
           >
             <Pencil size={14} aria-hidden />
             Modifier
